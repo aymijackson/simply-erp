@@ -191,15 +191,17 @@ class SalesInvoiceController extends Controller
             return response()->json(['message' => 'Add at least one line before posting.'], 422);
         }
 
-        $invoice->update([
-            'status'    => 'posted',
-            'posted_at' => now(),
-            'posted_by' => auth()->id(),
-        ]);
-        
-        $companyId = auth()->user()->company_id ?? 1;
-        $jeId = SalesInvoicePostingService::post($companyId, $invoice->id);
-        
+        DB::transaction(function () use ($invoice) {
+            $invoice->update([
+                'status'    => 'posted',
+                'posted_at' => now(),
+                'posted_by' => auth()->id(),
+            ]);
+
+            $companyId = auth()->user()->company_id ?? 1;
+            SalesInvoicePostingService::post($companyId, $invoice->id);
+        });
+
         $this->audit('post', 'Posted sales invoice', $invoice, ['invoice_id' => $invoice->id]);
 
         return response()->json(['message' => 'Invoice posted.']);

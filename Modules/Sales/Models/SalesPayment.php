@@ -9,7 +9,7 @@ class SalesPayment extends Model
     protected $table = 'sales_payments';
 
     protected $fillable = [
-        'customer_id','payment_no','payment_date','currency_code','amount_received',
+        'customer_id','bank_account_id','payment_no','payment_date','currency_code','amount_received',
         'method','reference','remarks','status','posted_at','posted_by','voided_at','voided_by',
     ];
 
@@ -22,6 +22,11 @@ class SalesPayment extends Model
     public function customer()
     {
         return $this->belongsTo(\Modules\CRM\Models\Customer::class, 'customer_id');
+    }
+
+    public function bankAccount()
+    {
+        return $this->belongsTo(\Modules\Finance\Models\BankAccount::class, 'bank_account_id');
     }
 
     public function allocations()

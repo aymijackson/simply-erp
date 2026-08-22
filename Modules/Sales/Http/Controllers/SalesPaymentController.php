@@ -93,6 +93,7 @@ class SalesPaymentController extends Controller
 
             $payment = SalesPayment::create([
                 'customer_id'     => $data['customer_id'],
+                'bank_account_id' => $data['bank_account_id'] ?? null,
                 'payment_no'      => $data['payment_no'] ?? null,
                 'payment_date'    => $data['payment_date'],
                 'currency_code'   => $data['currency_code'] ?? 'NGN',
@@ -122,6 +123,7 @@ class SalesPaymentController extends Controller
 
             $payment->update([
                 'customer_id'     => $data['customer_id'],
+                'bank_account_id' => $data['bank_account_id'] ?? $payment->bank_account_id,
                 'payment_no'      => $data['payment_no'] ?? $payment->payment_no,
                 'payment_date'    => $data['payment_date'],
                 'currency_code'   => $data['currency_code'] ?? $payment->currency_code,
@@ -264,14 +266,16 @@ class SalesPaymentController extends Controller
             return response()->json(['message'=>'Allocated total exceeds Amount Received.'], 422);
         }
 
-        $payment->update([
-            'status' => 'posted',
-            'posted_at' => now(),
-            'posted_by' => auth()->id(),
-        ]);
-        
-        $companyId = auth()->user()->company_id ?? 1;
-        $jeId = SalesPaymentPostingService::post($companyId, $payment->id);
+        DB::transaction(function () use ($payment) {
+            $payment->update([
+                'status' => 'posted',
+                'posted_at' => now(),
+                'posted_by' => auth()->id(),
+            ]);
+
+            $companyId = auth()->user()->company_id ?? 1;
+            SalesPaymentPostingService::post($companyId, $payment->id);
+        });
 
         return response()->json(['message'=>'Payment posted.']);
     }
@@ -334,6 +338,7 @@ class SalesPaymentController extends Controller
     {
         return Validator::make($request->all(), [
             'customer_id'     => ['required','integer','exists:customers,id'],
+            'bank_account_id' => ['nullable','integer','exists:finance_bank_accounts,id'],
             'payment_no'      => ['nullable','string','max:40'],
             'payment_date'    => ['required','date'],
             'currency_code'   => ['nullable','string','max:10'],
