@@ -17,6 +17,7 @@ class SalesQuoteLine extends Model
         'unit_price',
         'discount_percent',
         'discount_amount',
+        'tax_code_id',
         'tax_rate',
         'tax_amount',
         'line_total',
@@ -40,5 +41,10 @@ class SalesQuoteLine extends Model
     public function variant()
     {
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');
+    }
+
+    public function taxCode()
+    {
+        return $this->belongsTo(\Modules\Finance\Models\Tax\TaxCode::class, 'tax_code_id');
     }
 }

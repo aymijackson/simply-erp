@@ -93,8 +93,8 @@
                                 <th style="width:10%;">Qty</th>
                                 <th style="width:12%;">Unit Price</th>
                                 <th style="width:11%;">Disc %</th>
-                                <th style="width:11%;">Tax %</th>
-                                <th class="text-center" style="width:11%;">Action</th>
+                                <th style="width:14%;">Tax</th>
+                                <th class="text-center" style="width:8%;">Action</th>
                             </tr>
                         </thead>
                         <tbody id="linesBody"></tbody>
@@ -184,7 +184,12 @@ function addLineRow(){
                 <input type="number" step="0.01" min="0" class="form-control" name="lines[${idx}][discount_percent]" value="0">
             </td>
             <td>
-                <input type="number" step="0.01" min="0" class="form-control" name="lines[${idx}][tax_rate]" value="0">
+                <select class="form-control tax-code-select" style="width:100%;">
+                    <option value=""></option>
+                </select>
+                <div class="text-muted small tax-rate-text">Rate: 0.00%</div>
+                <input type="hidden" name="lines[${idx}][tax_code_id]" class="tax-code-id">
+                <input type="hidden" name="lines[${idx}][tax_rate]" class="tax-rate" value="0">
             </td>
             <td class="text-center">
                 <button type="button" class="btn btn-sm btn-outline-danger removeLineBtn">
@@ -196,6 +201,44 @@ function addLineRow(){
 
     $('#linesBody').append(row);
     initVariantSelect2($(`tr[data-row="${idx}"] .variant-select`));
+    initTaxCodeSelect2($(`tr[data-row="${idx}"] .tax-code-select`));
+}
+
+function initTaxCodeSelect2($el){
+    if ($el.hasClass('select2-hidden-accessible')) return;
+
+    $el.select2({
+        theme: 'bootstrap-5',
+        placeholder: 'Tax code',
+        allowClear: true,
+        width: '100%',
+        ajax: {
+            url: "{{ route('admin.sales.quotes.lookups.tax_codes') }}",
+            dataType: 'json',
+            delay: 250,
+            data: params => ({ q: params.term || '' }),
+            processResults: (data) => {
+                if (Array.isArray(data)) return { results: data };
+                if (data.results) return data;
+                return { results: [] };
+            }
+        }
+    });
+
+    $el.on('select2:select', function(e){
+        const rate = parseFloat(e.params?.data?.rate || 0);
+        const $row = $(this).closest('tr');
+        $row.find('.tax-code-id').val(e.params.data.id);
+        $row.find('.tax-rate').val(rate);
+        $row.find('.tax-rate-text').text(`Rate: ${rate.toFixed(2)}%`);
+    });
+
+    $el.on('select2:clear', function(){
+        const $row = $(this).closest('tr');
+        $row.find('.tax-code-id').val('');
+        $row.find('.tax-rate').val(0);
+        $row.find('.tax-rate-text').text('Rate: 0.00%');
+    });
 }
 
 $(document).on('click', '.removeLineBtn', function(){

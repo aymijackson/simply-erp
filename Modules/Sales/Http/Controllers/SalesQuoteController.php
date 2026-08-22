@@ -98,7 +98,7 @@ class SalesQuoteController extends Controller
     public function show(SalesQuote $quote)
     {
         $this->authorizeCompany($quote);
-        $quote->load(['customer', 'lines.variant.product', 'salesOrder', 'reviewer']);
+        $quote->load(['customer', 'lines.variant.product', 'lines.taxCode', 'salesOrder', 'reviewer']);
 
         return view('sales.quotes.show', compact('quote'));
     }
@@ -112,7 +112,7 @@ class SalesQuoteController extends Controller
                 ->with('error', 'Only draft or won quotes can be edited.');
         }
 
-        $quote->load(['customer', 'lines.variant.product']);
+        $quote->load(['customer', 'lines.variant.product', 'lines.taxCode']);
 
         return view('sales.quotes.edit', compact('quote'));
     }
@@ -301,6 +301,46 @@ class SalesQuoteController extends Controller
         ]);
     }
 
+    public function select2TaxCodes(Request $request)
+    {
+        $companyId = auth()->user()->company_id ?? 1;
+        $q = trim((string) $request->get('q', ''));
+
+        $rows = DB::table('finance_tax_codes as tc')
+            ->leftJoin('finance_tax_rates as tr', 'tr.id', '=', 'tc.rate_id')
+            ->where('tc.company_id', $companyId)
+            ->where('tc.is_active', 1)
+            ->whereNull('tc.deleted_at')
+            ->when($q !== '', function ($x) use ($q) {
+                $x->where(function ($w) use ($q) {
+                    $w->where('tc.name', 'like', "%{$q}%")
+                      ->orWhere('tc.code', 'like', "%{$q}%");
+                });
+            })
+            ->orderBy('tc.name')
+            ->limit(30)
+            ->get([
+                'tc.id',
+                'tc.name',
+                'tc.code',
+                'tc.rate_id',
+                'tc.is_exempt',
+                'tc.is_out_of_scope',
+                'tr.rate',
+            ]);
+
+        return response()->json([
+            'results' => $rows->map(fn ($r) => [
+                'id' => $r->id,
+                'text' => trim(($r->code ?? '').' - '.($r->name ?? '')),
+                'rate_id' => $r->rate_id,
+                'rate' => $r->rate ?? 0,
+                'is_exempt' => (int) $r->is_exempt,
+                'is_out_of_scope' => (int) $r->is_out_of_scope,
+            ])->values(),
+        ]);
+    }
+
     public function pdf(SalesQuote $quote)
     {
         $this->authorizeCompany($quote);
@@ -372,6 +412,7 @@ class SalesQuoteController extends Controller
             'lines.*.qty'                 => ['required', 'numeric', 'min:0.0001'],
             'lines.*.unit_price'          => ['required', 'numeric', 'min:0'],
             'lines.*.discount_percent'    => ['nullable', 'numeric', 'min:0'],
+            'lines.*.tax_code_id'         => ['nullable', 'integer'],
             'lines.*.tax_rate'            => ['nullable', 'numeric', 'min:0'],
         ]);
 
@@ -404,6 +445,7 @@ class SalesQuoteController extends Controller
                 'unit_price'         => $unitPrice,
                 'discount_percent'   => $discountPercent,
                 'discount_amount'    => $discountAmount,
+                'tax_code_id'        => $ln['tax_code_id'] ?? null,
                 'tax_rate'           => $taxRate,
                 'tax_amount'         => $taxAmount,
                 'line_total'         => $lineTotal,

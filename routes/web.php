@@ -1686,6 +1686,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             Route::get('select2', [SalesQuoteController::class, 'select2'])
                 ->name('select2')->middleware('permission:sales.quotes.view');
 
+            Route::get('lookups/tax-codes', [SalesQuoteController::class, 'select2TaxCodes'])
+                ->name('lookups.tax_codes')->middleware('permission:sales.quotes.view');
+
             Route::get('{quote}', [SalesQuoteController::class, 'show'])
                 ->name('show')->middleware('permission:sales.quotes.view');
 
