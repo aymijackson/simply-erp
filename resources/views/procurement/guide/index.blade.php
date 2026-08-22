@@ -117,22 +117,22 @@
         [
             'title' => 'Suppliers',
             'desc' => 'Manage suppliers used across quotations, purchase orders, and goods receipts.',
-            'route' => 'admin.procurement.suppliers.index',
-            'permission' => 'procurement.suppliers.view',
+            'route' => 'admin.suppliers.index',
+            'permission' => 'core.master_data.suppliers.view',
             'icon' => 'fas fa-truck-loading',
         ],
         [
             'title' => 'Supplier Contacts',
             'desc' => 'Maintain supplier contact people for RFQs, quotations, and purchase orders.',
-            'route' => 'admin.procurement.supplier_contacts.index',
-            'permission' => 'procurement.supplier_contacts.view',
+            'route' => 'admin.suppliers.contacts.index',
+            'permission' => 'core.master_data.suppliers.view',
             'icon' => 'fas fa-address-book',
         ],
         [
             'title' => 'Purchase Requisitions',
             'desc' => 'Start the procurement process by raising requests for goods or services.',
             'route' => 'admin.procurement.purchase_requisitions.index',
-            'permission' => 'procurement.purchase_requisitions.view',
+            'permission' => 'procurement.requisitions.view',
             'icon' => 'fas fa-file-signature',
         ],
         [
@@ -166,7 +166,7 @@
         [
             'title' => 'Products',
             'desc' => 'View products and variants used during procurement and receiving.',
-            'route' => 'admin.products.index',
+            'route' => 'admin.inventory.products.index',
             'permission' => 'inventory.products.view',
             'icon' => 'fas fa-box-open',
         ],
@@ -174,28 +174,28 @@
             'title' => 'Locations',
             'desc' => 'Review delivery locations used on procurement and receipt documents.',
             'route' => 'admin.locations.index',
-            'permission' => 'locations.view',
+            'permission' => 'core.locations.locations.view',
             'icon' => 'fas fa-map-marker-alt',
         ],
         [
             'title' => 'Stores',
             'desc' => 'Review destination stores that receive stock from procurement.',
-            'route' => 'admin.location-stores.index',
-            'permission' => 'location_stores.view',
+            'route' => 'admin.location_stores.index',
+            'permission' => 'core.storage.stores.view',
             'icon' => 'fas fa-warehouse',
         ],
         [
             'title' => 'Supplier Bills',
             'desc' => 'Finance interface for matching supplier invoices to procurement records.',
             'route' => 'admin.finance.supplier_bills.index',
-            'permission' => 'finance.supplier_bills.view',
+            'permission' => 'finance.ap.view',
             'icon' => 'fas fa-money-check-alt',
         ],
         [
             'title' => 'Audit Logs',
             'desc' => 'Review who created, approved, posted, cancelled, or edited records.',
-            'route' => 'admin.audit-logs.index',
-            'permission' => 'audit_logs.view',
+            'route' => 'admin.audit.index',
+            'permission' => 'core.audit.view',
             'icon' => 'fas fa-history',
         ],
     ];
@@ -385,14 +385,13 @@
                     <div class="small">
                         <p class="mb-2"><strong>Common procurement permissions</strong></p>
                         <ul class="ps-3 mb-0">
-                            <li>procurement.purchase_requisitions.view / create / approve</li>
-                            <li>procurement.rfqs.view / create / approve</li>
-                            <li>procurement.supplier_quotations.view / create / approve</li>
-                            <li>procurement.purchase_orders.view / create / edit / approve / issue / cancel / close</li>
+                            <li>procurement.requisitions.view / create / edit / submit / approve / delete</li>
+                            <li>procurement.rfqs.view / create / edit / send / award / close / delete</li>
+                            <li>procurement.supplier_quotations.view / create / edit / submit / review / accept / reject</li>
+                            <li>procurement.purchase_orders.view / create / edit / approve / issue / cancel / close / delete</li>
                             <li>procurement.goods_receipts.view / create / edit / approve / post / cancel / delete</li>
-                            <li>procurement.suppliers.view / create / edit</li>
-                            <li>procurement.supplier_contacts.view / create / edit</li>
-                            <li>audit_logs.view</li>
+                            <li>core.master_data.suppliers.view <span class="guide-muted">(covers Suppliers, Supplier Addresses, and Supplier Contacts)</span></li>
+                            <li>core.audit.view</li>
                         </ul>
                     </div>
                 </div>
@@ -489,7 +488,8 @@
                     <h2 class="guide-section-title">6. Common mistakes to avoid</h2>
                     <ul class="small ps-3 mb-0" style="line-height: 1.9;">
                         <li>Creating a GRN without confirming that the goods were actually delivered.</li>
-                        <li>Posting a GRN without selecting the correct product variant.</li>
+                        <li>Posting a GRN without selecting the correct product variant &mdash; the system rejects a line's received quantity if it has no variant.</li>
+                        <li>Trying to post a GRN with no delivery store set &mdash; a store is required before posting; the system blocks this rather than silently skipping the stock update.</li>
                         <li>Using accepted quantity incorrectly and thereby overstating inventory.</li>
                         <li>Ignoring rejected or damaged quantities during receiving.</li>
                         <li>Issuing or receiving against the wrong location or store.</li>
