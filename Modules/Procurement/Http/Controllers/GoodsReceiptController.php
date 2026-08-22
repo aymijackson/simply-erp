@@ -438,6 +438,8 @@ class GoodsReceiptController extends Controller
                 'received_by'               => $grn->receiver->name ?? '—',
                 'posted_by'                 => $grn->poster->name ?? '—',
                 'posted_at'                 => $grn->posted_at ? date('d-m-Y', strtotime($grn->posted_at)) : '—',
+                'approved_by'               => $grn->approver->name ?? '—',
+                'approved_at'               => $grn->approved_at ? date('d-m-Y', strtotime($grn->approved_at)) : '—',
             ],
             'lines' => $grn->lines->map(function ($line) {
                 return [

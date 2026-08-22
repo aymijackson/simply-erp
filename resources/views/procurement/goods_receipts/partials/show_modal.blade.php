@@ -7,6 +7,8 @@
       </div>
 
       <div class="modal-body">
+        <div id="vw_stepper" class="mb-4"></div>
+
         <div class="row g-3 mb-3">
           <div class="col-md-3">
             <label class="text-muted small">GRN No</label>
@@ -102,3 +104,7 @@
     </div>
   </div>
 </div>
+
+@once
+    @include('procurement.partials.status-stepper')
+@endonce

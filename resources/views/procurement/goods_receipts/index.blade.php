@@ -699,6 +699,13 @@ $(document).on('click', '.btn-view-grn', function(){
       $('#vw_posted_at').text(h.posted_at || '—');
       $('#vw_pdf_link').attr('href', `${baseUrl}/${id}/pdf`);
 
+      const statusLc = (h.status || '').toLowerCase();
+      renderProcurementStepper(document.getElementById('vw_stepper'), [
+        { key: 'draft',    label: 'Draft',    reached: true },
+        { key: 'approved', label: 'Approved', reached: !!h.approved_at && h.approved_at !== '—' },
+        { key: 'posted',   label: 'Posted',   reached: !!h.posted_at && h.posted_at !== '—' },
+      ], statusLc === 'cancelled' ? 'Cancelled' : null);
+
       let html = '';
       if(!lines.length){
         html = `<tr><td colspan="13" class="text-center text-muted">No lines found</td></tr>`;

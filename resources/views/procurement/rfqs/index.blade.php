@@ -599,6 +599,14 @@ $(document).on('click', '.btn-view-rfq', function(){
       $('#vw_total_amount').text(Number(h.total_amount || 0).toFixed(2));
       $('#vw_pdf_link').attr('href', `${baseUrl}/${id}/pdf`);
 
+      const statusLc = (h.status || '').toLowerCase();
+      renderProcurementStepper(document.getElementById('vw_stepper'), [
+        { key: 'draft',   label: 'Draft',   reached: true },
+        { key: 'sent',    label: 'Sent',    reached: statusLc !== 'draft' },
+        { key: 'closed',  label: 'Closed',  reached: ['closed', 'awarded'].includes(statusLc) },
+        { key: 'awarded', label: 'Awarded', reached: statusLc === 'awarded' },
+      ], null);
+
       let linesHtml = '';
       if(!lines.length){
         linesHtml = `<tr><td colspan="9" class="text-center text-muted">No lines found</td></tr>`;

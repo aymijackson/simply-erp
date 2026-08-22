@@ -754,6 +754,16 @@ $(document).on('click', '.btn-view-po', function(){
 
       $('#vw_pdf_link').attr('href', `${baseUrl}/${id}/pdf`);
 
+      const statusLc = (h.status || '').toLowerCase();
+      const anyReceived = lines.some(l => Number(l.received_qty || 0) > 0);
+      renderProcurementStepper(document.getElementById('vw_stepper'), [
+        { key: 'draft',    label: 'Draft',    reached: true },
+        { key: 'approved', label: 'Approved', reached: !!h.approved_at },
+        { key: 'issued',   label: 'Issued',   reached: !!h.issued_at },
+        { key: 'received', label: 'Received', reached: ['partially_rcv', 'fully_rcv'].includes(statusLc) || anyReceived },
+        { key: 'closed',   label: 'Closed',   reached: !!h.closed_at },
+      ], statusLc === 'cancelled' ? 'Cancelled' : null);
+
       let html = '';
       if(!lines.length){
         html = `<tr><td colspan="15" class="text-center text-muted">No lines found</td></tr>`;
