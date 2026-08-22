@@ -1520,6 +1520,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         
             Route::get('invoices/{invoice}/lines', [SalesCreditNoteController::class, 'invoiceLines'])
                 ->name('invoices.lines');
+
+            Route::get('lookups/tax-codes', [SalesCreditNoteController::class, 'select2TaxCodes'])
+                ->name('lookups.tax_codes');
         });
 
         Route::prefix('deliveries')->name('deliveries.')->group(function () {
@@ -1609,7 +1612,10 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         
             Route::get('/order-payload/{order}', [SalesInvoiceController::class, 'orderPayload'])
                 ->name('order_payload');
-        
+
+            Route::get('/lookups/tax-codes', [SalesInvoiceController::class, 'select2TaxCodes'])
+                ->name('lookups.tax_codes');
+
             // PDF print
             Route::get('/{invoice}/pdf', [SalesInvoiceController::class, 'pdf'])
                 ->name('pdf');

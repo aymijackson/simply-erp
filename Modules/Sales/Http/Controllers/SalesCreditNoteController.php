@@ -61,7 +61,7 @@ class SalesCreditNoteController extends Controller
 
     public function show(SalesCreditNote $creditNote)
     {
-        $creditNote->load(['customer','invoice','stockReturn','lines']);
+        $creditNote->load(['customer','invoice','stockReturn','lines.taxCode']);
         return view('sales.credit_notes.show', compact('creditNote'));
     }
 
@@ -72,7 +72,7 @@ class SalesCreditNoteController extends Controller
                 ->with('error','Only draft credit notes can be edited.');
         }
 
-        $creditNote->load(['customer','invoice','stockReturn','lines']);
+        $creditNote->load(['customer','invoice','stockReturn','lines.taxCode']);
         return view('sales.credit_notes.form', [
             'creditNote' => $creditNote,
             'mode' => 'edit',
@@ -220,6 +220,7 @@ class SalesCreditNoteController extends Controller
                 'description' => $l['description'] ?? null,
                 'qty' => $qty,
                 'unit_price' => $unit,
+                'tax_code_id' => $l['tax_code_id'] ?? null,
                 'tax_rate' => $taxRate > 0 ? $taxRate : null,
                 'tax_amount' => $taxAmount,
                 'line_total' => $total,
@@ -284,8 +285,8 @@ class SalesCreditNoteController extends Controller
             return response()->json(['message' => 'Only posted invoices can be loaded.'], 422);
         }
     
-        $invoice->load(['lines']);
-    
+        $invoice->load(['lines.taxCode']);
+
         $lines = $invoice->lines->map(function ($l) {
             // adapt these fields to your schema
             $desc = $l->description
@@ -293,17 +294,20 @@ class SalesCreditNoteController extends Controller
                 ?? $l->product?->product_name
                 ?? 'Invoice line';
     
-            $qty = (float)($l->qty ?? $l->quantity ?? 0);
+            $qty = (float)($l->qty_to_invoice ?? $l->qty ?? $l->quantity ?? 0);
             $unit = (float)($l->unit_price ?? $l->price ?? 0);
     
             // tax rate: if stored as percent (e.g., 7.5) keep it as decimal fraction? choose one and stay consistent.
             // Here: tax_rate is FRACTION (e.g., 0.075). If you store 7.5, change to ($l->tax_rate/100).
             $taxRate = (float)($l->tax_rate ?? $l->tax_percent ?? 0);
-    
+            $taxCode = $l->taxCode;
+
             return [
                 'description' => $desc,
                 'qty' => $qty,
                 'unit_price' => $unit,
+                'tax_code_id' => $l->tax_code_id,
+                'tax_code_text' => $taxCode ? trim(($taxCode->code ?? '').' - '.($taxCode->name ?? '')) : null,
                 'tax_rate' => $taxRate,
             ];
         })->values();
@@ -317,6 +321,46 @@ class SalesCreditNoteController extends Controller
                 'grand_total' => (float)$invoice->grand_total,
             ],
             'lines' => $lines,
+        ]);
+    }
+
+    public function select2TaxCodes(Request $request)
+    {
+        $companyId = auth()->user()->company_id ?? 1;
+        $q = trim((string)$request->get('q', ''));
+
+        $rows = DB::table('finance_tax_codes as tc')
+            ->leftJoin('finance_tax_rates as tr', 'tr.id', '=', 'tc.rate_id')
+            ->where('tc.company_id', $companyId)
+            ->where('tc.is_active', 1)
+            ->whereNull('tc.deleted_at')
+            ->when($q !== '', function ($x) use ($q) {
+                $x->where(function ($w) use ($q) {
+                    $w->where('tc.name', 'like', "%{$q}%")
+                      ->orWhere('tc.code', 'like', "%{$q}%");
+                });
+            })
+            ->orderBy('tc.name')
+            ->limit(30)
+            ->get([
+                'tc.id',
+                'tc.name',
+                'tc.code',
+                'tc.rate_id',
+                'tc.is_exempt',
+                'tc.is_out_of_scope',
+                'tr.rate',
+            ]);
+
+        return response()->json([
+            'results' => $rows->map(fn($r) => [
+                'id' => $r->id,
+                'text' => trim(($r->code ?? '').' - '.($r->name ?? '')),
+                'rate_id' => $r->rate_id,
+                'rate' => $r->rate ?? 0,
+                'is_exempt' => (int)$r->is_exempt,
+                'is_out_of_scope' => (int)$r->is_out_of_scope,
+            ])->values(),
         ]);
     }
 }

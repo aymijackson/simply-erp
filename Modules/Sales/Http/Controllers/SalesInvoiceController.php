@@ -19,7 +19,7 @@ class SalesInvoiceController extends Controller
     public function __construct()
     {
         // ✅ Adjust to your permission strings
-        $this->middleware('permission:sales.invoices.view')->only(['index','datatable','show','pdf']);
+        $this->middleware('permission:sales.invoices.view')->only(['index','datatable','show','pdf','select2TaxCodes']);
         $this->middleware('permission:sales.invoices.create')->only(['create','store']);
         $this->middleware('permission:sales.invoices.edit')->only(['edit','update']);
         $this->middleware('permission:sales.invoices.post')->only(['post']);
@@ -88,8 +88,8 @@ class SalesInvoiceController extends Controller
                 ->with('error', 'You cannot edit a posted/cancelled invoice.');
         }
     
-        $invoice->load(['lines.variant.product','lines.orderLine','customer','order']);
-    
+        $invoice->load(['lines.variant.product','lines.orderLine','lines.taxCode','customer','order']);
+
         return view('sales.invoices.form', [
             'invoice' => $invoice,
             'mode'    => 'edit',
@@ -305,6 +305,49 @@ class SalesInvoiceController extends Controller
                 'customer_text' => $order->customer?->name ?? ('Customer #'.$order->customer_id),
             ],
             'lines' => $lines,
+        ]);
+    }
+
+    /**
+     * ✅ Select2: tax codes for this company
+     */
+    public function select2TaxCodes(Request $request)
+    {
+        $companyId = auth()->user()->company_id ?? 1;
+        $q = trim((string)$request->get('q', ''));
+
+        $rows = DB::table('finance_tax_codes as tc')
+            ->leftJoin('finance_tax_rates as tr', 'tr.id', '=', 'tc.rate_id')
+            ->where('tc.company_id', $companyId)
+            ->where('tc.is_active', 1)
+            ->whereNull('tc.deleted_at')
+            ->when($q !== '', function ($x) use ($q) {
+                $x->where(function ($w) use ($q) {
+                    $w->where('tc.name', 'like', "%{$q}%")
+                      ->orWhere('tc.code', 'like', "%{$q}%");
+                });
+            })
+            ->orderBy('tc.name')
+            ->limit(30)
+            ->get([
+                'tc.id',
+                'tc.name',
+                'tc.code',
+                'tc.rate_id',
+                'tc.is_exempt',
+                'tc.is_out_of_scope',
+                'tr.rate',
+            ]);
+
+        return response()->json([
+            'results' => $rows->map(fn($r) => [
+                'id' => $r->id,
+                'text' => trim(($r->code ?? '').' - '.($r->name ?? '')),
+                'rate_id' => $r->rate_id,
+                'rate' => $r->rate ?? 0,
+                'is_exempt' => (int)$r->is_exempt,
+                'is_out_of_scope' => (int)$r->is_out_of_scope,
+            ])->values(),
         ]);
     }
 
@@ -698,6 +741,7 @@ class SalesInvoiceController extends Controller
                 'line_type'           => $c['type'],
                 'charge_code'         => $c['title'], // use this to store "Delivery", "Handling", etc.
                 'is_taxable'          => !empty($c['is_taxable']) ? 1 : 0,
+                'tax_code_id'         => $c['tax_code_id'] ?? null,
                 'tax_rate'            => (float)$c['tax_rate'],
                 'tax_amount'          => $taxAmount,
                 'description'         => $c['description'],

@@ -14,7 +14,7 @@ class SalesCreditNoteLine extends Model
         'product_variant_id',
         'description',
         'qty','unit_price',
-        'tax_rate','tax_amount',
+        'tax_code_id','tax_rate','tax_amount',
         'line_total'
     ];
 
@@ -29,4 +29,5 @@ class SalesCreditNoteLine extends Model
     public function creditNote(){ return $this->belongsTo(SalesCreditNote::class, 'sales_credit_note_id'); }
     public function invoiceLine(){ return $this->belongsTo(SalesInvoiceLine::class, 'sales_invoice_line_id'); }
     public function variant(){ return $this->belongsTo(\Modules\Inventory\Models\ProductVariant::class, 'product_variant_id'); }
+    public function taxCode(){ return $this->belongsTo(\Modules\Finance\Models\Tax\TaxCode::class, 'tax_code_id'); }
 }

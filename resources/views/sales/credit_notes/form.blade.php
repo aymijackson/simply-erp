@@ -185,7 +185,7 @@
                             <th>Description</th>
                             <th class="text-end" style="width:120px;">Qty</th>
                             <th class="text-end" style="width:140px;">Unit Price</th>
-                            <th class="text-end" style="width:120px;">Tax Rate</th>
+                            <th style="width:220px;">Tax</th>
                             <th class="text-end" style="width:160px;">Line Total</th>
                             <th style="width:70px;"></th>
                         </tr>
@@ -203,7 +203,18 @@
                                     </td>
                                     <td><input type="number" step="0.0001" class="form-control text-end line-qty" value="{{ (float)$l->qty }}" {{ ($creditNote->status ?? 'draft')!=='draft' ? 'disabled':'' }}></td>
                                     <td><input type="number" step="0.0001" class="form-control text-end line-unit" value="{{ (float)$l->unit_price }}" {{ ($creditNote->status ?? 'draft')!=='draft' ? 'disabled':'' }}></td>
-                                    <td><input type="number" step="0.0001" class="form-control text-end line-taxrate" value="{{ (float)($l->tax_rate ?? 0) }}" {{ ($creditNote->status ?? 'draft')!=='draft' ? 'disabled':'' }}></td>
+                                    <td>
+                                        <select class="form-control line-taxcode" style="width:100%;" {{ ($creditNote->status ?? 'draft')!=='draft' ? 'disabled':'' }}>
+                                            <option value=""></option>
+                                            @if(!empty($l->tax_code_id))
+                                                <option value="{{ $l->tax_code_id }}" selected>
+                                                    {{ trim(($l->taxCode?->code ?? '').' - '.($l->taxCode?->name ?? 'Tax code')) }}
+                                                </option>
+                                            @endif
+                                        </select>
+                                        <div class="text-muted small line-taxrate-text">Rate: {{ number_format((float)($l->tax_rate ?? 0) * 100, 2) }}%</div>
+                                        <input type="hidden" class="line-taxrate" value="{{ (float)($l->tax_rate ?? 0) }}">
+                                    </td>
                                     <td class="text-end fw-bold line-total-text">0.00</td>
                                     <td class="text-center">
                                         @if(($creditNote->status ?? 'draft') === 'draft')
@@ -303,12 +314,20 @@ function addLineRow(){
         <td><input type="text" class="form-control line-desc" placeholder="e.g. Return/Adjustment"></td>
         <td><input type="number" step="0.0001" class="form-control text-end line-qty" value="1"></td>
         <td><input type="number" step="0.0001" class="form-control text-end line-unit" value="0"></td>
-        <td><input type="number" step="0.0001" class="form-control text-end line-taxrate" value="0"></td>
+        <td>
+            <select class="form-control line-taxcode" style="width:100%;">
+                <option value=""></option>
+            </select>
+            <div class="text-muted small line-taxrate-text">Rate: 0.00%</div>
+            <input type="hidden" class="line-taxrate" value="0">
+        </td>
         <td class="text-end fw-bold line-total-text">0.00</td>
         <td class="text-center"><button class="btn btn-sm btn-outline-danger removeLineBtn"><i class="fas fa-trash"></i></button></td>
     </tr>`;
     $('#linesTable tbody .no-lines').remove();
-    $('#linesTable tbody').append(html);
+    const $row = $(html);
+    $('#linesTable tbody').append($row);
+    initTaxCodeSelect2($row.find('.line-taxcode'));
     recalc();
 }
 
@@ -321,6 +340,7 @@ function collectPayload(){
             description: $(this).find('.line-desc').val(),
             qty: $(this).find('.line-qty').val(),
             unit_price: $(this).find('.line-unit').val(),
+            tax_code_id: $(this).find('.line-taxcode').val() || null,
             tax_rate: $(this).find('.line-taxrate').val(),
         });
     });
@@ -423,6 +443,45 @@ $(function(){ recalc(); });
 
 const select2CustomersUrl = "{{ route('admin.customers.select2') }}"; // or your real route
 const select2InvoicesUrl  = "{{ route('admin.sales.credit-notes.invoices.select2') }}";
+const taxCodesUrl = "{{ route('admin.sales.credit-notes.lookups.tax_codes') }}";
+
+function initTaxCodeSelect2($el){
+    $el.select2({
+        theme: 'bootstrap4',
+        width: '100%',
+        placeholder: 'Tax code',
+        allowClear: true,
+        ajax: {
+            url: taxCodesUrl,
+            dataType: 'json',
+            delay: 250,
+            data: function(params){ return { q: params.term || '' }; },
+            processResults: function(data){
+                if (data && data.results) return data;
+                return { results: Array.isArray(data) ? data : [] };
+            },
+            cache: true
+        }
+    });
+
+    $el.off('select2:select.tax').on('select2:select.tax', function(e){
+        // Credit note lines store tax_rate as a FRACTION (0.075 = 7.5%),
+        // but the tax-code lookup returns a PERCENT (7.5) - convert here.
+        const percent = parseFloat(e.params?.data?.rate || 0);
+        const fraction = percent / 100;
+        const $row = $(this).closest('tr');
+        $row.find('.line-taxrate').val(fraction).trigger('change');
+        $row.find('.line-taxrate-text').text(`Rate: ${percent.toFixed(2)}%`);
+        recalc();
+    });
+
+    $el.off('select2:clear.tax').on('select2:clear.tax', function(){
+        const $row = $(this).closest('tr');
+        $row.find('.line-taxrate').val(0).trigger('change');
+        $row.find('.line-taxrate-text').text('Rate: 0.00%');
+        recalc();
+    });
+}
 
 const invoiceLinesUrlBase = "{{ url('admin/sales/credit-notes/invoices') }}"; // we'll build /{id}/lines
 
@@ -510,14 +569,29 @@ function setLinesFromInvoice(lines){
         const desc = escapeHtml(l.description || l.item_name || 'Invoice line');
         const qty  = parseFloat(l.qty || l.quantity || 0);
         const unit = parseFloat(l.unit_price || l.price || 0);
-        const taxRate = parseFloat(l.tax_rate || 0);
+        // Invoice lines store tax_rate as a PERCENT (7.5); credit note lines
+        // store it as a FRACTION (0.075) - convert when carrying it over.
+        const taxRatePercent = parseFloat(l.tax_rate || 0);
+        const taxRateFraction = taxRatePercent / 100;
+        const taxCodeId = l.tax_code_id || '';
+        const taxCodeText = escapeHtml(l.tax_code_text || '');
+        const taxCodeOption = taxCodeId
+            ? `<option value="${taxCodeId}" selected>${taxCodeText}</option>`
+            : '';
 
         html += `
         <tr>
             <td><input type="text" class="form-control line-desc" value="${desc}" ${isDraft?'':'disabled'}></td>
             <td><input type="number" step="0.0001" min="0" max="${qty}" class="form-control text-end line-qty" value="${qty}" ${isDraft?'':'disabled'}></td>
             <td><input type="number" step="0.0001" min="0" class="form-control text-end line-unit" value="${unit}" ${isDraft?'':'disabled'}></td>
-            <td><input type="number" step="0.0001" min="0" class="form-control text-end line-taxrate" value="${taxRate}" ${isDraft?'':'disabled'}></td>
+            <td>
+                <select class="form-control line-taxcode" style="width:100%;" ${isDraft?'':'disabled'}>
+                    <option value=""></option>
+                    ${taxCodeOption}
+                </select>
+                <div class="text-muted small line-taxrate-text">Rate: ${taxRatePercent.toFixed(2)}%</div>
+                <input type="hidden" class="line-taxrate" value="${taxRateFraction}">
+            </td>
             <td class="text-end fw-bold line-total-text">0.00</td>
             <td class="text-center">
                 ${isDraft ? `<button class="btn btn-sm btn-outline-danger removeLineBtn"><i class="fas fa-trash"></i></button>` : ``}
@@ -526,6 +600,7 @@ function setLinesFromInvoice(lines){
     });
 
     $('#linesTable tbody').html(html);
+    $('#linesTable tbody .line-taxcode').each(function(){ initTaxCodeSelect2($(this)); });
     recalc();
 }
 
@@ -572,6 +647,7 @@ $('#loadInvoiceLinesBtn').on('click', function(){
 $(function(){
     initSelect2Customer();
     initSelect2Invoice();
+    $('#linesTable tbody .line-taxcode').each(function(){ initTaxCodeSelect2($(this)); });
 });
 
 let linesDirty = false;

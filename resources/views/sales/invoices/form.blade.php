@@ -270,7 +270,7 @@
                                             <option value=""></option>
                                             @if(!empty($ln->tax_code_id))
                                                 <option value="{{ $ln->tax_code_id }}" selected>
-                                                    {{ $ln->taxCode?->name ?? 'Tax code' }}
+                                                    {{ trim(($ln->taxCode?->code ?? '').' - '.($ln->taxCode?->name ?? 'Tax code')) }}
                                                 </option>
                                             @endif
                                         </select>
@@ -343,7 +343,7 @@ const invoiceId = @json($invoice->id ?? null);
 const salesOrdersUrl = "{{ route('admin.sales.invoices.select2.orders_confirmed') }}";
 const customersUrl   = "{{ route('admin.customers.select2') }}";
 const variantsUrl    = "{{ route('admin.inventory.products.variants.fetch') }}";
-const taxCodesUrl    = "{{ url('admin/finance/expenses/lookups/tax-codes') }}";
+const taxCodesUrl    = "{{ route('admin.sales.invoices.lookups.tax_codes') }}";
 const orderPayloadBaseUrl = "{{ url('admin/sales/invoices/order-payload') }}";
 
 let suppressCustomerReset = false;

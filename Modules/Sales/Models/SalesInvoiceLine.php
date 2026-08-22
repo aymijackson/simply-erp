@@ -25,6 +25,7 @@ class SalesInvoiceLine extends Model
       'unit_price',
       'line_total',
       'is_taxable',
+      'tax_code_id',
       'tax_rate',
       'tax_amount',
     ];
@@ -52,5 +53,10 @@ class SalesInvoiceLine extends Model
     public function variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');
+    }
+
+    public function taxCode(): BelongsTo
+    {
+        return $this->belongsTo(\Modules\Finance\Models\Tax\TaxCode::class, 'tax_code_id');
     }
 }
