@@ -140,14 +140,31 @@ class StockService
 
     /* --------------------- on-hand calculator --------------------- */
 
+    /**
+     * product_variants.stock_quantity is a global (location-blind) cache of
+     * on-hand qty. This used to be a raw SUM(qty) with no tx_type direction
+     * at all (so ISSUE/TRANSFER_OUT rows added instead of subtracted) - the
+     * same sign bug v_stock_levels had, fixed the same way here. This is
+     * also now the single place that writes stock_quantity; StockIssueService
+     * calls this instead of decrementing directly, so the two no longer
+     * fight and overwrite each other's result.
+     */
     public static function recalculateVariantOnHand(int $variantId): void
     {
         $sum = DB::table('stock_transactions')
             ->where('product_variant_id', $variantId)
-            ->sum('qty');
+            ->selectRaw("
+                SUM(CASE
+                    WHEN tx_type IN ('ENTRY','TRANSFER_IN','RETURN_IN') THEN qty
+                    WHEN tx_type IN ('ISSUE','TRANSFER_OUT')            THEN -qty
+                    WHEN tx_type = 'ADJUST'                             THEN qty
+                    ELSE 0
+                END) as total
+            ")
+            ->value('total');
 
         DB::table('product_variants')
             ->where('id', $variantId)
-            ->update(['stock_quantity' => $sum]);
+            ->update(['stock_quantity' => $sum ?? 0]);
     }
 }

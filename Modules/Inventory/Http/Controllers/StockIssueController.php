@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Modules\Inventory\Services\StockIssueService;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Illuminate\Validation\ValidationException;
 
 class StockIssueController extends Controller
 {
@@ -187,6 +188,11 @@ class StockIssueController extends Controller
 
         } catch (HttpException $e) {
             return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
+        } catch (ValidationException $e) {
+            return response()->json([
+                'message' => collect($e->errors())->flatten()->first() ?? $e->getMessage(),
+                'errors'  => $e->errors(),
+            ], 422);
         } catch (\Throwable $e) {
             report($e);
             return response()->json([

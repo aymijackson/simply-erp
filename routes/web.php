@@ -129,6 +129,7 @@ use Modules\Inventory\Http\Controllers\StockIssueController;
 use Modules\Inventory\Http\Controllers\StockLevelController;
 use Modules\Inventory\Http\Controllers\StockLevelsDashboardController;
 use Modules\Inventory\Http\Controllers\StockTransferController;
+use Modules\Inventory\Http\Controllers\StockAdjustmentController;
 use Modules\Inventory\Http\Controllers\StockTransferDashboardController;
 use \Modules\Inventory\Http\Controllers\StoreStockController;
 use Modules\Inventory\Http\Controllers\UnitController;
@@ -3518,6 +3519,16 @@ Route::prefix('products')
                               Route::post('{transfer}/post', [StockTransferController::class,'post'])->name('post');
                               Route::delete('{transfer}',    [StockTransferController::class,'destroy'])->name('destroy');
                          });
+
+                         Route::prefix('/adjustments')
+                              ->name('adjustments.')
+                              ->group(function () {
+                                  Route::get('/', [StockAdjustmentController::class, 'index'])->name('index');
+                                  Route::get('datatable', [StockAdjustmentController::class, 'datatable'])->name('datatable');
+                                  Route::get('create', [StockAdjustmentController::class, 'create'])->name('create');
+                                  Route::post('/', [StockAdjustmentController::class, 'store'])->name('store');
+                                  Route::get('fetch-variants', [StockAdjustmentController::class, 'fetchVariants'])->name('fetch-variants');
+                              });
 
                     });
 

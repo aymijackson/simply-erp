@@ -4,9 +4,7 @@ namespace Modules\Inventory\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Modules\Inventory\Models\{
-    StockIssue, StockTransaction, Product\ProductVariant
-};
+use Modules\Inventory\Models\{StockIssue, StockTransaction};
 use Modules\Production\Models\BomItem;
 use Modules\Sales\Models\SalesDeliveryLine;
 use Illuminate\Support\Facades\Schema;
@@ -57,7 +55,6 @@ class StockIssueService
                     'txable_type'        => StockIssue::class,
                     'txable_id'          => $hdr->id,
                     'tx_date'            => now(),
-                    'posted_at'          => now(),
                 ]);
 
                 Log::info('Stock issued', [
@@ -68,9 +65,7 @@ class StockIssueService
                     'unit_cost'  => $cost,
                 ]);
 
-                ProductVariant::whereKey($ln->product_variant_id)
-                    ->lockForUpdate()
-                    ->decrement('stock_quantity', $ln->qty);
+                \Modules\Inventory\Services\StockService::recalculateVariantOnHand($ln->product_variant_id);
             }
 
             // 3) Mark posted
@@ -222,19 +217,28 @@ class StockIssueService
         }
     }
 
+    /**
+     * Weighted-average cost = current value on hand / current qty on hand.
+     * (Previously this picked the oldest ever-received layer's cost and kept
+     * using it forever, even after that layer was fully consumed - see the
+     * stock management audit for details. Weighted-average self-corrects on
+     * every entry instead of drifting.)
+     */
     protected function currentUnitCost(int $variantId, int $storeId): float
     {
-        if (DB::selectOne("SHOW FULL TABLES LIKE 'v_stock_layers'")) {
-            return DB::table('v_stock_layers')
-                ->where('product_variant_id', $variantId)
-                ->where('location_store_id', $storeId)
-                ->orderBy('created_at')
-                ->value('unit_cost') ?? 0;
+        $level = DB::table('v_stock_levels')
+            ->where('product_variant_id', $variantId)
+            ->where('location_store_id', $storeId)
+            ->first();
+
+        if ($level && (float) $level->qty_on_hand > 0) {
+            return round((float) $level->value_on_hand / (float) $level->qty_on_hand, 4);
         }
+
         return DB::table('stock_transactions')
             ->where('product_variant_id', $variantId)
             ->where('location_store_id', $storeId)
-            ->whereIn('tx_type', ['ENTRY','TRANSFER_IN','ADJUST_POS'])
+            ->whereIn('tx_type', ['ENTRY','TRANSFER_IN','RETURN_IN'])
             ->latest('created_at')
             ->value('unit_cost') ?? 0;
     }

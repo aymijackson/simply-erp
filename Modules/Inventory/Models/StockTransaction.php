@@ -15,7 +15,10 @@ class StockTransaction extends Model
     /**
      * The attributes that are mass assignable.
      */
-    protected $fillable = ['product_variant_id', 'location_store_id', 'tx_type', 'qty', 'unit_cost', 'txable_type', 'txable_id', 'tx_date'];
+    protected $fillable = [
+        'product_variant_id', 'location_store_id', 'tx_type', 'qty', 'unit_cost',
+        'txable_type', 'txable_id', 'tx_date', 'supplier_id', 'customer_id',
+    ];
 
     public function product_variant()
     {

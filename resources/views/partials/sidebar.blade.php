@@ -604,6 +604,11 @@
                 <i class="fas fa-arrow-up"></i><span>Stock Issues</span>
               </a>
             @endcan
+            @can('inventory.stock.adjustments.view')
+              <a class="collapse-item" href="{{ route('admin.inventory.stock.adjustments.index') }}">
+                <i class="fas fa-balance-scale"></i><span>Stock Adjustments</span>
+              </a>
+            @endcan
             @can('inventory.stock.workflow.view')
               <a class="collapse-item" href="{{ route('admin.inventory.workflow.index') }}">
                 <i class="fas fa-route"></i><span>Work Flow Help</span>

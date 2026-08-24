@@ -305,6 +305,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'inventory.reports.view',
             'inventory.returns.customer.view',
             'inventory.returns.supplier.view',
+            'inventory.stock.adjustments.create',
+            'inventory.stock.adjustments.view',
             'inventory.stock.aging.view',
             'inventory.stock.dashboard.export',
             'inventory.stock.dashboard.view',

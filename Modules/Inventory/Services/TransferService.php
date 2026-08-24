@@ -4,7 +4,6 @@ namespace Modules\Inventory\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Inventory\Models\{StockTransfer, StockTransferLine, StockTransaction};
-use Modules\Inventory\Models\Product\ProductVariant;
 
 class TransferService
 {
@@ -90,76 +89,22 @@ class TransferService
     /* ---------- helpers ---------- */
 
     /**
-     * Fill missing unit_cost for lines using FROM store stock valuation.
-     * Keeps your qty sign convention unchanged.
+     * Fill missing unit_cost for lines using the FROM store's weighted-
+     * average valuation - a preview only; post() recomputes authoritatively
+     * via the same weightedAverageCost() so the two never disagree.
      */
     protected function hydrateUnitCostLines(int $fromStoreId, array $lines): array
     {
         if (!$fromStoreId || empty($lines)) return $lines;
 
-        // Collect variant ids from incoming lines
-        $variantIds = collect($lines)
-            ->pluck('product_variant_id')
-            ->filter()
-            ->unique()
-            ->values();
-
-        if ($variantIds->isEmpty()) return $lines;
-
-        // 1) Pull valuation from v_stock_levels (value_on_hand / qty_on_hand)
-        $valuation = DB::table('v_stock_levels')
-            ->where('location_store_id', $fromStoreId)
-            ->whereIn('product_variant_id', $variantIds)
-            ->select('product_variant_id', 'qty_on_hand', 'value_on_hand')
-            ->get()
-            ->keyBy('product_variant_id');
-
-        // 2) Fallback: last transaction unit_cost per variant in that store
-        // (works even if view doesn't have value_on_hand)
-        $lastCosts = DB::table('stock_transactions as st')
-            ->where('st.location_store_id', $fromStoreId)
-            ->whereIn('st.product_variant_id', $variantIds)
-            ->whereNotNull('st.unit_cost')
-            ->orderByDesc('st.id')
-            ->get(['st.product_variant_id', 'st.unit_cost'])
-            ->unique('product_variant_id')
-            ->keyBy('product_variant_id');
-
-        // 3) Fallback: variant price (last resort)
-        $variantPrice = ProductVariant::query()
-            ->whereIn('id', $variantIds)
-            ->pluck('price', 'id');
-
-        // Apply to each line
-        return array_map(function ($line) use ($valuation, $lastCosts, $variantPrice) {
-
+        return array_map(function ($line) use ($fromStoreId) {
             // If unit_cost is already provided, keep it
             if (isset($line['unit_cost']) && $line['unit_cost'] !== null && $line['unit_cost'] !== '') {
                 return $line;
             }
 
             $vid = (int) ($line['product_variant_id'] ?? 0);
-            $unitCost = 0.0;
-
-            if ($vid && isset($valuation[$vid])) {
-                $qty = (float) ($valuation[$vid]->qty_on_hand ?? 0);
-                $val = (float) ($valuation[$vid]->value_on_hand ?? 0);
-                if ($qty > 0) {
-                    $unitCost = $val / $qty;
-                }
-            }
-
-            // fallback to last tx unit_cost
-            if ($unitCost <= 0 && $vid && isset($lastCosts[$vid])) {
-                $unitCost = (float) ($lastCosts[$vid]->unit_cost ?? 0);
-            }
-
-            // last resort: variant price
-            if ($unitCost <= 0 && $vid) {
-                $unitCost = (float) ($variantPrice[$vid] ?? 0);
-            }
-
-            $line['unit_cost'] = $unitCost;
+            $line['unit_cost'] = $vid ? ($this->weightedAverageCost($vid, $fromStoreId) ?? 0.0) : 0.0;
 
             return $line;
         }, $lines);
@@ -170,19 +115,17 @@ class TransferService
      */
     protected function ledger(string $type, int $storeId, StockTransferLine $l, int $sign): void
     {
-        // derive cost from stock layers (FIFO)
-        $unitCost = DB::table('v_stock_layers')
-            ->where('product_variant_id', $l->product_variant_id)
-            ->where('location_store_id', $l->transfer->from_store_id)
-            ->orderBy('created_at')
-            ->value('unit_cost');
-    
+        // Weighted-average cost of the FROM store's on-hand stock at post
+        // time - both legs of the transfer move at this same cost (a
+        // transfer never creates or destroys value, just relocates it).
+        $unitCost = $this->weightedAverageCost($l->product_variant_id, $l->transfer->from_store_id);
+
         if ($unitCost === null) {
             throw new \RuntimeException(
                 "No stock valuation found for SKU {$l->variant->sku} in store {$storeId}"
             );
         }
-    
+
         StockTransaction::create([
             'product_variant_id' => $l->product_variant_id,
             'location_store_id'  => $storeId,
@@ -193,6 +136,32 @@ class TransferService
             'txable_id'          => $l->stock_transfer_id,
             'tx_date'            => now(),
         ]);
+    }
+
+    /**
+     * Weighted-average cost = current value on hand / current qty on hand
+     * for a variant at a store, falling back to the last transaction's cost
+     * (for a store that's never had any qty at all), then null.
+     */
+    protected function weightedAverageCost(int $variantId, int $storeId): ?float
+    {
+        $level = DB::table('v_stock_levels')
+            ->where('product_variant_id', $variantId)
+            ->where('location_store_id', $storeId)
+            ->first();
+
+        if ($level && (float) $level->qty_on_hand > 0) {
+            return round((float) $level->value_on_hand / (float) $level->qty_on_hand, 4);
+        }
+
+        $lastCost = DB::table('stock_transactions')
+            ->where('product_variant_id', $variantId)
+            ->where('location_store_id', $storeId)
+            ->whereNotNull('unit_cost')
+            ->latest('id')
+            ->value('unit_cost');
+
+        return $lastCost !== null ? (float) $lastCost : null;
     }
 
     protected function nextNo(): string

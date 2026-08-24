@@ -132,22 +132,28 @@ class StockTransferController extends Controller
     public function post(Request $r, StockTransfer $transfer)
     {
         abort_if($transfer->status !== 'draft', 403, 'Only draft transfers can be posted.');
-    
-        // 1) Persist any changes user made on the form (qty, variant)
+
+        // Persist any changes user made on the form (qty, variant), then post
+        // - both in ONE transaction, so a failed post (insufficient stock,
+        // missing valuation) rolls back the line edits too instead of
+        // leaving them committed against a transfer that's still a draft.
         $lines = $r->input('lines', []);
-    
-        DB::transaction(function () use ($transfer, $lines) {
-            // Simple approach: wipe + recreate for drafts
-            $transfer->lines()->delete();
-            $transfer->lines()->createMany($lines);
-        });
-    
-        // 2) Reload fresh lines from DB so service uses current saved values
-        $transfer->load('lines.variant', 'fromStore', 'toStore');
-    
-        // 3) Post (creates stock transactions etc.)
-        $this->svc->post($transfer);
-    
+
+        try {
+            DB::transaction(function () use ($transfer, $lines) {
+                $transfer->lines()->delete();
+                $transfer->lines()->createMany($lines);
+
+                $transfer->load('lines.variant', 'fromStore', 'toStore');
+
+                $this->svc->post($transfer);
+            });
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first() ?? $e->getMessage());
+        }
+
         return redirect()
             ->route('admin.inventory.stock.transfers.edit', $transfer)
             ->with('ok', 'Transfer posted successfully. It is now locked.');
