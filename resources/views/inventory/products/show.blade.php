@@ -172,7 +172,6 @@
 <meta name="csrf-token" content="{{ csrf_token() }}">
 
 @php
-    $primaryGalleryImage = $product->primaryImage ?? $product->images->where('is_primary', true)->first() ?? $product->images->first();
     $galleryImages = $product->images ?? collect();
     $linkedDocuments = optional($product->documentLinks)->count() ? $product->documentLinks : collect();
 
@@ -234,8 +233,8 @@
                 </div>
                 <div class="card-body">
                     <div class="hero-image-box mb-3" id="primaryImageBox">
-                        @if($primaryGalleryImage)
-                            <img src="{{ $primaryGalleryImage->file_url }}" alt="{{ $product->product_name }}">
+                        @if($heroImageUrl)
+                            <img src="{{ $heroImageUrl }}" alt="{{ $product->product_name }}">
                         @else
                             <div class="text-center text-muted">
                                 <i class="fas fa-image fa-3x mb-2"></i>

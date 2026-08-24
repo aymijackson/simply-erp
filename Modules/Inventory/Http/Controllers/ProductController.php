@@ -221,13 +221,13 @@ class ProductController extends Controller
                 ->addColumn('checkbox', fn ($row) => '<input type="checkbox" class="row-checkbox" value="' . $row->id . '">')
                 ->addColumn('image', function ($row) {
                     $url = null;
-                
-                    if ($row->primaryImage) {
+
+                    if ($row->primaryImage && $row->primaryImage->exists_on_disk) {
                         $url = $row->primaryImage->file_url;
                     } elseif ($row->image_path) {
                         $url = route('admin.inventory.products.images.legacy', $row->id);
                     }
-                
+
                     return $url
                         ? '<img src="' . e($url) . '" width="50" height="50" style="object-fit:cover;border-radius:6px;">'
                         : 'N/A';
@@ -1650,14 +1650,40 @@ class ProductController extends Controller
     }
 
     $qr = $this->qrDataUri(route('admin.inventory.products.details', $product->id));
+    $heroImageUrl = $this->resolveHeroImageUrl($product);
 
     return view('inventory.products.show', compact(
         'product',
         'variantCount',
         'storeStock',
         'stockTotals',
-        'qr'
+        'qr',
+        'heroImageUrl'
     ));
+}
+
+/**
+ * The gallery (product_images) can have rows whose file never actually
+ * made it to disk (upload interrupted, storage misconfigured, etc.) -
+ * showing one of those as "the" primary image displays a broken <img>
+ * even when a perfectly good legacy image_path photo exists for the same
+ * product. Only trust a gallery image that verifiably exists on disk;
+ * otherwise fall back to the legacy single-image field, matching what
+ * the products list thumbnail already does.
+ */
+private function resolveHeroImageUrl(Product $product): ?string
+{
+    $candidate = $product->images
+        ->sortByDesc('is_primary')
+        ->first(fn ($img) => $img->exists_on_disk);
+
+    if ($candidate) {
+        return $candidate->file_url;
+    }
+
+    return $product->image_path
+        ? route('admin.inventory.products.images.legacy', $product->id)
+        : null;
 }
 
 /**
