@@ -735,6 +735,10 @@ function buildProductLinesFromOrder(lines){
         $row.find('.qty_to_invoice').val(remaining);
         $row.find('.unit_price').val(num(ln.unit_price ?? 0));
 
+        if (ln.tax_code_id) {
+            setSelect2Value($row.find('.tax_code_id'), ln.tax_code_id, ln.tax_code_text, { rate: ln.tax_rate ?? 0 });
+        }
+
         recalcRow($row);
     });
 

@@ -157,12 +157,13 @@
                     <table class="table table-bordered table-hover align-middle" id="linesTable">
                         <thead class="bg-light">
                             <tr>
-                                <th style="width:34%;">Variant</th>
+                                <th style="width:28%;">Variant</th>
                                 <th>Description</th>
-                                <th class="text-right" style="width:140px;">Qty Ordered</th>
-                                <th class="text-right" style="width:160px;">Unit Price</th>
-                                <th class="text-right" style="width:160px;">Line Total</th>
-                                <th class="text-center" style="width:80px;">Action</th>
+                                <th class="text-right" style="width:120px;">Qty Ordered</th>
+                                <th class="text-right" style="width:140px;">Unit Price</th>
+                                <th style="width:180px;">Tax</th>
+                                <th class="text-right" style="width:140px;">Line Total</th>
+                                <th class="text-center" style="width:70px;">Action</th>
                             </tr>
                         </thead>
                         <tbody id="linesBody">
@@ -201,6 +202,20 @@
                                                class="form-control text-right price-input"
                                                value="{{ old("lines.$idx.unit_price", (float)$ln->unit_price) }}">
                                         @error("lines.$idx.unit_price") <small class="text-danger d-block">{{ $message }}</small> @enderror
+                                    </td>
+
+                                    <td>
+                                        <select class="form-control tax-code-select" style="width:100%;">
+                                            <option value=""></option>
+                                            @if(!empty($ln->tax_code_id))
+                                                <option value="{{ $ln->tax_code_id }}" selected>
+                                                    {{ trim(($ln->taxCode?->code ?? '').' - '.($ln->taxCode?->name ?? 'Tax code')) }}
+                                                </option>
+                                            @endif
+                                        </select>
+                                        <div class="text-muted small tax-rate-text">Rate: {{ number_format((float)($ln->tax_rate ?? 0), 2) }}%</div>
+                                        <input type="hidden" name="lines[{{ $idx }}][tax_code_id]" class="tax-code-id" value="{{ $ln->tax_code_id }}">
+                                        <input type="hidden" name="lines[{{ $idx }}][tax_rate]" class="tax-rate" value="{{ (float)($ln->tax_rate ?? 0) }}">
                                     </td>
 
                                     <td class="text-right">
@@ -361,6 +376,14 @@
                 <td>
                     <input type="number" step="1" min="0" name="lines[${idx}][unit_price]" class="form-control text-right price-input" value="0">
                 </td>
+                <td>
+                    <select class="form-control tax-code-select" style="width:100%;">
+                        <option value=""></option>
+                    </select>
+                    <div class="text-muted small tax-rate-text">Rate: 0.00%</div>
+                    <input type="hidden" name="lines[${idx}][tax_code_id]" class="tax-code-id">
+                    <input type="hidden" name="lines[${idx}][tax_rate]" class="tax-rate" value="0">
+                </td>
                 <td class="text-right">
                     <span class="line-total">0</span>
                 </td>
@@ -376,8 +399,47 @@
 
         const $newSelect = $('#linesBody tr:last .variant-select');
         initVariantSelect2($newSelect);
+        initTaxCodeSelect2($('#linesBody tr:last .tax-code-select'));
 
         recalcTotals();
+    }
+
+    function initTaxCodeSelect2($el){
+        if ($el.hasClass('select2-hidden-accessible')) return;
+
+        $el.select2({
+            theme: 'bootstrap-5',
+            width: '100%',
+            placeholder: 'Tax code',
+            allowClear: true,
+            ajax: {
+                url: "{{ route('admin.sales.orders.lookups.tax_codes') }}",
+                dataType: 'json',
+                delay: 250,
+                data: params => ({ q: params.term || '' }),
+                processResults: function (data) {
+                    if (Array.isArray(data)) return { results: data };
+                    if (data.results) return data;
+                    return { results: [] };
+                },
+                cache: true
+            }
+        });
+
+        $el.on('select2:select', function(e){
+            const rate = parseFloat(e.params?.data?.rate || 0);
+            const $row = $(this).closest('tr');
+            $row.find('.tax-code-id').val(e.params.data.id);
+            $row.find('.tax-rate').val(rate);
+            $row.find('.tax-rate-text').text(`Rate: ${rate.toFixed(2)}%`);
+        });
+
+        $el.on('select2:clear', function(){
+            const $row = $(this).closest('tr');
+            $row.find('.tax-code-id').val('');
+            $row.find('.tax-rate').val(0);
+            $row.find('.tax-rate-text').text('Rate: 0.00%');
+        });
     }
 
     // ========= INIT =========
@@ -395,6 +457,11 @@
         // init existing variant selects
         $('.variant-select').each(function(){
             initVariantSelect2($(this));
+        });
+
+        // init existing tax-code selects
+        $('.tax-code-select').each(function(){
+            initTaxCodeSelect2($(this));
         });
 
         // buttons

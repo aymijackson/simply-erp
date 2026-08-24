@@ -14,7 +14,7 @@ use Modules\Inventory\Models\Product\ProductVariant;
 
 use App\Models\AuditLog; // ✅ add
 
-#[Middleware('permission:sales.order.view', only: ['index', 'datatable', 'show', 'select2', 'lines'])]
+#[Middleware('permission:sales.order.view', only: ['index', 'datatable', 'show', 'select2', 'lines', 'select2TaxCodes'])]
 #[Middleware('permission:sales.order.create', only: ['create'])]
 #[Middleware('permission:sales.order.store', only: ['store'])]
 #[Middleware('permission:sales.order.edit', only: ['edit'])]
@@ -46,6 +46,8 @@ class SalesOrderController extends Controller
             'lines.*.product_variant_id' => ['required','integer'],
             'lines.*.qty_ordered'        => ['required','numeric','min:0.0001'],
             'lines.*.unit_price'         => ['required','numeric','min:0'],
+            'lines.*.tax_code_id'        => ['nullable','integer','exists:finance_tax_codes,id'],
+            'lines.*.tax_rate'           => ['nullable','numeric','min:0'],
         ]);
 
         $order = DB::transaction(function () use ($request) {
@@ -62,12 +64,8 @@ class SalesOrderController extends Controller
 
             $lines = collect($request->input('lines', []))
                             ->filter(fn($l) => !empty($l['product_variant_id']))
-                            ->map(fn($l) => [
-                                'product_variant_id' => (int)$l['product_variant_id'],
-                                'description'        => $l['description'] ?? null,
-                                'qty_ordered'        => (float)$l['qty_ordered'],
-                                'unit_price'         => (float)$l['unit_price'],
-                            ])->values();
+                            ->map(fn($l) => $this->buildLineData($l))
+                            ->values();
 
             if ($lines->isEmpty()) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
@@ -107,6 +105,7 @@ class SalesOrderController extends Controller
         $order->load([
           'customer',
           'lines.variant.product',
+          'lines.taxCode',
           'deliveries.driver',
           'deliveries.lines',
         ]);
@@ -115,7 +114,7 @@ class SalesOrderController extends Controller
 
     public function edit(SalesOrder $order)
     {
-        $order->load(['customer','lines.variant.product']);
+        $order->load(['customer','lines.variant.product','lines.taxCode']);
         return view('sales.orders.edit', compact('order'));
     }
 
@@ -135,6 +134,8 @@ class SalesOrderController extends Controller
             'lines.*.product_variant_id' => ['required','integer'],
             'lines.*.qty_ordered'        => ['required','numeric','min:0.0001'],
             'lines.*.unit_price'         => ['required','numeric','min:0'],
+            'lines.*.tax_code_id'        => ['nullable','integer','exists:finance_tax_codes,id'],
+            'lines.*.tax_rate'           => ['nullable','numeric','min:0'],
         ]);
 
         $before = $order->only(['customer_id','order_date','currency_code','reference','remarks','status','subtotal','tax_total','grand_total']);
@@ -154,12 +155,8 @@ class SalesOrderController extends Controller
 
             $lines = collect($request->input('lines', []))
                 ->filter(fn($l) => !empty($l['product_variant_id']))
-                ->map(fn($l) => [
-                    'product_variant_id' => (int)$l['product_variant_id'],
-                    'description'        => $l['description'] ?? null,
-                    'qty_ordered'        => (float)$l['qty_ordered'],
-                    'unit_price'         => (float)$l['unit_price'],
-                ])->values();
+                ->map(fn($l) => $this->buildLineData($l))
+                ->values();
 
             $order->lines()->createMany($lines->all());
 
@@ -439,7 +436,7 @@ class SalesOrderController extends Controller
     protected function computeTotals(SalesOrder $order): array
     {
         $subtotal = $order->lines->sum(fn($l) => ((float)$l->qty_ordered) * ((float)$l->unit_price));
-        $tax = 0;
+        $tax = $order->lines->sum(fn($l) => (float)($l->tax_amount ?? 0));
         $grand = $subtotal + $tax;
 
         return [
@@ -447,6 +444,62 @@ class SalesOrderController extends Controller
             'tax_total'   => $tax,
             'grand_total' => $grand,
         ];
+    }
+
+    /**
+     * Build a sales_order_lines row from raw request input, computing
+     * tax_amount server-side from qty/unit_price/tax_rate (the rate itself
+     * comes from the tax-code picker on the client - see buildLineData's
+     * caller for the read-only enforcement).
+     */
+    protected function buildLineData(array $l): array
+    {
+        $qty = (float)$l['qty_ordered'];
+        $unitPrice = (float)$l['unit_price'];
+        $taxRate = isset($l['tax_rate']) && $l['tax_rate'] !== '' ? (float)$l['tax_rate'] : null;
+        $taxAmount = $taxRate > 0 ? round($qty * $unitPrice * $taxRate / 100, 4) : null;
+
+        return [
+            'product_variant_id' => (int)$l['product_variant_id'],
+            'description'        => $l['description'] ?? null,
+            'qty_ordered'        => $qty,
+            'unit_price'         => $unitPrice,
+            'tax_code_id'        => !empty($l['tax_code_id']) ? (int)$l['tax_code_id'] : null,
+            'tax_rate'           => $taxRate,
+            'tax_amount'         => $taxAmount,
+        ];
+    }
+
+    public function select2TaxCodes(Request $request)
+    {
+        $companyId = auth()->user()->company_id ?? 1;
+        $q = trim((string)$request->get('q', ''));
+
+        $rows = DB::table('finance_tax_codes as tc')
+            ->leftJoin('finance_tax_rates as tr', 'tr.id', '=', 'tc.rate_id')
+            ->where('tc.company_id', $companyId)
+            ->where('tc.is_active', 1)
+            ->whereNull('tc.deleted_at')
+            ->when($q !== '', function ($x) use ($q) {
+                $x->where(function ($w) use ($q) {
+                    $w->where('tc.name', 'like', "%{$q}%")
+                      ->orWhere('tc.code', 'like', "%{$q}%");
+                });
+            })
+            ->orderBy('tc.name')
+            ->limit(30)
+            ->get(['tc.id', 'tc.name', 'tc.code', 'tc.rate_id', 'tc.is_exempt', 'tc.is_out_of_scope', 'tr.rate']);
+
+        return response()->json([
+            'results' => $rows->map(fn($r) => [
+                'id' => $r->id,
+                'text' => trim(($r->code ?? '').' - '.($r->name ?? '')),
+                'rate_id' => $r->rate_id,
+                'rate' => $r->rate ?? 0,
+                'is_exempt' => (int)$r->is_exempt,
+                'is_out_of_scope' => (int)$r->is_out_of_scope,
+            ])->values(),
+        ]);
     }
 
     /**

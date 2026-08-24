@@ -253,12 +253,16 @@ class SalesQuoteController extends Controller
                 'description'        => $l->description,
                 'qty_ordered'        => (float) $l->qty,
                 'unit_price'         => (float) $l->unit_price,
+                'tax_code_id'        => $l->tax_code_id,
+                'tax_rate'           => $l->tax_rate,
+                'tax_amount'         => $l->tax_amount,
             ])->all();
 
             $hdr->lines()->createMany($lines);
 
             $subtotal = $hdr->lines->sum(fn ($l) => ((float) $l->qty_ordered) * ((float) $l->unit_price));
-            $hdr->update(['subtotal' => $subtotal, 'tax_total' => 0, 'grand_total' => $subtotal]);
+            $taxTotal = $hdr->lines->sum(fn ($l) => (float) ($l->tax_amount ?? 0));
+            $hdr->update(['subtotal' => $subtotal, 'tax_total' => $taxTotal, 'grand_total' => $subtotal + $taxTotal]);
 
             $quote->update([
                 'status'        => 'converted',

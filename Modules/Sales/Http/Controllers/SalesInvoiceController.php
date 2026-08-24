@@ -271,7 +271,7 @@ class SalesInvoiceController extends Controller
             return response()->json(['message' => 'Only confirmed orders can be invoiced.'], 422);
         }
 
-        $order->load(['customer','lines.variant.product']);
+        $order->load(['customer','lines.variant.product','lines.taxCode']);
 
         $lines = $order->lines->map(function ($ln) use ($order) {
             $ordered = (float)$ln->qty_ordered;
@@ -285,6 +285,7 @@ class SalesInvoiceController extends Controller
                 ->sum('sil.qty_to_invoice');
 
             $remaining = max(0, $ordered - $alreadyInvoiced);
+            $taxCode = $ln->taxCode;
 
             return [
                 'sales_order_line_id' => $ln->id,
@@ -294,6 +295,9 @@ class SalesInvoiceController extends Controller
                 'qty_invoiced'        => $alreadyInvoiced,
                 'qty_remaining'       => $remaining,
                 'unit_price'          => (float)$ln->unit_price,
+                'tax_code_id'         => $ln->tax_code_id,
+                'tax_code_text'       => $taxCode ? trim(($taxCode->code ?? '').' - '.($taxCode->name ?? '')) : null,
+                'tax_rate'            => $ln->tax_rate !== null ? (float)$ln->tax_rate : null,
             ];
         })->values();
 

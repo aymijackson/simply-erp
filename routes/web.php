@@ -1641,7 +1641,10 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                 
             Route::get('select2', [SalesOrderController::class, 'select2'])
                 ->name('select2')->middleware('permission:sales.orders.select2');
-                
+
+            Route::get('lookups/tax-codes', [SalesOrderController::class, 'select2TaxCodes'])
+                ->name('lookups.tax_codes');
+
             Route::get('{order}', [SalesOrderController::class, 'show'])
                 ->name('show')->middleware('permission:sales.orders.show');
     
