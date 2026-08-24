@@ -100,12 +100,11 @@
         </td>
 
         <td width="40%" class="text-right">
-            {{-- Replace with your company info --}}
-            <strong>{{ config('app.name') }}</strong><br>
-            Your Company Address<br>
-            City, Country<br>
-            Phone: +000 000 000<br>
-            Email: info@company.com
+            @include('partials.pdf.logo', ['company' => $company ?? []])
+            <strong>{{ $company['name'] ?? config('app.name') }}</strong><br>
+            @if(!empty($company['address'])) {{ $company['address'] }}<br> @endif
+            @if(!empty($company['phone'])) Phone: {{ $company['phone'] }}<br> @endif
+            @if(!empty($company['email'])) Email: {{ $company['email'] }} @endif
         </td>
     </tr>
 </table>

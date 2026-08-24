@@ -298,6 +298,7 @@ class PurchaseRequisitionController extends Controller
         $pdf = Pdf::loadView('procurement.purchase_requisitions.pdf', [
             'requisition' => $row,
             'lines'       => $lines,
+            'company'     => pdf_company_branding(),
         ])->setPaper('a4', 'portrait');
 
         $this->auditLog(

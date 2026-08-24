@@ -361,7 +361,10 @@ class SalesInvoiceController extends Controller
 
         // If you have dompdf:
         if (class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
-            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('sales.invoices.pdf', compact('invoice'));
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('sales.invoices.pdf', [
+                'invoice' => $invoice,
+                'company' => pdf_company_branding(),
+            ]);
             $name = ($invoice->invoice_no ?? ('INV-'.$invoice->id)).'.pdf';
             return $pdf->download($name);
         }

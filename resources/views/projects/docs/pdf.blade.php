@@ -65,6 +65,7 @@
 </head>
 <body>
 
+    <div style="margin-bottom: 12px;">@include('partials.pdf.logo', ['company' => $company ?? []])</div>
     <div class="section">
         <h1>{{ $appName }} ERP</h1>
         <h2>Projects Module Guide</h2>

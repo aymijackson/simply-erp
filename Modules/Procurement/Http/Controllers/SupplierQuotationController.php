@@ -945,6 +945,7 @@ class SupplierQuotationController extends Controller
         $pdf = Pdf::loadView('procurement.supplier_quotations.pdf', [
             'quotation' => $row,
             'lines'     => $lines,
+            'company'   => pdf_company_branding(),
         ])->setPaper('a4', 'portrait');
     
         $this->auditLog(

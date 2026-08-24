@@ -351,28 +351,14 @@ class SalesPaymentController extends Controller
     
     private function companyReceiptMeta(): array
     {
-        // Ideally pull from settings table. For now: config/env placeholders.
-        $name    = config('app.name', 'THEKAN-ERP');
-        $address = config('app.company_address', 'Company Address Line 1, City, Country');
-        $phone   = config('app.company_phone', '+234 000 000 0000');
-        $email   = config('app.company_email', 'support@example.com');
-        $logoRel = config('app.company_logo', 'assets/img/logo.png'); // put your logo here
-    
-        // DomPDF prefers absolute filesystem path for images
-        $logoPath = public_path($logoRel);
-        $logoDataUri = null;
-    
-        if (is_file($logoPath)) {
-            $mime = mime_content_type($logoPath) ?: 'image/png';
-            $logoDataUri = 'data:'.$mime.';base64,'.base64_encode(file_get_contents($logoPath));
-        }
-    
+        $branding = pdf_company_branding();
+
         return [
-            'name' => $name,
-            'address' => $address,
-            'phone' => $phone,
-            'email' => $email,
-            'logo_data_uri' => $logoDataUri,
+            'name' => $branding['name'] ?? config('app.name', 'THEKAN-ERP'),
+            'address' => $branding['address'] ?? 'Company Address Line 1, City, Country',
+            'phone' => $branding['phone'] ?? '+234 000 000 0000',
+            'email' => $branding['email'] ?? 'support@example.com',
+            'logo_data_uri' => $branding['logo_data_uri'] ?? null,
         ];
     }
     

@@ -22,6 +22,7 @@
     </style>
 </head>
 <body>
+    <div style="margin-bottom: 12px;">@include('partials.pdf.logo', ['company' => $company ?? []])</div>
     <div class="header">
         <div class="title">Request for Quotation</div>
         <div class="sub">{{ $rfq->rfq_no ?? ('RFQ-'.$rfq->id) }}</div>

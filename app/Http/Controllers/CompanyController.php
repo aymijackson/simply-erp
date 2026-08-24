@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Company;
 use App\Models\Department;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use DataTables;
 
@@ -75,12 +76,19 @@ class CompanyController extends Controller
         $validated = $request->validate([
             'name'    => ['required','string','max:255'],
             'email'   => ['nullable','email','max:255'],
+            'phone'   => ['nullable','string','max:50'],
             'website' => ['nullable','url','max:255'],
             'address' => ['nullable','string','max:255'],
+            'logo'    => ['nullable','image','max:2048'],
             'theme_mode'    => ['nullable','in:light,dark'],
             'theme_accent'  => ['nullable','in:indigo,emerald,sky,rose,amber,slate'],
             'theme_sidebar' => ['nullable','in:dark,light'],
         ]);
+
+        if ($request->hasFile('logo')) {
+            $validated['logo_path'] = $request->file('logo')->store('company-logos', 'public');
+        }
+        unset($validated['logo']);
 
         $company = Company::create($validated);
 
@@ -118,8 +126,11 @@ class CompanyController extends Controller
         $validated = $request->validate([
             'name'    => ['required','string','max:255'],
             'email'   => ['nullable','email','max:255'],
+            'phone'   => ['nullable','string','max:50'],
             'website' => ['nullable','url','max:255'],
             'address' => ['nullable','string','max:255'],
+            'logo'    => ['nullable','image','max:2048'],
+            'remove_logo'   => ['nullable','boolean'],
             'theme_mode'    => ['nullable','in:light,dark'],
             'theme_accent'  => ['nullable','in:indigo,emerald,sky,rose,amber,slate'],
             'theme_sidebar' => ['nullable','in:dark,light'],
@@ -128,6 +139,19 @@ class CompanyController extends Controller
         $company = Company::findOrFail($id);
 
         $before = $company->only(['id','name','email','website','address','theme_mode','theme_accent','theme_sidebar']);
+
+        if ($request->hasFile('logo')) {
+            if ($company->logo_path) {
+                Storage::disk('public')->delete($company->logo_path);
+            }
+            $validated['logo_path'] = $request->file('logo')->store('company-logos', 'public');
+        } elseif (!empty($validated['remove_logo'])) {
+            if ($company->logo_path) {
+                Storage::disk('public')->delete($company->logo_path);
+            }
+            $validated['logo_path'] = null;
+        }
+        unset($validated['logo'], $validated['remove_logo']);
 
         $company->update($validated);
 

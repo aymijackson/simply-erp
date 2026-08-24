@@ -418,6 +418,7 @@ class RequestForQuotationController extends Controller
             'rfq' => $rfq,
             'lines' => $lines,
             'suppliers' => $suppliers,
+            'company' => pdf_company_branding(),
         ])->setPaper('a4', 'portrait');
 
         $this->auditLog(

@@ -12,6 +12,7 @@
   </style>
 </head>
 <body>
+  <div style="margin-bottom: 12px;">@include('partials.pdf.logo', ['company' => $company ?? []])</div>
   <h2>Stock Entry Analytics Report</h2>
   <p class="muted">
     Filters:

@@ -49,6 +49,7 @@
 <body>
 
   {{-- ===================== HEADER ===================== --}}
+  <div style="margin-bottom: 12px;">@include('partials.pdf.logo', ['company' => $company ?? []])</div>
   <div class="header">
     <p class="title">Finance Module SOP, Workflow &amp; Architecture</p>
     <div class="meta">

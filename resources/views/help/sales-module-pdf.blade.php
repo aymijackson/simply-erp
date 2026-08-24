@@ -20,6 +20,7 @@
 </head>
 <body>
 
+<div style="margin-bottom: 12px;">@include('partials.pdf.logo', ['company' => $company ?? []])</div>
 <h1>Thekan-ERP — Sales Module Guide</h1>
 <p class="muted">
 Documentation • Roles/Privileges • Controls • Analytics

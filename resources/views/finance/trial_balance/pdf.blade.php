@@ -118,7 +118,8 @@
 </head>
 <body>
     <header>
-        <div class="company-name">{{ config('app.name') }}</div>
+        @include('partials.pdf.logo', ['company' => $company ?? []])
+        <div class="company-name">{{ $company['name'] ?? config('app.name') }}</div>
         <div class="report-title">Trial Balance</div>
         <div class="meta">Generated on {{ now()->format('d-m-Y H:i') }}</div>
     </header>

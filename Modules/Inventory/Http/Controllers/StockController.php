@@ -261,7 +261,7 @@ class StockController extends Controller
 
             $pdf = Pdf::loadView(
                 'inventory.stock.entries.analytics_pdf',
-                compact('entries', 'filters')
+                compact('entries', 'filters') + ['company' => pdf_company_branding()]
             );
 
             return $pdf->download('stock-entry-analytics.pdf');
@@ -327,7 +327,7 @@ class StockController extends Controller
 
                 $this->workflow('inventory', 'stock_entries_export_pdf', 0);
 
-                $pdf = Pdf::loadView('inventory.stock.entries.pdf', ['entries' => $entries]);
+                $pdf = Pdf::loadView('inventory.stock.entries.pdf', ['entries' => $entries, 'company' => pdf_company_branding()]);
                 return $pdf->download('stock-report.pdf');
         }
 

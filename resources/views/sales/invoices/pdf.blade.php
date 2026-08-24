@@ -17,6 +17,7 @@
     </style>
 </head>
 <body>
+    <div style="margin-bottom: 12px;">@include('partials.pdf.logo', ['company' => $company ?? []])</div>
     <div class="row">
         <div>
             <h2 style="margin:0;">INVOICE</h2>

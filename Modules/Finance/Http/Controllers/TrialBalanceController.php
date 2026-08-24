@@ -63,7 +63,7 @@ class TrialBalanceController extends Controller
     {
         $report = $this->buildTrialBalance($request);
 
-        $pdf = Pdf::loadView('finance.trial_balance.pdf', compact('report'))
+        $pdf = Pdf::loadView('finance.trial_balance.pdf', compact('report') + ['company' => pdf_company_branding()])
             ->setPaper('a4', 'landscape');
 
         return $pdf->stream('trial_balance_' . now()->format('Ymd_His') . '.pdf');

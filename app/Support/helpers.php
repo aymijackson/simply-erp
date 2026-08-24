@@ -25,6 +25,27 @@ if (! function_exists('canAccessModule')) {
     }
 }
 
+if (! function_exists('pdf_company_branding')) {
+    /**
+     * Company name/contact/logo for the currently authenticated user's
+     * company, in the shape every PDF template expects. Falls back to
+     * app-level config when there's no authenticated user/company (e.g. a
+     * queued job) or no logo has been uploaded.
+     */
+    function pdf_company_branding(): array
+    {
+        $company = auth()->user()?->company;
+
+        return [
+            'name'          => $company->name ?? config('app.name'),
+            'address'       => $company->address ?? config('app.company_address'),
+            'phone'         => $company->phone ?? config('app.company_phone'),
+            'email'         => $company->email ?? config('app.company_email'),
+            'logo_data_uri' => $company?->logo_data_uri,
+        ];
+    }
+}
+
 if (! function_exists('audit_log')) {
     function audit_log(string $module, string $action, ?string $description = null, ?Model $subject = null, array $meta = []): ?AuditLog
     {

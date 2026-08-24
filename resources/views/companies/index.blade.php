@@ -41,9 +41,10 @@
                         <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
-                <form id="companyForm">
+                <form id="companyForm" enctype="multipart/form-data">
                     <div class="modal-body">
                         <input type="hidden" name="id" id="company_id">
+                        <input type="hidden" name="remove_logo" id="remove_logo" value="0">
                         <div class="form-group mb-3">
                             <label for="name">Name</label>
                             <input type="text" class="form-control" name="name" id="name" required>
@@ -53,12 +54,25 @@
                             <input type="email" class="form-control" name="email" id="email">
                         </div>
                         <div class="form-group mb-3">
+                            <label for="phone">Phone</label>
+                            <input type="text" class="form-control" name="phone" id="phone">
+                        </div>
+                        <div class="form-group mb-3">
                             <label for="website">Website</label>
                             <input type="url" class="form-control" name="website" id="website">
                         </div>
                         <div class="form-group mb-3">
                             <label for="address">Address</label>
                             <textarea class="form-control" name="address" id="address"></textarea>
+                        </div>
+                        <div class="form-group mb-3">
+                            <label for="logo">Logo</label>
+                            <div class="d-flex align-items-center gap-2 mb-2" id="logoPreviewWrap" style="display:none;">
+                                <img id="logoPreview" src="" alt="Current logo" style="max-height:48px; max-width:160px;">
+                                <button type="button" class="btn btn-sm btn-outline-danger" id="btnRemoveLogo">Remove</button>
+                            </div>
+                            <input type="file" class="form-control" name="logo" id="logo" accept="image/*">
+                            <small class="text-muted">Shown on generated PDFs (quotes, invoices, purchase orders, receipts, etc). PNG/JPG, up to 2MB.</small>
                         </div>
 
                         <hr>
@@ -136,9 +150,24 @@
         $('#createCompany').on('click', function () {
             $('#companyForm')[0].reset();
             $('#company_id').val('');
+            $('#remove_logo').val('0');
+            $('#logoPreviewWrap').hide();
+            $('#logoPreview').attr('src', '');
             setThemePickerValues(null, 'indigo', 'dark');
             $('#companyModalLabel').text('Add Company');
             $('#companyModal').modal('show');
+        });
+
+        $('#btnRemoveLogo').on('click', function () {
+            $('#remove_logo').val('1');
+            $('#logo').val('');
+            $('#logoPreviewWrap').hide();
+        });
+
+        $('#logo').on('change', function () {
+            if (this.files && this.files[0]) {
+                $('#remove_logo').val('0');
+            }
         });
 
         // Save Company (create or update)
@@ -146,12 +175,18 @@
             e.preventDefault();
             const id = $('#company_id').val();
             const url = id ? `/admin/companies/${id}` : '{{ route("admin.companies.store") }}';
-            const method = id ? 'PUT' : 'POST';
+
+            const formData = new FormData(this);
+            if (id) {
+                formData.append('_method', 'PUT');
+            }
 
             $.ajax({
                 url: url,
-                method: method,
-                data: $(this).serialize(),
+                method: 'POST',
+                data: formData,
+                processData: false,
+                contentType: false,
                 success: function (response) {
                     $('#companyModal').modal('hide');
                     table.ajax.reload();
@@ -178,8 +213,17 @@
                 $('#company_id').val(c.id);
                 $('#name').val(c.name);
                 $('#email').val(c.email);
+                $('#phone').val(c.phone);
                 $('#website').val(c.website);
                 $('#address').val(c.address);
+                $('#logo').val('');
+                $('#remove_logo').val('0');
+                if (c.logo_url) {
+                    $('#logoPreview').attr('src', c.logo_url);
+                    $('#logoPreviewWrap').show();
+                } else {
+                    $('#logoPreviewWrap').hide();
+                }
                 setThemePickerValues(c.theme_mode, c.theme_accent, c.theme_sidebar);
                 $('#companyModalLabel').text('Edit Company');
                 $('#companyModal').modal('show');

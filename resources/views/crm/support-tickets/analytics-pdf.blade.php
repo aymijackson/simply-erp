@@ -16,6 +16,7 @@
 </head>
 <body>
 
+<div style="margin-bottom: 12px;">@include('partials.pdf.logo', ['company' => $company ?? []])</div>
 <div class="title">Support Tickets Analytics Report</div>
 <div class="muted">Generated: {{ $generated_at }}</div>
 

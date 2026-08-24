@@ -346,7 +346,7 @@ class SalesQuoteController extends Controller
         $this->authorizeCompany($quote);
         $quote->load(['customer', 'lines.variant.product']);
 
-        $pdf = Pdf::loadView('sales.quotes.pdf', ['quote' => $quote])->setPaper('a4', 'portrait');
+        $pdf = Pdf::loadView('sales.quotes.pdf', ['quote' => $quote, 'company' => pdf_company_branding()])->setPaper('a4', 'portrait');
 
         $this->audit('download_pdf', 'Sales quote PDF downloaded', $quote, ['quote_no' => $quote->quote_no]);
 

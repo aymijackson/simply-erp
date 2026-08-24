@@ -16,7 +16,7 @@ class HelpController extends Controller
 
     public function salesModulePdf()
     {
-        $pdf = Pdf::loadView('help.sales-module-pdf')
+        $pdf = Pdf::loadView('help.sales-module-pdf', ['company' => pdf_company_branding()])
             ->setPaper('a4', 'portrait');
 
         return $pdf->download('sales-module-guide.pdf');

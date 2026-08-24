@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 use Modules\Finance\Models\AccountMapping;
 use Modules\Finance\Models\FinanceAccount;
 
@@ -11,13 +12,45 @@ class Company extends Model
     protected $fillable = [
         'name',
         'email',
+        'phone',
         'address',
         'website',
+        'logo_path',
         'theme_mode',
         'theme_accent',
         'theme_sidebar',
     ];
-    
+
+    protected $appends = ['logo_url'];
+
+    /**
+     * Public URL for the uploaded logo, for previewing in the UI.
+     */
+    public function getLogoUrlAttribute(): ?string
+    {
+        if (empty($this->logo_path) || !Storage::disk('public')->exists($this->logo_path)) {
+            return null;
+        }
+
+        return Storage::disk('public')->url($this->logo_path);
+    }
+
+    /**
+     * Base64 data URI for the company logo, suitable for embedding in DomPDF
+     * views (which can't reliably fetch storage:// or remote URLs).
+     */
+    public function getLogoDataUriAttribute(): ?string
+    {
+        if (empty($this->logo_path) || !Storage::disk('public')->exists($this->logo_path)) {
+            return null;
+        }
+
+        $mime = Storage::disk('public')->mimeType($this->logo_path) ?: 'image/png';
+        $contents = Storage::disk('public')->get($this->logo_path);
+
+        return 'data:'.$mime.';base64,'.base64_encode($contents);
+    }
+
     public function financeAccountMapping()
     {
         return $this->hasOne(\Modules\Finance\Models\AccountMapping::class, 'company_id', 'id');

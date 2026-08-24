@@ -74,6 +74,7 @@
     </style>
 </head>
 <body>
+    <div style="margin-bottom: 12px;">@include('partials.pdf.logo', ['company' => $company ?? []])</div>
     <div class="header">
         <div class="title">Purchase Order</div>
         <div class="muted">{{ $purchaseOrder->po_no }}</div>

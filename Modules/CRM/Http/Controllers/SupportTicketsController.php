@@ -552,7 +552,7 @@ class SupportTicketsController extends BaseController
             meta: ['filters' => $request->all(), 'count' => $tickets->count()]
         );
     
-        $pdf = Pdf::loadView('crm.support-tickets.analytics-pdf', $data)->setPaper('a4', 'landscape');
+        $pdf = Pdf::loadView('crm.support-tickets.analytics-pdf', $data + ['company' => pdf_company_branding()])->setPaper('a4', 'landscape');
         return $pdf->download('support_tickets_analytics_' . now()->format('Ymd_His') . '.pdf');
     }
 }

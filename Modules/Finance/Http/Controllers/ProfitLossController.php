@@ -28,7 +28,7 @@ class ProfitLossController extends Controller
     {
         $report = $this->buildDataset($request);
 
-        $pdf = Pdf::loadView('finance.profit_loss.pdf', compact('report'))
+        $pdf = Pdf::loadView('finance.profit_loss.pdf', compact('report') + ['company' => pdf_company_branding()])
             ->setPaper('a4', 'landscape');
 
         return $pdf->stream('profit_loss_' . now()->format('Ymd_His') . '.pdf');

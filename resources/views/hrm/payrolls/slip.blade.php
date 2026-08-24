@@ -15,6 +15,7 @@
 </head>
 <body>
 
+    <div style="margin-bottom: 12px;">@include('partials.pdf.logo', ['company' => $company ?? []])</div>
     <div class="header">
         <h2>Payroll Slip</h2>
         <p><strong>Month:</strong> {{ \Carbon\Carbon::parse($payroll->pay_date)->format('F Y') }}</p>

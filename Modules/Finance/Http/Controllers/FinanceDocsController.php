@@ -33,7 +33,7 @@ class FinanceDocsController extends Controller
                 ->header('X-Info', 'Install barryvdh/laravel-dompdf to enable PDF download.');
         }
 
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('finance.docs.pdf', $ctx)
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('finance.docs.pdf', $ctx + ['company' => pdf_company_branding()])
             ->setPaper('a4', 'portrait');
 
         $filename = 'finance-module-sop-workflow-architecture.pdf';

@@ -252,7 +252,7 @@ class PayrollController extends Controller
     {
         $payroll = Payroll::with(['employee', 'allowances', 'deductions'])->findOrFail($id);
 
-        $pdf = Pdf::loadView('hrm.payrolls.slip', compact('payroll'));
+        $pdf = Pdf::loadView('hrm.payrolls.slip', compact('payroll') + ['company' => pdf_company_branding()]);
 
         return $pdf->stream('Payslip_' . $payroll->employee->first_name . '_' . $payroll->pay_date . '.pdf');
     }

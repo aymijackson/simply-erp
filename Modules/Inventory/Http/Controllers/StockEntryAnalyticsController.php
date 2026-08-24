@@ -133,7 +133,7 @@ class StockEntryAnalyticsController extends Controller
         }
 
         if ($type === 'pdf') {
-            $pdf = Pdf::loadView('inventory.stock.entries.analytics_pdf', ['data' => $payload]);
+            $pdf = Pdf::loadView('inventory.stock.entries.analytics_pdf', ['data' => $payload, 'company' => pdf_company_branding()]);
             return $pdf->download('stock-entry-analytics.pdf');
         }
 

@@ -18,6 +18,7 @@ class ProjectDocsController extends Controller
     {
         $pdf = Pdf::loadView('projects.docs.pdf', [
             'appName' => config('app.name', 'ERP'),
+            'company' => pdf_company_branding(),
         ])->setPaper('a4', 'portrait');
 
         return $pdf->download('projects_module_guide.pdf');

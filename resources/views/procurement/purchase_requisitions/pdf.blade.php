@@ -22,6 +22,7 @@
     </style>
 </head>
 <body>
+    <div style="margin-bottom: 12px;">@include('partials.pdf.logo', ['company' => $company ?? []])</div>
     <div class="header">
         <div class="title">Purchase Requisition</div>
         <div class="sub">{{ $requisition->requisition_no ?? ('REQ-'.$requisition->id) }}</div>

@@ -441,7 +441,10 @@ class SalesDeliveryController extends Controller
     {
         $delivery->load(['customer','order','driver','vehicle','lines.variant.product','lines.store']);
     
-        $pdf = Pdf::loadView('sales.deliveries.print_pdf', compact('delivery'))
+        $pdf = Pdf::loadView('sales.deliveries.print_pdf', [
+                'delivery' => $delivery,
+                'company'  => pdf_company_branding(),
+            ])
             ->setPaper('a4');
     
         return $pdf->stream("DELIVERY-{$delivery->delivery_no}.pdf");
