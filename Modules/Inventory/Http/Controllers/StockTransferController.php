@@ -261,13 +261,10 @@ class StockTransferController extends Controller
             return response()->json(['available' => 0]);
         }
 
-        // CHANGE THIS COLUMN NAME if yours differs:
-        $qtyCol = 'quantity';
-
         $available = (float) StockLevel::query()
-            ->where('store_id', $storeId)
-            ->where('variant_id', $variantId)
-            ->value($qtyCol);
+            ->where('location_store_id', $storeId)
+            ->where('product_variant_id', $variantId)
+            ->value('qty_on_hand');
 
         return response()->json(['available' => max(0, $available)]);
     }

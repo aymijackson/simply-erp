@@ -3444,7 +3444,7 @@ Route::prefix('products')
                                     
                     Route::prefix('dashboard')->name('dashboard.')->group(function () {
                         Route::get('/', [StockDashboardController::class, 'index'])
-                                ->name('dashboard')
+                                ->name('index')
                                 ->middleware('permission:inventory.stock.dashboard.view');
                         
                             Route::get('/data', [StockDashboardController::class, 'data'])
@@ -3454,16 +3454,6 @@ Route::prefix('products')
                             Route::get('/export', [StockDashboardController::class, 'export'])
                                 ->name('export')
                                 ->middleware('permission:inventory.stock.dashboard.export');
-                    });
-                    Route::prefix('dashboard')->name('dashboard.')->group(function () {
-                         #routes/web.php  (within the inventory group / auth middleware)
-                         Route::get('/',                 [StockDashboardController::class,'index'])
-                         ->name('index');
-
-                         Route::get('/cards',           [StockDashboardController::class,'cards'])->name('cards');;
-                         Route::get('/top-movers',      [StockDashboardController::class,'topMovers'])->name('top-movers');
-                         Route::get('/low-stock',       [StockDashboardController::class,'lowStock'])->name('low-stock');;
-                         Route::get('/aging-chart',     [StockDashboardController::class,'agingChart'])->name('aging-chart');;
                     });
 
                     Route::prefix('aging')->name('aging.')->group(function () {
@@ -3552,15 +3542,9 @@ Route::prefix('products')
                
 
                Route::prefix('transactions')->name('transactions.')->group(function () {
-                     /* Ledger */
+                     /* Read-only ledger view - see StockAdjustmentController for making corrections */
                     Route::get('/', [StockController::class,'stockTransactionsIndex'])->name('index');
-
-                    Route::post('/', [StockController::class,'storeStockTransaction'])->name('store');
-
                     Route::get('/datatable', [StockController::class,'stockTransactionsDatatable'])->name('datatable');
-
-                    Route::get('/bulk-delete', [StockController::class,'bulkDeleteStockTransactions'])->name('bulk-delete');
-
                });
 
                // Stock Entries

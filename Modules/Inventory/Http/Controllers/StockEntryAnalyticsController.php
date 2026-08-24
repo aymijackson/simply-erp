@@ -119,11 +119,17 @@ class StockEntryAnalyticsController extends Controller
     {
         $type = $request->get('type');
 
+        // Calling $this->middleware() from inside an action has no effect -
+        // Laravel resolves a controller's middleware before the action runs,
+        // so this was a no-op and the route carried no authorization at all.
+        // Checked explicitly here instead, since which permission applies
+        // depends on a query param (?type=excel|pdf), not the action name.
         if ($type === 'excel') {
-            $this->middleware('permission:inventory.stock_entries.analytics.export_excel');
-        }
-        if ($type === 'pdf') {
-            $this->middleware('permission:inventory.stock_entries.analytics.export_pdf');
+            abort_unless($request->user()->can('inventory.stock_entries.analytics.export_excel'), 403);
+        } elseif ($type === 'pdf') {
+            abort_unless($request->user()->can('inventory.stock_entries.analytics.export_pdf'), 403);
+        } else {
+            abort(422, 'Unknown export type.');
         }
 
         $payload = $this->data($request)->getData(true);
@@ -133,7 +139,7 @@ class StockEntryAnalyticsController extends Controller
         }
 
         if ($type === 'pdf') {
-            $pdf = Pdf::loadView('inventory.stock.entries.analytics_pdf', ['data' => $payload, 'company' => pdf_company_branding()]);
+            $pdf = Pdf::loadView('inventory.stock.entries.analytics_pdf', ['payload' => $payload, 'company' => pdf_company_branding()]);
             return $pdf->download('stock-entry-analytics.pdf');
         }
 

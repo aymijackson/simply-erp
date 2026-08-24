@@ -122,9 +122,17 @@ class StockDashboardController extends Controller
         $aging = DB::table('product_variants as pv')
             ->leftJoin('stock_transactions as st', 'st.product_variant_id', '=', 'pv.id')
             ->when($filters['store_id'], fn($q) => $q->where('st.location_store_id', $filters['store_id']))
-            ->selectRaw('pv.id, pv.sku, MAX(st.created_at) last_move_at, COALESCE(SUM(st.qty),0) on_hand')
+            ->selectRaw("
+                pv.id, pv.sku, MAX(st.created_at) last_move_at,
+                COALESCE(SUM(CASE
+                    WHEN st.tx_type IN ('ENTRY','TRANSFER_IN','RETURN_IN') THEN st.qty
+                    WHEN st.tx_type IN ('ISSUE','TRANSFER_OUT')            THEN -st.qty
+                    WHEN st.tx_type = 'ADJUST'                             THEN st.qty
+                    ELSE 0
+                END), 0) on_hand
+            ")
             ->groupBy('pv.id','pv.sku')
-            ->havingRaw('COALESCE(SUM(st.qty),0) > 0')
+            ->havingRaw('COALESCE(on_hand,0) > 0')
             ->get()
             ->map(function ($r) {
                 $days = $r->last_move_at ? now()->diffInDays($r->last_move_at) : 9999;
@@ -181,6 +189,7 @@ class StockDashboardController extends Controller
             $pdf = Pdf::loadView('inventory.stock.dashboard.pdf', [
                 'payload' => $payload,
                 'filters' => $filters,
+                'company' => pdf_company_branding(),
             ]);
             return $pdf->download('stock-dashboard.pdf');
         }

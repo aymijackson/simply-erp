@@ -3,7 +3,6 @@
 namespace Modules\Inventory\Http\Controllers;
 
 use Illuminate\Routing\Controller;
-use Modules\Inventory\Models\StockAge;
 use Yajra\DataTables\Facades\DataTables;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;

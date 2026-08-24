@@ -176,6 +176,7 @@ class StockTransferDashboardController extends Controller
             $pdf = Pdf::loadView('inventory.stock.transfers.dashboard.pdf', [
                 'payload' => $payload,
                 'filters' => $filters,
+                'company' => pdf_company_branding(),
             ]);
             return $pdf->download('stock-transfer-dashboard.pdf');
         }

@@ -1001,12 +1001,7 @@ class StockController extends Controller
 
     public function stockTransactionsIndex()
     {
-        $stores = LocationStore::orderBy('name')->get();
-        $product_variants = ProductVariant::with('product:id,product_name')
-            ->orderBy('sku')
-            ->get();
-
-        return view('inventory.stock.transactions.index', compact('stores', 'product_variants'));
+        return view('inventory.stock.transactions.index');
     }
 
     public function stockTransactionsDatatable()
@@ -1022,10 +1017,7 @@ class StockController extends Controller
             ->addColumn('variant', fn ($r) => ($r->product_variant->sku ?? '').' – '.($r->product_variant->product->product_name ?? ''))
             ->addColumn('store', fn ($r) => $r->location_store->name ?? 'N/A')
             ->addColumn('source', fn ($r) => class_basename($r->txable_type).' #'.$r->txable_id)
-            ->addColumn('actions', fn ($r) =>
-                '<button class="btn btn-sm btn-primary edit-transaction" data-id="'.$r->id.'">Edit</button>
-                 <button class="btn btn-sm btn-danger delete-transaction" data-id="'.$r->id.'">Del</button>')
-            ->rawColumns(['checkbox', 'actions'])
+            ->rawColumns(['checkbox'])
             ->make(true);
     }
 
