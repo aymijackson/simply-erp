@@ -86,7 +86,7 @@ class CompanyController extends Controller
         ]);
 
         if ($request->hasFile('logo')) {
-            $validated['logo_path'] = $request->file('logo')->store('company-logos', 'public');
+            $validated['logo_path'] = $request->file('logo')->store('company-logos', 'uploads');
         }
         unset($validated['logo']);
 
@@ -142,12 +142,12 @@ class CompanyController extends Controller
 
         if ($request->hasFile('logo')) {
             if ($company->logo_path) {
-                Storage::disk('public')->delete($company->logo_path);
+                Storage::disk('uploads')->delete($company->logo_path);
             }
-            $validated['logo_path'] = $request->file('logo')->store('company-logos', 'public');
+            $validated['logo_path'] = $request->file('logo')->store('company-logos', 'uploads');
         } elseif (!empty($validated['remove_logo'])) {
             if ($company->logo_path) {
-                Storage::disk('public')->delete($company->logo_path);
+                Storage::disk('uploads')->delete($company->logo_path);
             }
             $validated['logo_path'] = null;
         }

@@ -112,7 +112,7 @@ class SettingController extends Controller
     {
         if ($setting->value_type === 'file' && $setting->value) {
             // Optional: delete file
-            // Storage::disk('public')->delete($setting->value);
+            // Storage::disk('uploads')->delete($setting->value);
         }
 
         $setting->delete();
@@ -136,12 +136,12 @@ class SettingController extends Controller
             'file' => ['required','file','max:4096'], // 4MB
         ])->validate();
 
-        $path = $request->file('file')->store('settings', 'public');
+        $path = $request->file('file')->store('settings', 'uploads');
 
         return response()->json([
             'message' => 'Uploaded.',
             'path'    => $path,
-            'url'     => asset('storage/'.$path),
+            'url'     => Storage::disk('uploads')->url($path),
         ]);
     }
 

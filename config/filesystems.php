@@ -47,6 +47,22 @@ return [
             'report' => false,
         ],
 
+        // Publicly-servable user uploads (logos, attachments, etc.). On hosts
+        // where `php artisan storage:link` can't be used (symlinks disabled)
+        // and the document root is a separate directory from this app (see
+        // deploy/sync-public.sh), point UPLOADS_ROOT/UPLOADS_URL at a real
+        // writable folder inside that document root instead - no symlink
+        // needed, since files are written there directly. Defaults to the
+        // standard storage/app/public + /storage symlink setup for local dev.
+        'uploads' => [
+            'driver' => 'local',
+            'root' => env('UPLOADS_ROOT', storage_path('app/public')),
+            'url' => env('UPLOADS_URL', env('APP_URL').'/storage'),
+            'visibility' => 'public',
+            'throw' => false,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

@@ -168,8 +168,8 @@
                                         {{ optional($a->created_at)->format('d-m-Y h:i a') }}
                                         • by {{ trim(($a->uploader?->first_name ?? '').' '.($a->uploader?->last_name ?? '')) ?: '—' }}
                                     </div>
-                                    @if($a->file_path)
-                                        <a href="{{ asset('storage/'.$a->file_path) }}" target="_blank" class="small">
+                                    @if($a->file_url)
+                                        <a href="{{ $a->file_url }}" target="_blank" class="small">
                                             View file
                                         </a>
                                     @endif

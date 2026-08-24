@@ -220,7 +220,7 @@ class SupportTicketsController extends BaseController
         ]);
 
         $file = $request->file('file');
-        $path = $file->store("crm/tickets/{$ticket->id}", 'public');
+        $path = $file->store("crm/tickets/{$ticket->id}", 'uploads');
 
         $att = SupportTicketAttachment::create([
             'ticket_id' => $ticket->id,
@@ -247,7 +247,7 @@ class SupportTicketsController extends BaseController
         abort_unless($attachment->ticket_id === $ticket->id, 404);
 
         if ($attachment->file_path) {
-            Storage::disk('public')->delete($attachment->file_path);
+            Storage::disk('uploads')->delete($attachment->file_path);
         }
 
         $snapshot = $attachment->only(['id','file_name','file_path','mime','size']);

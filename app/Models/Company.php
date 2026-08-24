@@ -28,11 +28,11 @@ class Company extends Model
      */
     public function getLogoUrlAttribute(): ?string
     {
-        if (empty($this->logo_path) || !Storage::disk('public')->exists($this->logo_path)) {
+        if (empty($this->logo_path) || !Storage::disk('uploads')->exists($this->logo_path)) {
             return null;
         }
 
-        return Storage::disk('public')->url($this->logo_path);
+        return Storage::disk('uploads')->url($this->logo_path);
     }
 
     /**
@@ -41,12 +41,12 @@ class Company extends Model
      */
     public function getLogoDataUriAttribute(): ?string
     {
-        if (empty($this->logo_path) || !Storage::disk('public')->exists($this->logo_path)) {
+        if (empty($this->logo_path) || !Storage::disk('uploads')->exists($this->logo_path)) {
             return null;
         }
 
-        $mime = Storage::disk('public')->mimeType($this->logo_path) ?: 'image/png';
-        $contents = Storage::disk('public')->get($this->logo_path);
+        $mime = Storage::disk('uploads')->mimeType($this->logo_path) ?: 'image/png';
+        $contents = Storage::disk('uploads')->get($this->logo_path);
 
         return 'data:'.$mime.';base64,'.base64_encode($contents);
     }
