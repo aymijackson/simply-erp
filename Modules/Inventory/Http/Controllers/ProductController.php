@@ -18,6 +18,7 @@ use Modules\Inventory\Models\Product\ProductImage;
 use Modules\Inventory\Models\Product\ProductVariant;
 use Modules\Inventory\Models\Product\ProductVariantImage;
 use Modules\Inventory\Models\Product\Unit;
+use SimpleSoftwareIO\QrCode\Facades\QrCode;
 use Yajra\DataTables\Facades\DataTables;
 
 class ProductController extends Controller
@@ -1648,12 +1649,28 @@ class ProductController extends Controller
             ];
     }
 
+    $qr = $this->qrDataUri(route('admin.inventory.products.details', $product->id));
+
     return view('inventory.products.show', compact(
         'product',
         'variantCount',
         'storeStock',
-        'stockTotals'
+        'stockTotals',
+        'qr'
     ));
+}
+
+/**
+ * SVG QR code (as a base64 data URI) encoding a URL - scanning it with any
+ * phone camera jumps straight to that page, no app needed. Same
+ * simplesoftwareio/simple-qrcode pattern already used for Sales Payment
+ * receipts.
+ */
+private function qrDataUri(string $url): string
+{
+    $svg = QrCode::format('svg')->size(160)->generate($url);
+
+    return 'data:image/svg+xml;base64,' . base64_encode($svg);
 }
 
     public function variantsByProductPage($productId)

@@ -252,6 +252,18 @@
 
             <div class="card shadow mb-4">
                 <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">QR Code</h6>
+                </div>
+                <div class="card-body text-center">
+                    <img src="{{ $qr }}" alt="QR code for {{ $product->product_name }}" width="160" height="160">
+                    <div class="small text-muted mt-2">
+                        Scan to open this product's page directly &mdash; handy during receiving, picking, or a stocktake.
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
                     <h6 class="m-0 font-weight-bold text-primary">Quick Stats</h6>
                 </div>
                 <div class="card-body">
