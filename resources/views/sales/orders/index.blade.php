@@ -87,6 +87,7 @@
                             <th>Customer</th>
                             <th>Order Date</th>
                             <th>Status</th>
+                            <th>Tax</th>
                             <th>Total</th>
                             <th>Created</th>
                             <th style="width:170px;">Action</th>
@@ -191,6 +192,7 @@ document.addEventListener('DOMContentLoaded', function () {
             { data: 'customer', name: 'customer' },
             { data: 'order_date_fmt', name: 'order_date' },
             { data: 'status', name: 'status' },
+            { data: 'tax_total_fmt', name: 'tax_total' },
             { data: 'grand_total_fmt', name: 'grand_total' },
             { data: 'created_at', name: 'created_at' },
             { data: 'actions', name: 'actions', orderable: false, searchable: false },

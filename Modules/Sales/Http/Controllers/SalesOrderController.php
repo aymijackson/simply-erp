@@ -306,7 +306,7 @@ class SalesOrderController extends Controller
     {
         $q = SalesOrder::query()
             ->with('customer:id,name')
-            ->select(['id','order_no','customer_id','order_date','currency_code','status','grand_total','created_at'])
+            ->select(['id','order_no','customer_id','order_date','currency_code','status','subtotal','tax_total','grand_total','created_at'])
             ->orderByDesc('id');
 
         if ($request->filled('status')) {
@@ -328,6 +328,7 @@ class SalesOrderController extends Controller
         return DataTables::eloquent($q)
             ->addColumn('customer', fn($r) => $r->customer?->name ?? '-')
             ->addColumn('order_date_fmt', fn($r) => optional($r->order_date)->format('d-m-Y'))
+            ->addColumn('tax_total_fmt', fn($r) => number_format((float)$r->tax_total, 2))
             ->addColumn('grand_total_fmt', fn($r) => number_format((float)$r->grand_total, 2))
             ->addColumn('actions', fn($r) => view('sales.orders.partials.actions', compact('r'))->render())
             ->addColumn('created_at', fn($r) => date('d-m-Y', strtotime($r->created_at)) ?? '-')

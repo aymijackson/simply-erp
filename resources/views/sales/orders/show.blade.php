@@ -191,6 +191,7 @@
                             <th class="text-right">Qty Delivered</th>
                             <th class="text-right">Remaining</th>
                             <th class="text-right">Unit Price</th>
+                            <th class="text-right">Tax</th>
                             <th class="text-right">Line Total</th>
                         </tr>
                     </thead>
@@ -200,7 +201,9 @@
                                 $delivered = (float)($deliveredMap[$ln->id] ?? 0);
                                 $ordered   = (float)($ln->qty_ordered ?? 0);
                                 $remaining = max(0, $ordered - $delivered);
-                                $lineTotal = (float)($ln->line_total ?? ($ordered * (float)($ln->unit_price ?? 0)));
+                                $lineBase  = (float)($ln->line_total ?? ($ordered * (float)($ln->unit_price ?? 0)));
+                                $lineTax   = (float)($ln->tax_amount ?? 0);
+                                $lineTotal = $lineBase + $lineTax;
                             @endphp
                             <tr>
                                 <td>{{ $i + 1 }}</td>
@@ -219,11 +222,17 @@
                                 <td class="text-right">{{ number_format($delivered, 4) }}</td>
                                 <td class="text-right">{{ number_format($remaining, 4) }}</td>
                                 <td class="text-right">{{ number_format((float)$ln->unit_price, 4) }}</td>
+                                <td class="text-right">
+                                    {{ number_format($lineTax, 2) }}
+                                    @if(!empty($ln->tax_code_id))
+                                        <div class="text-muted small">{{ $ln->taxCode->code ?? '' }} ({{ number_format((float)$ln->tax_rate, 2) }}%)</div>
+                                    @endif
+                                </td>
                                 <td class="text-right">{{ number_format($lineTotal, 4) }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="text-center text-muted">No lines found.</td>
+                                <td colspan="8" class="text-center text-muted">No lines found.</td>
                             </tr>
                         @endforelse
                     </tbody>
