@@ -1582,7 +1582,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             Route::get('/create', [SalesInvoiceController::class, 'create'])
                 ->name('create');
                 
-            Route::get('{invoice}/print', [SalesInvoiceController::class, 'create'])
+            Route::get('{invoice}/print', [SalesInvoiceController::class, 'pdf'])
                 ->name('print');
         
             Route::post('/', [SalesInvoiceController::class, 'store'])
