@@ -28,7 +28,7 @@ class BrandController extends Controller
 
     public function index()
     {
-        $manufacturers = BrandManufacturer::orderBy('name')->get();
+        $manufacturers = BrandManufacturer::orderBy('manufacturer_name')->get();
 
         $this->audit(
             action: 'view.index',
@@ -51,7 +51,7 @@ class BrandController extends Controller
                     '<input type="checkbox" class="brand-checkbox" value="'.$row->id.'">'
                 )
                 ->addColumn('manufacturer_name', fn($row) =>
-                    $row->manufacturer->name ?? '-' // ✅ fixed: use name, not manufacturer_name
+                    $row->manufacturer->manufacturer_name ?? '-'
                 )
                 ->addColumn('action', function ($row) {
                     return '
@@ -87,7 +87,7 @@ class BrandController extends Controller
 
         $brand = Brand::create($validated);
 
-        $manufacturerName = optional(BrandManufacturer::find($brand->manufacturer_id))->name;
+        $manufacturerName = optional(BrandManufacturer::find($brand->manufacturer_id))->manufacturer_name;
 
         $this->audit(
             action: 'created',
@@ -115,14 +115,14 @@ class BrandController extends Controller
 
         // BEFORE snapshot
         $before = $brand->only(['brand_code', 'brand_name', 'manufacturer_id']);
-        $before['manufacturer'] = optional($brand->manufacturer)->name;
+        $before['manufacturer'] = optional($brand->manufacturer)->manufacturer_name;
 
         $brand->update($validated);
 
         // AFTER snapshot
         $brandFresh = $brand->fresh(['manufacturer']);
         $after = $brandFresh->only(['brand_code', 'brand_name', 'manufacturer_id']);
-        $after['manufacturer'] = optional($brandFresh->manufacturer)->name;
+        $after['manufacturer'] = optional($brandFresh->manufacturer)->manufacturer_name;
 
         $this->audit(
             action: 'updated',
@@ -140,7 +140,7 @@ class BrandController extends Controller
     public function destroy(Brand $brand)
     {
         $meta = $brand->load('manufacturer')->only(['id', 'brand_code', 'brand_name', 'manufacturer_id']);
-        $meta['manufacturer'] = optional($brand->manufacturer)->name;
+        $meta['manufacturer'] = optional($brand->manufacturer)->manufacturer_name;
 
         $brand->delete();
 

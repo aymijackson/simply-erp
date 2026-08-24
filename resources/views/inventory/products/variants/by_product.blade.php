@@ -382,7 +382,7 @@ $(function () {
     const table = $('#variantsTable').DataTable({
         processing: true,
         serverSide: true,
-        ajax: '{{ route("admin.inventory.products.variants.datatable", $product->id) }}',
+        ajax: '{{ route("admin.inventory.products.variants.by_product.datatable", $product->id) }}',
         columns: [
             { data: 'checkbox', orderable:false, searchable:false },
             { data: 'DT_RowIndex', orderable:false, searchable:false },

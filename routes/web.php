@@ -3228,7 +3228,7 @@ Route::prefix('products')
         |--------------------------------------------------------------------------
         */
         Route::get('/{product}/variant-management', [ProductController::class, 'variantsByProductPage'])->name('variants.page');
-        Route::get('/{product}/variant-datatable', [ProductController::class, 'productVariantsByProductDatatable'])->name('variants.datatable');
+        Route::get('/{product}/variant-datatable', [ProductController::class, 'productVariantsByProductDatatable'])->name('variants.by_product.datatable');
 
         /*
         |--------------------------------------------------------------------------
