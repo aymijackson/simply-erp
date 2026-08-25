@@ -241,6 +241,16 @@
             z-index: 2100 !important;
         }
 
+        /* Same problem as select2 above: SweetAlert2 defaults to z-index
+           1060, below this app's custom .modal z-index (2000) - a Swal.fire()
+           called while a Bootstrap modal is open (e.g. a form's save handler)
+           renders behind that modal instead of on top of it. It still fires
+           and the save still happens, but it looks like nothing happened
+           until the modal is closed and the alert is revealed underneath. */
+        .swal2-container {
+            z-index: 2200 !important;
+        }
+
         </style>
 
     @stack('styles')
