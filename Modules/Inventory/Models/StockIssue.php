@@ -9,8 +9,18 @@ use Illuminate\Database\Eloquent\Model;
 
 class StockIssue extends Model
 {
-    protected $fillable = ['issue_no','from_store_id','bom_header_id', 'sales_delivery_id', 'reference','reason','status', 'issue_type', 'supplier_id', 'requested_by', 'posted_by','posted_at'];
-    
+    protected $fillable = [
+        'issue_no', 'from_store_id', 'bom_header_id', 'sales_delivery_id', 'work_order_id',
+        'reference', 'reason', 'issue_date', 'status', 'issue_type', 'supplier_id',
+        'requested_by', 'approved_by', 'approved_at', 'posted_by', 'posted_at',
+    ];
+
+    protected $casts = [
+        'issue_date'  => 'date',
+        'approved_at' => 'datetime',
+        'posted_at'   => 'datetime',
+    ];
+
     public function lines()      
     { 
         return $this->hasMany(StockIssueLine::class, 'stock_issue_id'); 
@@ -31,8 +41,12 @@ class StockIssue extends Model
         return $this->belongsTo(\Modules\Sales\Models\SalesDelivery::class,'sales_delivery_id'); 
     }
     
-    public function supplier()  
-    { 
-        return $this->belongsTo(\App\Models\Supplier::class,'supplier_id');                           
+    public function supplier()
+    {
+        return $this->belongsTo(\App\Models\Supplier::class,'supplier_id');
     }
+
+    public function requestedBy() { return $this->belongsTo(\App\Models\User::class, 'requested_by'); }
+    public function approvedBy()  { return $this->belongsTo(\App\Models\User::class, 'approved_by'); }
+    public function postedBy()    { return $this->belongsTo(\App\Models\User::class, 'posted_by'); }
 }

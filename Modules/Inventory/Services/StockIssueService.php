@@ -77,6 +77,44 @@ class StockIssueService
         });
     }
 
+    /**
+     * Reverse a posted issue back to 'approved': deletes its ledger rows and
+     * recalculates on-hand for the affected variants. Deliberately refuses
+     * BOM/Sales-linked issues (bom_header_id or sales_delivery_id set) -
+     * posting one of those also increments BomItem.qty_per_parent, repays
+     * BOM deficits, and creates/updates SalesDeliveryLine rows via
+     * ensureLinks(), and correctly reversing all of that is a materially
+     * bigger job than undoing a ledger entry. A plain stock-consumption
+     * issue (normal/supp_return/scrap, no BOM or Sales link) has no such
+     * side effects, so unposting it is a safe, pure ledger reversal.
+     */
+    public function unpost(StockIssue $hdr): void
+    {
+        abort_if($hdr->status !== 'posted', 422, 'Only posted issues can be unposted.');
+
+        if ($hdr->bom_header_id || $hdr->sales_delivery_id) {
+            abort(422, 'This issue is linked to a BOM or Sales Delivery and cannot be unposted automatically - it would also need to reverse the BOM/delivery side effects. Correct it with a Stock Adjustment instead.');
+        }
+
+        DB::transaction(function () use ($hdr) {
+            $hdr->loadMissing('lines');
+
+            StockTransaction::where('txable_type', StockIssue::class)
+                ->where('txable_id', $hdr->id)
+                ->delete();
+
+            foreach ($hdr->lines->pluck('product_variant_id')->unique() as $variantId) {
+                \Modules\Inventory\Services\StockService::recalculateVariantOnHand($variantId);
+            }
+
+            $hdr->update([
+                'status'     => 'approved',
+                'posted_at'  => null,
+                'posted_by'  => null,
+            ]);
+        });
+    }
+
     /* ------------------------------------------------------------------ */
     /* create/attach bom_items or sales_delivery_lines  (POST ONLY)       */
     /* ------------------------------------------------------------------ */

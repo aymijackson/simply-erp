@@ -10,37 +10,108 @@ use Modules\Inventory\Models\Product\ProductVariant;
 use Yajra\DataTables\Facades\DataTables;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Modules\Inventory\Services\StockIssueService;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Illuminate\Validation\ValidationException;
+use Maatwebsite\Excel\Facades\Excel;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Modules\Inventory\Exports\StockIssueExport;
 
 class StockIssueController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:inventory.stock.issues.view')->only([
+            'index', 'datatable', 'show', 'edit', 'linesDatatable',
+            'fetch_variants', 'fetch_variant_qty',
+        ]);
+        $this->middleware('permission:inventory.stock.issues.create')->only(['store']);
+        $this->middleware('permission:inventory.stock.issues.edit')->only(['update']);
+        $this->middleware('permission:inventory.stock.issues.delete')->only(['destroy']);
+        $this->middleware('permission:inventory.stock.issues.approve')->only(['approve']);
+        $this->middleware('permission:inventory.stock.issues.post')->only(['post']);
+        $this->middleware('permission:inventory.stock.issues.unpost')->only(['unpost']);
+        $this->middleware('permission:inventory.stock.issues.export')->only(['export']);
+    }
+
     /* ---------------------------------------------------------
-     * AJAX: variant lookup (NO audit)
+     * AJAX: variant lookup, scoped to a store (in-stock only,
+     * with live availability) and optionally to one product -
+     * same cascading Product -> Variant pattern used by Stock
+     * Entries / Stock Transfers. (NO audit - read-only lookup)
      * --------------------------------------------------------- */
     public function fetch_variants(Request $req)
     {
         $q = $req->get('q', '');
+        $storeId = $req->integer('store_id') ?: null;
+        $productId = $req->integer('product_id') ?: null;
 
-        $variants = ProductVariant::query()
-            ->with('product:id,product_name')
-            ->when($q, function ($qry) use ($q) {
-                $qry->where('sku', 'like', "%$q%")
-                    ->orWhereHas('product', fn($p) =>
-                        $p->where('product_name', 'like', "%$q%")
-                    );
-            })
-            ->orderBy('sku')
-            ->limit(30)
-            ->get(['id','product_id','sku']);
+        $query = ProductVariant::query()->with('product:id,product_name');
+
+        if ($storeId) {
+            $inStockIds = DB::table('v_stock_levels')
+                ->where('location_store_id', $storeId)
+                ->where('qty_on_hand', '>', 0)
+                ->pluck('product_variant_id');
+
+            $query->whereIn('id', $inStockIds);
+        }
+
+        if ($productId) {
+            $query->where('product_id', $productId);
+            if ($q) {
+                $query->where('sku', 'like', "%$q%");
+            }
+        } elseif ($q) {
+            $query->where(function ($qq) use ($q) {
+                $qq->where('sku', 'like', "%$q%")
+                    ->orWhereHas('product', fn ($p) => $p->where('product_name', 'like', "%$q%"));
+            });
+        }
+
+        $variants = $query->orderBy('sku')->limit(30)->get(['id', 'product_id', 'sku']);
+
+        $qtyByVariant = $storeId
+            ? DB::table('v_stock_levels')
+                ->where('location_store_id', $storeId)
+                ->whereIn('product_variant_id', $variants->pluck('id'))
+                ->selectRaw('product_variant_id, SUM(qty_on_hand) as qty')
+                ->groupBy('product_variant_id')
+                ->pluck('qty', 'product_variant_id')
+            : collect();
 
         return response()->json(
-            $variants->map(fn($v) => [
-                'id'   => $v->id,
-                'text' => ($v->product->product_name ?? 'Unknown') . ' - ' . $v->sku,
-            ])->values()
+            $variants->map(function ($v) use ($qtyByVariant) {
+                $pname = optional($v->product)->product_name;
+                $avail = $qtyByVariant[$v->id] ?? null;
+                $text = $v->sku . ($pname ? " — {$pname}" : '') . ($avail !== null ? " (Avail: {$avail})" : '');
+
+                return [
+                    'id' => $v->id,
+                    'text' => $text,
+                    'available' => $avail !== null ? (float) $avail : null,
+                ];
+            })->values()
         );
+    }
+
+    /** Fallback single-variant availability lookup (edit-mode pre-fill, when the pre-rendered select2 option has no 'available' data attached). NO audit. */
+    public function fetch_variant_qty(Request $req)
+    {
+        $storeId = $req->integer('store_id');
+        $variantId = $req->integer('variant_id');
+
+        if (!$storeId || !$variantId) {
+            return response()->json(['available' => 0]);
+        }
+
+        $available = (float) DB::table('v_stock_levels')
+            ->where('location_store_id', $storeId)
+            ->where('product_variant_id', $variantId)
+            ->value('qty_on_hand');
+
+        return response()->json(['available' => max(0, $available)]);
     }
 
     /* ---------------------------------------------------------
@@ -48,8 +119,16 @@ class StockIssueController extends Controller
      * --------------------------------------------------------- */
     public function index()
     {
-        $stores = LocationStore::orderBy('name')->get(['id','name']);
-        return view('inventory.stock.issues.index', compact('stores'));
+        $stores = LocationStore::orderBy('name')->get(['id', 'name']);
+
+        $kpis = [
+            'total'    => StockIssue::count(),
+            'draft'    => StockIssue::where('status', 'draft')->count(),
+            'approved' => StockIssue::where('status', 'approved')->count(),
+            'posted'   => StockIssue::where('status', 'posted')->count(),
+        ];
+
+        return view('inventory.stock.issues.index', compact('stores', 'kpis'));
     }
 
     /* ---------------------------------------------------------
@@ -59,14 +138,21 @@ class StockIssueController extends Controller
     {
         $q = StockIssue::with('fromStore')
             ->orderBy('id', 'DESC')
-            ->select(['id','issue_no','from_store_id','status','created_at']);
+            ->select(['id','issue_no','from_store_id','status','issue_type','bom_header_id','sales_delivery_id','created_at','posted_at']);
 
         return datatables()->eloquent($q)
             ->addColumn('posted_at', fn($r) => optional($r->posted_at)->format('d-m-Y h:i a') ?? '-')
             ->addColumn('store', fn($r) => $r->fromStore->name)
+            ->addColumn('status', fn($r) => match ($r->status) {
+                'draft'    => '<span class="badge bg-secondary">Draft</span>',
+                'approved' => '<span class="badge bg-warning text-dark">Approved</span>',
+                'posted'   => '<span class="badge bg-success">Posted</span>',
+                default    => '<span class="badge bg-light text-dark">'.ucfirst($r->status).'</span>',
+            })
             ->addColumn('actions', fn($r) =>
                 view('inventory.stock.issues.partials.actions', compact('r'))
             )
+            ->rawColumns(['status', 'actions'])
             ->make(true);
     }
 
@@ -75,42 +161,20 @@ class StockIssueController extends Controller
      * --------------------------------------------------------- */
     public function store(Request $r)
     {
-        $issue = DB::transaction(function () use ($r) {
+        $data = $this->validated($r);
 
-            $hdr = StockIssue::create([
-                'issue_no' => $this->nextNumber(strtoupper($r->input('issue_type','ISS'))),
-
-                'issue_type'        => $r->input('issue_type', 'normal'),
-                'from_store_id'     => $r->input('from_store_id'),
-                'reference'         => $r->input('reference'),
-                'reason'            => $r->input('reason'),
-                'requested_by'      => auth()->id(),
-                'issue_date'        => $r->input('issue_date', now()),
-                'bom_header_id'     => $r->input('bom_header_id'),
-                'sales_delivery_id' => $r->input('sales_delivery_id'),
-                'status'            => 'draft',
+        $issue = DB::transaction(function () use ($data) {
+            $hdr = StockIssue::create($data['header'] + [
+                'issue_no' => $this->nextNumber($data['header']['issue_type']),
+                'requested_by' => auth()->id(),
+                'status' => 'draft',
             ]);
 
-            $lines = collect($r->input('lines', []))
-                ->filter(fn ($ln) => !empty($ln['product_variant_id']))
-                ->map(fn ($ln) => [
-                    'product_variant_id' => (int) $ln['product_variant_id'],
-                    'qty'        => (float) $ln['qty'],
-                    'unit_cost'  => (float) ($ln['unit_cost'] ?? 0),
-                    'value'      => ((float)$ln['qty']) * ((float)($ln['unit_cost'] ?? 0)),
-                ]);
+            $hdr->lines()->createMany($data['lines']);
 
-            if ($lines->isEmpty()) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
-                    'lines' => 'At least one valid line is required.',
-                ]);
-            }
-
-            $hdr->lines()->createMany($lines->all());
             return $hdr;
         });
 
-        // ✅ AUDIT: draft created
         $this->audit(
             action: 'create',
             description: 'Created stock issue draft',
@@ -126,6 +190,97 @@ class StockIssueController extends Controller
             'id' => $issue->id,
             'message' => 'Issue saved (draft).'
         ]);
+    }
+
+    /* ---------------------------------------------------------
+     * Edit-hydration JSON (view-permission gated - read only)
+     * --------------------------------------------------------- */
+    public function edit(StockIssue $issue)
+    {
+        $issue->load(['lines.variant.product:id,product_name']);
+
+        return response()->json([
+            'id'                => $issue->id,
+            'issue_type'        => $issue->issue_type,
+            'from_store_id'     => $issue->from_store_id,
+            'reference'         => $issue->reference,
+            'reason'            => $issue->reason,
+            'issue_date'        => optional($issue->issue_date)->format('Y-m-d'),
+            'status'            => $issue->status,
+            'bom_header_id'     => $issue->bom_header_id,
+            'sales_delivery_id' => $issue->sales_delivery_id,
+            'lines' => $issue->lines->map(fn ($l) => [
+                'product_variant_id' => $l->product_variant_id,
+                'product_id'         => $l->variant?->product_id,
+                'variant_label'      => $l->variant
+                    ? $l->variant->sku . ' — ' . ($l->variant->product?->product_name ?? '')
+                    : null,
+                'product_label'      => $l->variant?->product?->product_name,
+                'qty'                => (float) $l->qty,
+                'unit_cost'          => $l->unit_cost !== null ? (float) $l->unit_cost : null,
+            ])->values(),
+        ]);
+    }
+
+    /* ---------------------------------------------------------
+     * Update (edit a draft/approved issue) — AUDIT
+     * --------------------------------------------------------- */
+    public function update(Request $r, StockIssue $issue)
+    {
+        // Standard practice, matching Stock Entries/Transfers: a posted
+        // issue is a committed ledger transaction, not a draft to rewrite.
+        // Unpost first (its own audited action), then edit, then post again.
+        if ($issue->status === 'posted') {
+            return response()->json([
+                'message' => 'This issue is posted. Unpost it first to make changes, then post again.',
+            ], 422);
+        }
+
+        $data = $this->validated($r);
+        $before = $this->snapshot($issue);
+
+        DB::transaction(function () use ($issue, $data) {
+            $issue->update($data['header']);
+            $issue->lines()->delete();
+            $issue->lines()->createMany($data['lines']);
+        });
+
+        $after = $this->snapshot($issue->fresh('lines'));
+
+        $this->audit(
+            action: 'update',
+            description: 'Updated stock issue ' . $issue->issue_no,
+            subject: $issue,
+            meta: ['before' => $before, 'after' => $after]
+        );
+
+        return response()->json(['message' => 'Issue updated.']);
+    }
+
+    /* ---------------------------------------------------------
+     * Destroy (delete a draft issue only) — AUDIT
+     * --------------------------------------------------------- */
+    public function destroy(StockIssue $issue)
+    {
+        if ($issue->status !== 'draft') {
+            return response()->json([
+                'message' => 'Only draft issues can be deleted.',
+            ], 422);
+        }
+
+        $meta = $this->snapshot($issue);
+
+        $issue->lines()->delete();
+        $issue->delete();
+
+        $this->audit(
+            action: 'delete',
+            description: 'Deleted stock issue ' . ($meta['issue_no'] ?? '#'.$issue->id),
+            subject: null,
+            meta: $meta
+        );
+
+        return response()->json(['message' => 'Issue deleted.']);
     }
 
     /* ---------------------------------------------------------
@@ -145,7 +300,6 @@ class StockIssueController extends Controller
             'approved_at' => now(),
         ]);
 
-        // ✅ AUDIT
         $this->audit(
             action: 'approve',
             description: 'Approved stock issue',
@@ -167,7 +321,6 @@ class StockIssueController extends Controller
             $service->post($issue->loadMissing('lines.variant'));
             $fresh = $issue->fresh();
 
-            // ✅ AUDIT
             $this->audit(
                 action: 'post',
                 description: 'Posted stock issue',
@@ -203,6 +356,73 @@ class StockIssueController extends Controller
     }
 
     /* ---------------------------------------------------------
+     * Unpost — AUDIT
+     * --------------------------------------------------------- */
+    public function unpost(StockIssue $issue, StockIssueService $service)
+    {
+        try {
+            $before = $this->snapshot($issue);
+            $service->unpost($issue);
+
+            $this->audit(
+                action: 'unpost',
+                description: 'Unposted stock issue ' . $issue->issue_no,
+                subject: $issue->fresh(),
+                meta: ['before' => $before]
+            );
+
+            return response()->json(['message' => 'Issue unposted.']);
+        } catch (HttpException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
+        }
+    }
+
+    /* ---------------------------------------------------------
+     * Export (Excel/PDF), filtered — AUDIT
+     * --------------------------------------------------------- */
+    public function export(Request $request)
+    {
+        $issues = StockIssue::with(['fromStore', 'lines'])
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('created_at', '>=', $request->from))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('created_at', '<=', $request->to))
+            ->when($request->filled('store_id'), fn ($q) => $q->where('from_store_id', $request->store_id))
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+            ->orderByDesc('id')
+            ->get();
+
+        $type = $request->get('type');
+
+        if ($type === 'excel') {
+            $this->audit(
+                action: 'export.excel',
+                description: 'Exported stock issues to Excel',
+                subject: null,
+                meta: ['filters' => $request->only(['from', 'to', 'store_id', 'status']), 'count' => $issues->count()]
+            );
+
+            return Excel::download(new StockIssueExport($issues), 'stock-issues.xlsx');
+        }
+
+        if ($type === 'pdf') {
+            $this->audit(
+                action: 'export.pdf',
+                description: 'Exported stock issues to PDF',
+                subject: null,
+                meta: ['filters' => $request->only(['from', 'to', 'store_id', 'status']), 'count' => $issues->count()]
+            );
+
+            $pdf = Pdf::loadView('inventory.stock.issues.pdf', [
+                'issues'  => $issues,
+                'company' => pdf_company_branding(),
+            ]);
+
+            return $pdf->download('stock-issues.pdf');
+        }
+
+        return back()->with('error', 'Unknown export type.');
+    }
+
+    /* ---------------------------------------------------------
      * Show (NO audit – intentional)
      * --------------------------------------------------------- */
     public function show(StockIssue $issue)
@@ -232,33 +452,95 @@ class StockIssueController extends Controller
     }
 
     /* ---------------------------------------------------------
-     * Helper
+     * Shared validation + helpers
      * --------------------------------------------------------- */
-    protected function nextNumber(string $type = 'ISS'): string
+    protected function validated(Request $request): array
     {
-        // Switch for future settings
-        switch ($type) {
-            case 'SALES': $prefix = 'SIS'; break; // sales issue
-            case 'BOM':   $prefix = 'BIS'; break;
-            default:      $prefix = 'ISS'; break;
+        $validator = Validator::make($request->all(), [
+            'issue_type'                 => ['required', 'in:normal,supp_return,bom,sales,scrap,transfer'],
+            'from_store_id'              => ['required', 'integer', 'exists:location_stores,id'],
+            'reference'                  => ['nullable', 'string', 'max:255'],
+            'reason'                     => ['nullable', 'string', 'max:255'],
+            'issue_date'                 => ['nullable', 'date'],
+            'bom_header_id'              => ['nullable', 'integer'],
+            'sales_delivery_id'          => ['nullable', 'integer'],
+            'lines'                      => ['required', 'array', 'min:1'],
+            'lines.*.product_variant_id' => ['required', 'integer', 'exists:product_variants,id'],
+            'lines.*.qty'                => ['required', 'numeric', 'min:0.001'],
+            'lines.*.unit_cost'          => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        if ($validator->fails()) {
+            throw new ValidationException($validator);
         }
-    
+
+        $data = $validator->validated();
+
+        $variantIds = array_column($data['lines'], 'product_variant_id');
+        if (count($variantIds) !== count(array_unique($variantIds))) {
+            throw ValidationException::withMessages([
+                'lines' => 'The same variant appears in more than one line. Combine them into a single line instead.',
+            ]);
+        }
+
+        $lines = array_map(fn ($ln) => [
+            'product_variant_id' => (int) $ln['product_variant_id'],
+            'qty'                => (float) $ln['qty'],
+            'unit_cost'          => (float) ($ln['unit_cost'] ?? 0),
+            'value'              => (float) $ln['qty'] * (float) ($ln['unit_cost'] ?? 0),
+        ], $data['lines']);
+
+        return [
+            'header' => [
+                'issue_type'        => $data['issue_type'],
+                'from_store_id'     => $data['from_store_id'],
+                'reference'         => $data['reference'] ?? null,
+                'reason'            => $data['reason'] ?? null,
+                'issue_date'        => $data['issue_date'] ?? now()->toDateString(),
+                'bom_header_id'     => $data['bom_header_id'] ?? null,
+                'sales_delivery_id' => $data['sales_delivery_id'] ?? null,
+            ],
+            'lines' => $lines,
+        ];
+    }
+
+    private function snapshot(StockIssue $issue): array
+    {
+        return [
+            'issue_no'      => $issue->issue_no,
+            'issue_type'    => $issue->issue_type,
+            'from_store_id' => $issue->from_store_id,
+            'status'        => $issue->status,
+            'lines'         => $issue->lines->map(fn ($l) => $l->only(['product_variant_id', 'qty', 'unit_cost']))->toArray(),
+        ];
+    }
+
+    protected function nextNumber(string $type = 'normal'): string
+    {
+        $prefix = match ($type) {
+            'sales'       => 'SIS',
+            'bom'         => 'BIS',
+            'scrap'       => 'SCR',
+            'supp_return' => 'SRT',
+            default       => 'ISS',
+        };
+
         $latest = StockIssue::where('issue_no', 'like', $prefix.'-%')
             ->orderByDesc('id')
             ->value('issue_no');
-    
+
         $lastSeq = 0;
         if ($latest) {
             $parts = explode('-', $latest);
             $lastSeq = (int) end($parts);
         }
-    
+
         $seq = $lastSeq + 1;
-    
+
         return $prefix . '-' . str_pad((string)$seq, 5, '0', STR_PAD_LEFT);
     }
 
-    
+
     protected function audit(
         string $action,
         ?string $description = null,
@@ -266,7 +548,7 @@ class StockIssueController extends Controller
         array $meta = []
     ): void {
         $user = auth()->user();
-    
+
         AuditLog::create([
             'user_id'      => $user?->id,
             'module'       => 'inventory.stock.issues',
@@ -282,5 +564,5 @@ class StockIssueController extends Controller
             'meta'         => $meta,
         ]);
     }
-    
+
 }

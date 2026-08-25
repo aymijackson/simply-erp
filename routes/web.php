@@ -3626,13 +3626,19 @@ Route::prefix('products')
                Route::post('/{issue}/approve', [StockIssueController::class,'approve'])->name('approve');
 
                Route::get('/{issue}/lines/table', [StockIssueController::class,'linesDatatable'])->name('lines');
+               Route::get('/{issue}/edit', [StockIssueController::class,'edit'])->name('edit');
 
                Route::get('/fetch_variants', [StockIssueController::class,'fetch_variants'])->name('fetch_variants');
+               Route::get('/fetch_variant_qty', [StockIssueController::class,'fetch_variant_qty'])->name('fetch_variant_qty');
+               Route::get('/export', [StockIssueController::class,'export'])->name('export');
                Route::get('/', [StockIssueController::class,'index'])->name('index');
                Route::get('/datatable', [StockIssueController::class,'datatable'])->name('datatable');
                Route::post('/', [StockIssueController::class,'store'])->name('store');
+               Route::put('/{issue}', [StockIssueController::class,'update'])->name('update');
+               Route::delete('/{issue}', [StockIssueController::class,'destroy'])->name('destroy');
                Route::post('/{issue}/post', [StockIssueController::class,'post'])->name('post');
-               
+               Route::post('/{issue}/unpost', [StockIssueController::class,'unpost'])->name('unpost');
+
                Route::get('/{issue}', [StockIssueController::class,'show'])->name('show');
            });
      });
