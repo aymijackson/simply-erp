@@ -111,6 +111,34 @@ $(function () {
     width: '100%'
   });
 
+  // From/To Store guard - same rule as the transfer edit form: whichever
+  // store is picked in one filter gets disabled in the other, and clears
+  // it if they already matched. Both are optional here ("Any store"), so
+  // the guard only kicks in once a real value is picked in either one.
+  const $reportFrom = $('select[name="from_store_id"]');
+  const $reportTo   = $('select[name="to_store_id"]');
+
+  function syncReportStoreOptions() {
+    const fromVal = $reportFrom.val();
+    const toVal   = $reportTo.val();
+
+    $reportFrom.find('option').prop('disabled', false);
+    $reportTo.find('option').prop('disabled', false);
+
+    if (fromVal) {
+      $reportTo.find(`option[value="${fromVal}"]`).prop('disabled', true);
+      if (toVal === fromVal) $reportTo.val('').trigger('change');
+    }
+
+    if (toVal) {
+      $reportFrom.find(`option[value="${toVal}"]`).prop('disabled', true);
+      if (fromVal === toVal) $reportFrom.val('').trigger('change');
+    }
+  }
+
+  $reportFrom.on('change', syncReportStoreOptions);
+  $reportTo.on('change', syncReportStoreOptions);
+
   $('#trfTable').DataTable({
       serverSide:true, responsive:true,
       ajax:"{{ route('admin.inventory.stock.transfers.datatable') }}",
