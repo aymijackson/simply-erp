@@ -123,7 +123,7 @@ class StockTransferController extends Controller
         );
     
         return view('inventory.stock.transfers.edit', [
-            'transfer' => $transfer->load('lines.variant'),
+            'transfer' => $transfer->load('lines.variant.product:id,product_name'),
             'stores'   => LocationStore::all()
         ]);
     }
@@ -200,8 +200,9 @@ class StockTransferController extends Controller
      */
     public function fetch_store_variants(Request $req): JsonResponse
     {
-        $storeId = $req->integer('store_id');
-        $q       = $req->get('q', '');
+        $storeId   = $req->integer('store_id');
+        $q         = $req->get('q', '');
+        $productId = $req->integer('product_id') ?: null;
 
         if (!$storeId) {
             return response()->json([]); // no store selected yet
@@ -219,10 +220,14 @@ class StockTransferController extends Controller
         $variants = ProductVariant::query()
             ->with('product:id,product_name')
             ->whereIn('id', $inStockVariantIds)
-            ->when($q, function ($qry) use ($q) {
+            // Scoped to one product (the user picked a product first) - only
+            // narrow by SKU within it, no need to also match product name.
+            ->when($productId, fn ($qry) => $qry->where('product_id', $productId))
+            ->when($q && !$productId, function ($qry) use ($q) {
                 $qry->where('sku', 'like', "%$q%")
                     ->orWhereHas('product', fn($p) => $p->where('product_name','like',"%$q%"));
             })
+            ->when($q && $productId, fn ($qry) => $qry->where('sku', 'like', "%$q%"))
             ->orderBy('sku')
             ->limit(30)
             ->get(['id','product_id','sku']);

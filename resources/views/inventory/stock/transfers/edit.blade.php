@@ -47,7 +47,7 @@
                     class="form-select"
                     {{ $isEdit ? 'disabled' : '' }}
                     required>
-              <option value="">--</option>
+              <option value="">-- Select From Store --</option>
               @foreach($stores as $s)
                 <option value="{{ $s->id }}" @selected($isEdit && $transfer->from_store_id == $s->id)>
                   {{ $s->name }}
@@ -64,7 +64,7 @@
                     class="form-select"
                     {{ $isEdit ? 'disabled' : '' }}
                     required>
-              <option value="">--</option>
+              <option value="">-- Select To Store --</option>
               @foreach($stores as $s)
                 <option value="{{ $s->id }}" @selected($isEdit && $transfer->to_store_id == $s->id)>
                   {{ $s->name }}
@@ -101,9 +101,10 @@
           <table id="linesTable" class="table table-bordered align-middle">
             <thead class="table-light">
               <tr>
-                <th style="width:50%">Variant</th>
+                <th style="width:30%">Product</th>
+                <th style="width:25%">Variant</th>
                 <th style="width:15%" class="text-end">Qty</th>
-                <th style="width:20%">Availability</th>
+                <th style="width:15%">Availability</th>
                 <th style="width:15%" class="text-end">Actions</th>
               </tr>
             </thead>
@@ -112,6 +113,16 @@
                 @foreach($transfer->lines as $i => $ln)
                   @php $variant = $ln->variant; @endphp
                   <tr>
+                    <td>
+                      <select class="form-select js-product" style="width:100%" {{ $isDraft ? '' : 'disabled' }}>
+                        @if($variant?->product)
+                          <option value="{{ $variant->product->id }}" selected>
+                            {{ $variant->product->product_name }}
+                          </option>
+                        @endif
+                      </select>
+                    </td>
+
                     <td>
                       <select class="form-select js-variant"
                               name="lines[{{ $i }}][product_variant_id]"
@@ -151,6 +162,9 @@
                 @endforeach
               @else
                 <tr>
+                  <td>
+                    <select class="form-select js-product" style="width:100%"></select>
+                  </td>
                   <td>
                     <select class="form-select js-variant" name="lines[0][product_variant_id]" style="width:100%"></select>
                     <small class="text-muted d-block mt-1">Search by SKU or product name</small>
@@ -210,23 +224,29 @@ $(function () {
   const $to   = $('#to_store_id');
 
   // ---------------------------
-  // Store mutual exclusion
+  // Store select2 + mutual exclusion guard
   // ---------------------------
+  function initStoreSelect2($select) {
+    $select.select2({ width: '100%' });
+  }
+  initStoreSelect2($from);
+  initStoreSelect2($to);
+
   function syncStoreOptions() {
     const fromVal = $from.val();
     const toVal   = $to.val();
 
-    $from.find('option').prop('disabled', false).show();
-    $to.find('option').prop('disabled', false).show();
+    $from.find('option').prop('disabled', false);
+    $to.find('option').prop('disabled', false);
 
     if (fromVal) {
-      $to.find(`option[value="${fromVal}"]`).prop('disabled', true).hide();
-      if (toVal === fromVal) $to.val('');
+      $to.find(`option[value="${fromVal}"]`).prop('disabled', true);
+      if (toVal === fromVal) $to.val('').trigger('change');
     }
 
     if (toVal) {
-      $from.find(`option[value="${toVal}"]`).prop('disabled', true).hide();
-      if (fromVal === toVal) $from.val('');
+      $from.find(`option[value="${toVal}"]`).prop('disabled', true);
+      if (fromVal === toVal) $from.val('').trigger('change');
     }
   }
 
@@ -238,15 +258,39 @@ $(function () {
   syncStoreOptions();
 
   // ---------------------------
-  // Select2: variants in stock by from store
+  // Select2: Product -> Variant (variants scoped to from-store + product,
+  // with live availability - same cascading pattern as Stock Entries, so
+  // picking from a large catalog stays fast either way)
   // ---------------------------
-  function initVariantSelect2($select) {
+  function initProductSelect2($select) {
     if ($select.data('select2')) $select.select2('destroy');
 
     $select.select2({
       width: '100%',
-      placeholder: 'Search SKU or product…',
+      placeholder: '-- select product --',
       allowClear: true,
+      minimumInputLength: 0,
+      ajax: {
+        url: "{{ route('admin.inventory.products.select2') }}",
+        dataType: 'json',
+        delay: 250,
+        data: params => ({ q: params.term || '' }),
+        processResults: data => ({ results: data })
+      }
+    });
+  }
+
+  function initVariantSelect2($select) {
+    if ($select.data('select2')) $select.select2('destroy');
+
+    const productId = $select.closest('tr').find('.js-product').val() || '';
+
+    $select.select2({
+      width: '100%',
+      placeholder: productId ? 'Search SKU…' : '-- select a product first --',
+      allowClear: true,
+      disabled: !productId,
+      minimumInputLength: 0,
       ajax: {
         url: "{{ route('admin.inventory.api.store_variants') }}",
         dataType: 'json',
@@ -254,7 +298,8 @@ $(function () {
         data: function (params) {
           return {
             q: params.term || '',
-            store_id: $from.val() || ''
+            store_id: $from.val() || '',
+            product_id: productId
           };
         },
         processResults: function (data) {
@@ -271,6 +316,20 @@ $(function () {
       refreshAvailability($row, variantId);
     });
   }
+
+  // Picking a product re-scopes (and clears) that row's variant select2 -
+  // same rule as Stock Entries: a variant belongs to exactly one product.
+  $('#linesTable').on('change', '.js-product', function () {
+    const $row = $(this).closest('tr');
+    const $variantSel = $row.find('.js-variant');
+
+    if ($variantSel.data('select2')) {
+      $variantSel.val(null).trigger('change').select2('destroy');
+    }
+    $variantSel.empty();
+    initVariantSelect2($variantSel);
+    setAvailability($row, null);
+  });
 
   function setAvailability($row, avail) {
     const $qty = $row.find('.js-qty');
@@ -316,12 +375,12 @@ $(function () {
   }
 
   // init existing rows
-  $('#linesTable tbody .js-variant').each(function () {
-    const $sel = $(this);
-    initVariantSelect2($sel);
+  $('#linesTable tbody tr').each(function () {
+    const $row = $(this);
+    initProductSelect2($row.find('.js-product'));
+    initVariantSelect2($row.find('.js-variant'));
 
-    const $row = $sel.closest('tr');
-    const vid = $sel.val();
+    const vid = $row.find('.js-variant').val();
     if (vid) refreshAvailability($row, vid);
   });
 
@@ -351,6 +410,9 @@ $(function () {
     const $tr = $(`
       <tr>
         <td>
+          <select class="form-select js-product" style="width:100%"></select>
+        </td>
+        <td>
           <select class="form-select js-variant" name="lines[${i}][product_variant_id]" style="width:100%"></select>
           <small class="text-muted d-block mt-1">Search by SKU or product name</small>
         </td>
@@ -367,6 +429,7 @@ $(function () {
     `);
 
     $('#linesTable tbody').append($tr);
+    initProductSelect2($tr.find('.js-product'));
     initVariantSelect2($tr.find('.js-variant'));
     setAvailability($tr, null);
   }
