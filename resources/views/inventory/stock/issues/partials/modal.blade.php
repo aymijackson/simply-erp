@@ -272,7 +272,7 @@ $(function () {
           <select name="lines[${key}][product_variant_id]" class="form-select variant"></select>
         </td>
         <td><input type="number" name="lines[${key}][qty]" class="form-control text-center fw-bold fs-5 qty" style="min-width:6rem" min="0.001" step="0.001" value="${data.qty||1}" required></td>
-        <td><input type="number" name="lines[${key}][unit_cost]" class="form-control text-end" step="0.01" value="${data.unit_cost||''}"></td>
+        <td><input type="number" name="lines[${key}][unit_cost]" class="form-control text-center fw-bold fs-5" style="min-width:6rem" step="0.01" value="${data.unit_cost||''}"></td>
         <td><small class="text-muted avail-label">Available: -</small></td>
         <td class="text-center"><button type="button" class="btn btn-link text-danger rm"><i class="fas fa-times"></i></button></td>
       </tr>`);
