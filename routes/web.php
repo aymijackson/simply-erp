@@ -2712,251 +2712,250 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
      /** Production */
      Route::prefix('production')->name('production.')->group(function () {
 
-          Route::prefix('boms')->name('boms.')->middleware('permission:production.boms.manage')->group(function () {
+          Route::prefix('boms')->name('boms.')->group(function () {
 
                Route::prefix('headers')->name('headers.')->group(function () {
-                    Route::get('/select2', [BomController::class, 'select2'])->name('select2');
+                    Route::get('/select2', [BomController::class, 'select2'])->name('select2')->middleware('permission:production.boms.view');
                });
 
-               Route::get('/{bom}/items/datatable', [BomController::class, 'bom_items_datatable'])->name('items_datatable');
+               Route::get('/{bom}/items/datatable', [BomController::class, 'bom_items_datatable'])->name('items_datatable')->middleware('permission:production.boms.view');
 
                // Select2: variants on THIS BOM (with “available on BOM” in the label)
                Route::get('/{bom}/select2', [BomController::class, 'otherSelect2'])
-               ->name('other-select2');
+               ->name('other-select2')->middleware('permission:production.boms.view');
 
                // Select2: variants on THIS BOM (with “available on BOM” in the label)
                Route::get('/{bom}/items/select2', [BomDeficitTransferController::class, 'itemsSelect2'])
-               ->name('items.select2');
+               ->name('items.select2')->middleware('permission:production.boms.view');
 
                // Return { qty_available: ... } for current BOM + variant
                Route::get('/{bom}/available', [BomDeficitTransferController::class, 'available'])
-                    ->name('available');
+                    ->name('available')->middleware('permission:production.boms.view');
 
                // Perform the transfer (create deficit “borrow” rows)
                Route::post('{bom}/transfer', [BomDeficitTransferController::class, 'transfer'])
-                    ->name('transfer');
+                    ->name('transfer')->middleware('permission:production.bom_deficit_transactions.manage');
 
-               
+
 
 
                Route::prefix('items')->name('items.')->group(function () {
-                    Route::get('/', [BOMItemController::class, 'index'])->name('index');
-                    Route::post('/', [BOMItemController::class, 'store'])->name('store');
-                    Route::get('/datatable', [BOMItemController::class, 'datatable'])->name('datatable');
-                    Route::put('/{id}', [BOMItemController::class, 'update'])->name('update');
-                    Route::delete('/bulk-delete', [BOMItemController::class, 'bulkDelete'])->name('bulk-delete');
-                    Route::delete('/{id}', [BOMItemController::class, 'destroy'])->name('destroy');
+                    Route::get('/', [BOMItemController::class, 'index'])->name('index')->middleware('permission:production.bom_items.view');
+                    Route::post('/', [BOMItemController::class, 'store'])->name('store')->middleware('permission:production.bom_items.manage');
+                    Route::get('/datatable', [BOMItemController::class, 'datatable'])->name('datatable')->middleware('permission:production.bom_items.view');
+                    Route::put('/{id}', [BOMItemController::class, 'update'])->name('update')->middleware('permission:production.bom_items.manage');
+                    Route::delete('/bulk-delete', [BOMItemController::class, 'bulkDelete'])->name('bulk-delete')->middleware('permission:production.bom_items.manage');
+                    Route::delete('/{id}', [BOMItemController::class, 'destroy'])->name('destroy')->middleware('permission:production.bom_items.manage');
                });
 
                Route::prefix('deficits')->name('deficits.')->group(function () {
                     Route::prefix('transactions')->name('transactions.')->group(function () {
-                         
+
                          // Transactions log
-                         Route::get('/',            [BomDeficitController::class,'txnsIndex'])->name('index');
-                         Route::get('/datatable',  [BomDeficitController::class,'txnsDatatable'])->name('datatable');
-                    
+                         Route::get('/',            [BomDeficitController::class,'txnsIndex'])->name('index')->middleware('permission:production.bom_deficit_transactions.view');
+                         Route::get('/datatable',  [BomDeficitController::class,'txnsDatatable'])->name('datatable')->middleware('permission:production.bom_deficit_transactions.view');
+
                          // Create a transaction (repay / writeoff / adjust)
-                         Route::post('/',           [BomDeficitController::class,'storeTxn'])->name('store');
-                    
+                         Route::post('/',           [BomDeficitController::class,'storeTxn'])->name('store')->middleware('permission:production.bom_deficit_transactions.manage');
+
                          // Delete a transaction (restricted to last txn for that (bom,variant))
-                         Route::delete('/{txn}',   [BomDeficitController::class,'destroyTxn'])->name('destroy');
+                         Route::delete('/{txn}',   [BomDeficitController::class,'destroyTxn'])->name('destroy')->middleware('permission:production.bom_deficit_transactions.manage');
                     });
 
                     // Deficits list
-                    Route::get('/',                [BomDeficitController::class,'index'])->name('index');
-                    Route::get('/datatable',       [BomDeficitController::class,'datatable'])->name('datatable');
-                
+                    Route::get('/',                [BomDeficitController::class,'index'])->name('index')->middleware('permission:production.bom_deficits.view');
+                    Route::get('/datatable',       [BomDeficitController::class,'datatable'])->name('datatable')->middleware('permission:production.bom_deficits.view');
+
                 });
 
-               Route::get('/', [BomController::class, 'index'])->name('index');
-               Route::post('/', [BomController::class, 'store'])->name('store');
-               Route::get('/datatable', [BomController::class, 'datatable'])->name('datatable');
-               Route::get('/{bom}', [BomController::class, 'show'])->name('show');
-               Route::put('/{bom}', [BomController::class, 'update'])->name('update');
-               Route::delete('/bulk-delete', [BomController::class, 'bulkDelete'])->name('bulk-delete');
-               Route::delete('/{bom}', [BomController::class, 'destroy'])->name('destroy');
-               Route::post('/{bom}/approve', [BomController::class, 'approve'])->name('approve');
-               
-               
+               Route::get('/', [BomController::class, 'index'])->name('index')->middleware('permission:production.boms.view');
+               Route::post('/', [BomController::class, 'store'])->name('store')->middleware('permission:production.boms.create');
+               Route::get('/datatable', [BomController::class, 'datatable'])->name('datatable')->middleware('permission:production.boms.view');
+               Route::get('/{bom}', [BomController::class, 'show'])->name('show')->middleware('permission:production.boms.view');
+               Route::put('/{bom}', [BomController::class, 'update'])->name('update')->middleware('permission:production.boms.edit');
+               Route::delete('/bulk-delete', [BomController::class, 'bulkDelete'])->name('bulk-delete')->middleware('permission:production.boms.delete');
+               Route::delete('/{bom}', [BomController::class, 'destroy'])->name('destroy')->middleware('permission:production.boms.delete');
+               Route::post('/{bom}/approve', [BomController::class, 'approve'])->name('approve')->middleware('permission:production.boms.approve');
+
+
           });
 
-          Route::prefix('raw-materials')->name('raw-materials.')->middleware('permission:production.raw_materials.manage')->group(function () {
+          Route::prefix('raw-materials')->name('raw-materials.')->group(function () {
 
-               Route::get('/', [RawMaterialController::class, 'index'])->name('index');
-               Route::post('/', [RawMaterialController::class, 'store'])->name('store');
-               Route::get('/datatable', [RawMaterialController::class, 'datatable'])->name('datatable');
-               Route::get('/{raw_material}/edit', [RawMaterialController::class, 'edit'])->name('edit');
-               Route::put('/{raw_material}', [RawMaterialController::class, 'update'])->name('update');
-               Route::delete('/bulk-delete', [RawMaterialController::class, 'bulkDelete'])->name('bulk-delete');
-               Route::delete('/{raw_material}', [RawMaterialController::class, 'destroy'])->name('destroy');                  
-               
+               Route::get('/', [RawMaterialController::class, 'index'])->name('index')->middleware('permission:production.raw_materials.view');
+               Route::get('/datatable', [RawMaterialController::class, 'datatable'])->name('datatable')->middleware('permission:production.raw_materials.view');
+               Route::get('/{raw_material}/edit', [RawMaterialController::class, 'edit'])->name('edit')->middleware('permission:production.raw_materials.view');
+               Route::post('/', [RawMaterialController::class, 'store'])->name('store')->middleware('permission:production.raw_materials.manage');
+               Route::put('/{raw_material}', [RawMaterialController::class, 'update'])->name('update')->middleware('permission:production.raw_materials.manage');
+               Route::delete('/bulk-delete', [RawMaterialController::class, 'bulkDelete'])->name('bulk-delete')->middleware('permission:production.raw_materials.manage');
+               Route::delete('/{raw_material}', [RawMaterialController::class, 'destroy'])->name('destroy')->middleware('permission:production.raw_materials.manage');
+
           });
 
-          Route::prefix('routings')->name('routings.')->middleware('permission:production.routings.manage')->group(function () {
+          Route::prefix('routings')->name('routings.')->group(function () {
 
                Route::get('select2', [RoutingController::class, 'select2'])
-               ->name('select2');
+               ->name('select2')->middleware('permission:production.routings.view');
 
                Route::prefix('steps')->name('steps.')->group(function () {
                     Route::get('/', [RoutingStepController::class, 'index'])
-                         ->name('index');
+                         ->name('index')->middleware('permission:production.routings.steps.view');
 
                     Route::get('datatable', [RoutingStepController::class, 'datatable'])
-                         ->name('datatable_all');
+                         ->name('datatable_all')->middleware('permission:production.routings.steps.view');
 
                     Route::post('steps', [RoutingStepController::class, 'store'])
-                         ->name('store');
+                         ->name('store')->middleware('permission:production.routings.manage');
 
                     Route::put('{step}', [RoutingStepController::class, 'update'])
-                         ->name('update');
+                         ->name('update')->middleware('permission:production.routings.manage');
 
                     Route::delete('{step}', [RoutingStepController::class, 'destroy'])
-                         ->name('destroy');
+                         ->name('destroy')->middleware('permission:production.routings.manage');
 
                     // Optional: bulk reorder by [{id, sequence},...]
                     Route::post('reorder', [RoutingStepController::class, 'reorder'])
-                         ->name('reorder');     
+                         ->name('reorder')->middleware('permission:production.routings.manage');
                });
 
-               
-               Route::get('/', [RoutingController::class, 'index'])->name('index');
-               Route::post('/', [RoutingController::class, 'store'])->name('store');
-               Route::get('/datatable', [RoutingController::class, 'datatable'])->name('datatable');
-               Route::put('/{id}', [RoutingController::class, 'update'])->name('update');
-               Route::delete('/bulk-delete', [RoutingController::class, 'bulkDelete'])->name('bulk-delete');
-               Route::delete('/{routing}', [RoutingController::class, 'destroy'])->name('destroy');   
-               
-               Route::get('/{routing}/edit', [RoutingController::class, 'edit'])->name('edit');
-               Route::post('/{routing}/steps', [RoutingController::class, 'storeStep'])->name('store.steps');
-               Route::get('/{routing}', [RoutingController::class, 'show'])->name('show');
-               Route::get('/{routing}/steps/datatable', [RoutingController::class, 'stepsDatatable'])->name('steps.datatable');
-               
+
+               Route::get('/', [RoutingController::class, 'index'])->name('index')->middleware('permission:production.routings.view');
+               Route::post('/', [RoutingController::class, 'store'])->name('store')->middleware('permission:production.routings.manage');
+               Route::get('/datatable', [RoutingController::class, 'datatable'])->name('datatable')->middleware('permission:production.routings.view');
+               Route::put('/{id}', [RoutingController::class, 'update'])->name('update')->middleware('permission:production.routings.manage');
+               Route::delete('/bulk-delete', [RoutingController::class, 'bulkDelete'])->name('bulk-delete')->middleware('permission:production.routings.manage');
+               Route::delete('/{routing}', [RoutingController::class, 'destroy'])->name('destroy')->middleware('permission:production.routings.manage');
+
+               Route::get('/{routing}/edit', [RoutingController::class, 'edit'])->name('edit')->middleware('permission:production.routings.view');
+               Route::post('/{routing}/steps', [RoutingController::class, 'storeStep'])->name('store.steps')->middleware('permission:production.routings.manage');
+               Route::get('/{routing}', [RoutingController::class, 'show'])->name('show')->middleware('permission:production.routings.view');
+               Route::get('/{routing}/steps/datatable', [RoutingController::class, 'stepsDatatable'])->name('steps.datatable')->middleware('permission:production.routings.view');
+
           });
 
-          Route::prefix('work-orders')->name('work-orders.')->middleware('permission:production.work_orders.manage')->group(function () {
+          Route::prefix('work-orders')->name('work-orders.')->group(function () {
 
                Route::get('tasks/{work_order}/select2',  [WorkOrderTaskController::class, 'workOrderTasksSelect2'])
-               ->name('tasks.select2');
-               
-               
-               Route::get('{work_order}/boms/items', [WorkOrderMaterialController::class, 'bomItemsDatatable'])->name('boms.items.datatable');
+               ->name('tasks.select2')->middleware('permission:production.work_orders.view');
+
+
+               Route::get('{work_order}/boms/items', [WorkOrderMaterialController::class, 'bomItemsDatatable'])->name('boms.items.datatable')->middleware('permission:production.work_orders.view');
 
                Route::get(
                     '{work_order}/materials/variants/available',
                     [WorkOrderMaterialsController::class, 'variantsAvailableSelect2']
-                  )->name('materials.variants.available');
+                  )->name('materials.variants.available')->middleware('permission:production.work_orders.view');
 
                 // datatable (you already have this)
                Route::get('{workOrder}/materials/datatable', [WorkOrderMaterialsController::class, 'datatable'])
-               ->name('materials.datatable');
+               ->name('materials.datatable')->middleware('permission:production.work_orders.view');
 
                // CRUD
-               Route::post('{workOrder}/materials',  [WorkOrderMaterialsController::class, 'store'])->name('materials.store');
-               Route::put('materials/{material}',    [WorkOrderMaterialsController::class, 'update'])->name('materials.update');
-               Route::delete('materials/{material}', [WorkOrderMaterialsController::class, 'destroy'])->name('materials.destroy');
+               Route::post('{workOrder}/materials',  [WorkOrderMaterialsController::class, 'store'])->name('materials.store')->middleware('permission:production.work_orders.execute');
+               Route::put('materials/{material}',    [WorkOrderMaterialsController::class, 'update'])->name('materials.update')->middleware('permission:production.work_orders.execute');
+               Route::delete('materials/{material}', [WorkOrderMaterialsController::class, 'destroy'])->name('materials.destroy')->middleware('permission:production.work_orders.execute');
 
                // Select2 for product variants
                Route::get('{workOrder}/materials/variants/select2', [WorkOrderMaterialsController::class, 'variantsSelect2'])
-               ->name('materials.variants.select2');
+               ->name('materials.variants.select2')->middleware('permission:production.work_orders.view');
 
                // Lifecycle (already wired, keep)
-               Route::post('materials/{material}/issue',  [WorkOrderMaterialsLifecycleController::class, 'issue'])->name('materials.issue');
-               Route::post('materials/{material}/return', [WorkOrderMaterialsLifecycleController::class, 'return'])->name('materials.return');
+               Route::post('materials/{material}/issue',  [WorkOrderMaterialsLifecycleController::class, 'issue'])->name('materials.issue')->middleware('permission:production.work_orders.execute');
+               Route::post('materials/{material}/return', [WorkOrderMaterialsLifecycleController::class, 'return'])->name('materials.return')->middleware('permission:production.work_orders.execute');
 
                Route::prefix('routings')->name('routings.')->group(function () {
                     Route::prefix('steps')->name('steps.')->group(function () {
-                         Route::get('datatable/{work_order}', [WorkOrderController::class, 'routingStepsDatatable'])->name('datatable');
+                         Route::get('datatable/{work_order}', [WorkOrderController::class, 'routingStepsDatatable'])->name('datatable')->middleware('permission:production.work_orders.view');
                     });
                });
 
                // --- Task Dependencies ---
-               
-               
+
+
                Route::get('tasks/{task}/dependencies/datatable',  [WorkOrderTaskDependenciesController::class, 'datatable'])
-               ->name('tasks.dependencies.datatable');
+               ->name('tasks.dependencies.datatable')->middleware('permission:production.work_orders.view');
                Route::post('tasks/{task}/dependencies',           [WorkOrderTaskDependenciesController::class, 'store'])
-               ->name('tasks.dependencies.store');
+               ->name('tasks.dependencies.store')->middleware('permission:production.work_orders.execute');
                Route::delete('dependencies/{dependency}',         [WorkOrderTaskDependenciesController::class, 'destroy'])
-               ->name('tasks.dependencies.destroy');
+               ->name('tasks.dependencies.destroy')->middleware('permission:production.work_orders.execute');
 
                // --- Task Time Logs ---
                Route::get('tasks/{task}/time-logs/datatable',     [WorkOrderTaskTimeLogsController::class, 'datatable'])
-               ->name('tasks.timelogs.datatable');
+               ->name('tasks.timelogs.datatable')->middleware('permission:production.work_orders.view');
                Route::post('tasks/{task}/time-logs',              [WorkOrderTaskTimeLogsController::class, 'store'])
-               ->name('tasks.timelogs.store');
+               ->name('tasks.timelogs.store')->middleware('permission:production.work_orders.execute');
                Route::put('time-logs/{log}',                      [WorkOrderTaskTimeLogsController::class, 'update'])
-               ->name('tasks.timelogs.update');
+               ->name('tasks.timelogs.update')->middleware('permission:production.work_orders.execute');
                Route::delete('time-logs/{log}',                   [WorkOrderTaskTimeLogsController::class, 'destroy'])
-               ->name('tasks.timelogs.destroy');
+               ->name('tasks.timelogs.destroy')->middleware('permission:production.work_orders.execute');
 
                Route::prefix('cost-types')
                ->name('cost_types.')
                ->group(function () {
                     // For a type picker (Select2)
-                    Route::get('/select2', [WorkOrderCostTypeController::class,'select2'])->name('select2');
-                    Route::get('/',                [WorkOrderCostTypeController::class, 'index'])->name('index');
-                    Route::get('/datatable',       [WorkOrderCostTypeController::class, 'datatable'])->name('datatable');
-                    Route::post('/',               [WorkOrderCostTypeController::class, 'store'])->name('store');
-                    Route::put('/{type}',          [WorkOrderCostTypeController::class, 'update'])->name('update');
-                    Route::delete('/{type}',       [WorkOrderCostTypeController::class, 'destroy'])->name('destroy');
-                    Route::get('/select2',         [WorkOrderCostTypeController::class, 'select2'])->name('select2'); // for pickers
+                    Route::get('/select2', [WorkOrderCostTypeController::class,'select2'])->name('select2')->middleware('permission:production.work_orders.cost_types.view');
+                    Route::get('/',                [WorkOrderCostTypeController::class, 'index'])->name('index')->middleware('permission:production.work_orders.cost_types.view');
+                    Route::get('/datatable',       [WorkOrderCostTypeController::class, 'datatable'])->name('datatable')->middleware('permission:production.work_orders.cost_types.view');
+                    Route::post('/',               [WorkOrderCostTypeController::class, 'store'])->name('store')->middleware('permission:production.work_orders.cost_types.manage');
+                    Route::put('/{type}',          [WorkOrderCostTypeController::class, 'update'])->name('update')->middleware('permission:production.work_orders.cost_types.manage');
+                    Route::delete('/{type}',       [WorkOrderCostTypeController::class, 'destroy'])->name('destroy')->middleware('permission:production.work_orders.cost_types.manage');
                });
 
                // Tasks datatable + create under a specific work order
                Route::get('{workOrder}/tasks/datatable', [WorkOrderTaskController::class, 'datatable'])
-               ->name('tasks.datatable');
+               ->name('tasks.datatable')->middleware('permission:production.work_orders.view');
                Route::post('{workOrder}/tasks', [WorkOrderTaskController::class, 'store'])
-               ->name('tasks.store');
+               ->name('tasks.store')->middleware('permission:production.work_orders.execute');
 
                // Per-task update/destroy/actions (task id only)
-               Route::put   ('tasks/{task}',          [WorkOrderTaskController::class, 'update'])   ->name('tasks.update');
-               Route::delete('tasks/{task}',          [WorkOrderTaskController::class, 'destroy'])  ->name('tasks.destroy');
-               Route::post  ('tasks/{task}/start',    [WorkOrderTaskController::class, 'start'])    ->name('tasks.start');
-               Route::post  ('tasks/{task}/stop',     [WorkOrderTaskController::class, 'stop'])     ->name('tasks.stop');
-               Route::post  ('tasks/{task}/complete', [WorkOrderTaskController::class, 'complete']) ->name('tasks.complete');
+               Route::put   ('tasks/{task}',          [WorkOrderTaskController::class, 'update'])   ->name('tasks.update')->middleware('permission:production.work_orders.execute');
+               Route::delete('tasks/{task}',          [WorkOrderTaskController::class, 'destroy'])  ->name('tasks.destroy')->middleware('permission:production.work_orders.execute');
+               Route::post  ('tasks/{task}/start',    [WorkOrderTaskController::class, 'start'])    ->name('tasks.start')->middleware('permission:production.work_orders.execute');
+               Route::post  ('tasks/{task}/stop',     [WorkOrderTaskController::class, 'stop'])     ->name('tasks.stop')->middleware('permission:production.work_orders.execute');
+               Route::post  ('tasks/{task}/complete', [WorkOrderTaskController::class, 'complete']) ->name('tasks.complete')->middleware('permission:production.work_orders.execute');
 
                // routes/web.php
                Route::prefix('/{workOrder}/cost-lines')->name('cost_lines.')->group(function () {
-                    Route::get('/datatable', [WorkOrderCostLineController::class,'datatable'])->name('datatable');
-                    Route::post('/',           [WorkOrderCostLineController::class,'store'])->name('store');
-                    Route::put('/{line}',     [WorkOrderCostLineController::class,'update'])->name('update');
-                    Route::delete('/{line}',  [WorkOrderCostLineController::class,'destroy'])->name('destroy');
+                    Route::get('/datatable', [WorkOrderCostLineController::class,'datatable'])->name('datatable')->middleware('permission:production.work_orders.view');
+                    Route::post('/',           [WorkOrderCostLineController::class,'store'])->name('store')->middleware('permission:production.work_orders.execute');
+                    Route::put('/{line}',     [WorkOrderCostLineController::class,'update'])->name('update')->middleware('permission:production.work_orders.execute');
+                    Route::delete('/{line}',  [WorkOrderCostLineController::class,'destroy'])->name('destroy')->middleware('permission:production.work_orders.execute');
                });
-               
-               
+
+
 
                // Header
-               Route::get('/',              [\Modules\Production\Http\Controllers\WorkOrderController::class, 'index'])->name('index');
-               Route::get('/datatable',     [\Modules\Production\Http\Controllers\WorkOrderController::class, 'datatable'])->name('datatable');
-               Route::get('/create',        [\Modules\Production\Http\Controllers\WorkOrderController::class, 'create'])->name('create');
-               Route::post('/',             [\Modules\Production\Http\Controllers\WorkOrderController::class, 'store'])->name('store');
-               Route::get('/{wo}',          [\Modules\Production\Http\Controllers\WorkOrderController::class, 'show'])->name('show');
-               Route::put('/{wo}',          [\Modules\Production\Http\Controllers\WorkOrderController::class, 'update'])->name('update');
-               Route::delete('/{wo}',       [\Modules\Production\Http\Controllers\WorkOrderController::class, 'destroy'])->name('destroy');
+               Route::get('/',              [\Modules\Production\Http\Controllers\WorkOrderController::class, 'index'])->name('index')->middleware('permission:production.work_orders.view');
+               Route::get('/datatable',     [\Modules\Production\Http\Controllers\WorkOrderController::class, 'datatable'])->name('datatable')->middleware('permission:production.work_orders.view');
+               Route::get('/create',        [\Modules\Production\Http\Controllers\WorkOrderController::class, 'create'])->name('create')->middleware('permission:production.work_orders.create');
+               Route::post('/',             [\Modules\Production\Http\Controllers\WorkOrderController::class, 'store'])->name('store')->middleware('permission:production.work_orders.create');
+               Route::get('/{wo}',          [\Modules\Production\Http\Controllers\WorkOrderController::class, 'show'])->name('show')->middleware('permission:production.work_orders.view');
+               Route::put('/{wo}',          [\Modules\Production\Http\Controllers\WorkOrderController::class, 'update'])->name('update')->middleware('permission:production.work_orders.edit');
+               Route::delete('/{wo}',       [\Modules\Production\Http\Controllers\WorkOrderController::class, 'destroy'])->name('destroy')->middleware('permission:production.work_orders.delete');
 
                // Lifecycle
-               Route::post('/{wo}/release',  [\Modules\Production\Http\Controllers\WorkOrderController::class, 'release'])->name('release');
-               Route::post('/{wo}/start',    [\Modules\Production\Http\Controllers\WorkOrderController::class, 'start'])->name('start');
-               Route::post('/{wo}/complete', [\Modules\Production\Http\Controllers\WorkOrderController::class, 'complete'])->name('complete');
-               Route::post('/{wo}/close',    [\Modules\Production\Http\Controllers\WorkOrderController::class, 'close'])->name('close');
+               Route::post('/{wo}/release',  [\Modules\Production\Http\Controllers\WorkOrderController::class, 'release'])->name('release')->middleware('permission:production.work_orders.release');
+               Route::post('/{wo}/start',    [\Modules\Production\Http\Controllers\WorkOrderController::class, 'start'])->name('start')->middleware('permission:production.work_orders.execute');
+               Route::post('/{wo}/complete', [\Modules\Production\Http\Controllers\WorkOrderController::class, 'complete'])->name('complete')->middleware('permission:production.work_orders.complete');
+               Route::post('/{wo}/close',    [\Modules\Production\Http\Controllers\WorkOrderController::class, 'close'])->name('close')->middleware('permission:production.work_orders.close');
 
                // Materials
                Route::get('/{wo}/materials/datatable', [\Modules\Production\Http\Controllers\WorkOrderMaterialController::class, 'datatable'])
-                    ->name('materials.datatable');
+                    ->name('materials.datatable')->middleware('permission:production.work_orders.view');
 
                // Steps
                Route::get('/{wo}/routings/steps/datatable', [\Modules\Production\Http\Controllers\WorkOrderStepController::class, 'datatable'])
-                    ->name('routes.steps.datatable');
-               Route::post('/steps/{step}/start',   [\Modules\Production\Http\Controllers\WorkOrderStepController::class, 'start'])->name('steps.start');
-               Route::post('/steps/{step}/finish',  [\Modules\Production\Http\Controllers\WorkOrderStepController::class, 'finish'])->name('steps.finish');
+                    ->name('routes.steps.datatable')->middleware('permission:production.work_orders.view');
+               Route::post('/steps/{step}/start',   [\Modules\Production\Http\Controllers\WorkOrderStepController::class, 'start'])->name('steps.start')->middleware('permission:production.work_orders.execute');
+               Route::post('/steps/{step}/finish',  [\Modules\Production\Http\Controllers\WorkOrderStepController::class, 'finish'])->name('steps.finish')->middleware('permission:production.work_orders.execute');
 
                // Extra Costs (labour/logistics/fuel/etc.)
                Route::get('/{wo}/costs/datatable', [\Modules\Production\Http\Controllers\WorkOrderCostLineController::class, 'datatable'])
-                    ->name('costs.datatable');
-               Route::post('/{wo}/costs',          [\Modules\Production\Http\Controllers\WorkOrderCostLineController::class, 'store'])->name('costs.store');
-               Route::put('/costs/{line}',         [\Modules\Production\Http\Controllers\WorkOrderCostLineController::class, 'update'])->name('costs.update');
-               Route::delete('/costs/{line}',      [\Modules\Production\Http\Controllers\WorkOrderCostLineController::class, 'destroy'])->name('costs.destroy');                  
-                              
+                    ->name('costs.datatable')->middleware('permission:production.work_orders.view');
+               Route::post('/{wo}/costs',          [\Modules\Production\Http\Controllers\WorkOrderCostLineController::class, 'store'])->name('costs.store')->middleware('permission:production.work_orders.execute');
+               Route::put('/costs/{line}',         [\Modules\Production\Http\Controllers\WorkOrderCostLineController::class, 'update'])->name('costs.update')->middleware('permission:production.work_orders.execute');
+               Route::delete('/costs/{line}',      [\Modules\Production\Http\Controllers\WorkOrderCostLineController::class, 'destroy'])->name('costs.destroy')->middleware('permission:production.work_orders.execute');
+
                          });
 
           });

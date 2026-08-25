@@ -165,7 +165,7 @@ class GlobalSearchController extends Controller
             }
         }
 
-        if ($user->can('production.work_orders.manage')) {
+        if ($user->can('production.work_orders.view')) {
             try {
                 $rows = DB::table('work_orders')
                     ->where('company_id', $companyId)
@@ -182,7 +182,7 @@ class GlobalSearchController extends Controller
             }
         }
 
-        if ($user->can('production.boms.manage')) {
+        if ($user->can('production.boms.view')) {
             try {
                 $rows = DB::table('bom_headers')
                     ->where('company_id', $companyId)
