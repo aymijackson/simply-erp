@@ -52,7 +52,7 @@
         <div class="row g-3">
           <div class="col-md-6">
             <label class="form-label">From Store</label>
-            <select name="from_store_id" class="form-select">
+            <select name="from_store_id" class="form-select select2-report-store">
               <option value="">-- Any store --</option>
               @foreach($stores as $s)
                 <option value="{{ $s->id }}">{{ $s->name }}</option>
@@ -62,7 +62,7 @@
 
           <div class="col-md-6">
             <label class="form-label">To Store</label>
-            <select name="to_store_id" class="form-select">
+            <select name="to_store_id" class="form-select select2-report-store">
               <option value="">-- Any store --</option>
               @foreach($stores as $s)
                 <option value="{{ $s->id }}">{{ $s->name }}</option>
@@ -104,6 +104,11 @@ $(function () {
   const reportModal = new bootstrap.Modal(document.getElementById('reportModal'));
   $('#reportBtn').on('click', function () {
     reportModal.show();
+  });
+
+  $('.select2-report-store').select2({
+    dropdownParent: $('#reportModal'),
+    width: '100%'
   });
 
   $('#trfTable').DataTable({
