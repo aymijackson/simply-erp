@@ -545,7 +545,7 @@ class StockController extends Controller
     public function show($id)
     {
         $entry = StockEntry::with([
-            'lines',
+            'lines.productVariant.product:id,product_name',
             'supplier:id,name',
             'customer:id,name',
         ])->findOrFail($id);
@@ -570,6 +570,11 @@ class StockController extends Controller
 
             'lines' => $entry->lines->map(fn ($l) => [
                 'product_variant_id' => $l->product_variant_id,
+                'product_id'         => $l->productVariant?->product_id,
+                'variant_label'      => $l->productVariant
+                    ? $l->productVariant->sku . ' — ' . ($l->productVariant->product?->product_name ?? '')
+                    : null,
+                'product_label'      => $l->productVariant?->product?->product_name,
                 'qty'                => $l->qty,
                 'unit_cost'          => $l->unit_cost,
                 'invoice_line_id'    => $l->invoice_line_id ?? null,

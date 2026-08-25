@@ -15,7 +15,7 @@
         <div class="row g-3">
             <div class="col-md-3">
                 <label class="form-label">Store *</label>
-                <select name="store_id" id="store_id" class="form-select form-control" required>
+                <select name="store_id" id="store_id" class="form-select form-control select2-static" required>
                     <option value="">-- Select Store --</option>
                     @foreach($stores as $s)
                         <option value="{{ $s->id }}">{{ $s->name }}</option>
@@ -80,7 +80,8 @@
             <table class="table table-bordered" id="linesTable">
                 <thead class="table-light">
                     <tr>
-                        <th style="width:35%">Variant</th>
+                        <th style="width:25%">Product</th>
+                        <th style="width:25%">Variant</th>
                         <th style="width:15%">Qty</th>
                         <th style="width:20%">Unit Cost</th>
                         <th style="width:5%"></th>

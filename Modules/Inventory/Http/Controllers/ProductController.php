@@ -169,13 +169,23 @@ class ProductController extends Controller
     public function variantsSelect2(Request $request)
     {
         $term = trim((string) $request->get('q', ''));
+        $productId = $request->get('product_id');
 
         $q = ProductVariant::query()
             ->select(['product_variants.id', 'product_variants.sku', 'product_variants.product_id'])
             ->with(['product:id,product_name'])
             ->orderBy('product_variants.sku');
 
-        if ($term !== '') {
+        if ($productId) {
+            // Scoped to one product (e.g. a Stock Entry line, after the user
+            // picked a product first) - the term only needs to narrow the
+            // SKU within that product, not search product names too.
+            $q->where('product_variants.product_id', $productId);
+
+            if ($term !== '') {
+                $q->where('product_variants.sku', 'like', "%{$term}%");
+            }
+        } elseif ($term !== '') {
             $q->where(function ($qq) use ($term) {
                 $qq->where('product_variants.sku', 'like', "%{$term}%")
                     ->orWhereHas('product', function ($p) use ($term) {

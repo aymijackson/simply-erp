@@ -221,6 +221,7 @@ $(function () {
   // Entry modal party selects (init once)
   initAjaxSelect2($('#supplier_id'), "{{ route('admin.suppliers.select2') }}", $('#entryModal'), '-- select supplier --');
   initAjaxSelect2($('#customer_id'), "{{ route('admin.customers.select2') }}", $('#entryModal'), '-- select customer --');
+  initStaticSelect2($('#store_id'), $('#entryModal'));
 
   /* ============================================================
    * 3) DataTable
@@ -304,11 +305,47 @@ $(function () {
   });
 
   /* ============================================================
-   * 5) Variant options cached once
+   * 5) Product -> Variant cascading select2 (line rows)
+   *
+   * Variants used to be preloaded in full for every line row - fine at
+   * small catalog sizes, but it means every stock entry modal open ships
+   * every variant in the system to the browser. Instead: pick a product
+   * (searched via AJAX), then the variant select2 is scoped to just that
+   * product's variants (also via AJAX, minimumInputLength 0 so it lists
+   * them immediately without typing).
    * ============================================================ */
-  let variantOptions = `{!! collect($variants)->map(fn($v)=>
-    "<option value=\"{$v->id}\">{$v->sku} – {$v->product->product_name}</option>"
-  )->join('') !!}`;
+  function initProductSelect($sel) {
+    $sel.select2({
+      ajax: {
+        url: "{{ route('admin.inventory.products.select2') }}",
+        dataType: 'json',
+        delay: 250,
+        data: p => ({ q: p.term }),
+        processResults: d => ({ results: d })
+      },
+      placeholder: '-- select product --',
+      dropdownParent: $('#entryModal'),
+      width: '100%',
+      minimumInputLength: 0
+    });
+  }
+
+  function initVariantSelect($sel, productId) {
+    $sel.select2({
+      ajax: {
+        url: "{{ route('admin.inventory.products.variants.fetch') }}",
+        dataType: 'json',
+        delay: 250,
+        data: p => ({ q: p.term, product_id: productId }),
+        processResults: d => ({ results: d })
+      },
+      placeholder: productId ? '-- select variant --' : '-- select a product first --',
+      dropdownParent: $('#entryModal'),
+      width: '100%',
+      minimumInputLength: 0,
+      disabled: !productId
+    });
+  }
 
   /* ============================================================
    * 6) Invoice / delivery line select2 (return only)
@@ -360,10 +397,11 @@ $(function () {
     return `
       <tr>
         <td>
-          <select name="lines[variant_id][]" class="form-select variant-select" required>
-            <option value="">-- Select Variant --</option>
-            ${variantOptions}
-          </select>
+          <select class="form-select product-select"></select>
+        </td>
+
+        <td>
+          <select name="lines[variant_id][]" class="form-select variant-select" required></select>
         </td>
 
         <td><input type="number" name="lines[qty][]" class="form-control" step="0.001" min="0.001" value="${sel.qty || 1}" required></td>
@@ -388,7 +426,18 @@ $(function () {
     $('#linesTable tbody').append(lineRow(pref));
 
     const $tr = $('#linesTable tbody tr:last');
-    $tr.find('.variant-select').val(pref.variant_id || '');
+    const $productSel = $tr.find('.product-select');
+    const $variantSel = $tr.find('.variant-select');
+
+    initProductSelect($productSel);
+    if (pref.product_id) {
+      $productSel.append(new Option(pref.product_label || ('Product #' + pref.product_id), pref.product_id, true, true));
+    }
+
+    initVariantSelect($variantSel, pref.product_id || null);
+    if (pref.variant_id) {
+      $variantSel.append(new Option(pref.variant_label || ('Variant #' + pref.variant_id), pref.variant_id, true, true)).trigger('change');
+    }
 
     initInvoiceSelect($tr.find('.inv-line-select'), pref.variant_id || null);
     initDeliverySelect($tr.find('.del-line-select'), pref.variant_id || null);
@@ -396,8 +445,24 @@ $(function () {
     toggleReturnColumns();
   }
 
+  // Picking a product re-scopes (and clears) that row's variant select2 -
+  // a variant belongs to exactly one product, so a product change always
+  // invalidates whatever variant was previously chosen.
+  $('#linesTable').on('change', '.product-select', function () {
+    const $row = $(this).closest('tr');
+    const productId = $(this).val() || null;
+    const $variantSel = $row.find('.variant-select');
+
+    if ($variantSel.data('select2')) {
+      $variantSel.val(null).trigger('change').select2('destroy');
+    }
+    $variantSel.empty();
+    initVariantSelect($variantSel, productId);
+  });
+
   function resetForm() {
     $('#entryForm')[0].reset();
+    $('#store_id').val('').trigger('change');
     $('#entryId').val('');
     $('#linesTable tbody').empty();
     addLine();
@@ -432,7 +497,7 @@ $(function () {
 
     $('#entryModalLabel').text('Edit Stock Entry');
     $('#entryId').val(d.id);
-    $('#store_id').val(d.store_id);
+    $('#store_id').val(d.store_id).trigger('change');
     $('#entry_date').val(d.entry_date);
     $('#reference').val(d.reference);
     $('#status').val(d.status);
@@ -456,6 +521,9 @@ $(function () {
     $('#linesTable tbody').empty();
     (d.lines || []).forEach(l => addLine({
       variant_id: l.product_variant_id,
+      variant_label: l.variant_label,
+      product_id: l.product_id,
+      product_label: l.product_label,
       qty: l.qty,
       unit_cost: l.unit_cost
     }));
