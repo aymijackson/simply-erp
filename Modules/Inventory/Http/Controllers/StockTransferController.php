@@ -58,8 +58,26 @@ class StockTransferController extends Controller
         return datatables()->eloquent($q)
             ->addColumn('stores', fn($r)=>$r->fromStore->name.' → '.$r->toStore->name)
             ->addColumn('lines',  fn($r)=>$r->lines()->count())
-            ->addColumn('actions', fn($r)=>'
-               <a class="btn btn-sm btn-primary" href="'.route('admin.inventory.stock.transfers.edit',$r).'">Open</a>')
+            ->addColumn('actions', function ($r) {
+                $editUrl = route('admin.inventory.stock.transfers.edit', $r);
+
+                if ($r->status === 'draft') {
+                    return '
+                        <div class="btn-group btn-group-sm" role="group">
+                            <a class="btn btn-primary" href="'.$editUrl.'"><i class="fas fa-edit"></i> Edit</a>
+                            <button type="button" class="btn btn-success post-transfer" data-id="'.$r->id.'"><i class="fas fa-check"></i> Post</button>
+                            <button type="button" class="btn btn-danger delete-transfer" data-id="'.$r->id.'"><i class="fas fa-trash"></i> Delete</button>
+                        </div>';
+                }
+
+                if ($r->status === 'posted') {
+                    return '<a class="btn btn-sm btn-outline-secondary" href="'.$editUrl.'"><i class="fas fa-eye"></i> View</a>';
+                }
+
+                // 'void' - reachable in the schema but nothing currently
+                // transitions a transfer into it; kept as a safe fallback.
+                return '<a class="btn btn-sm btn-outline-secondary" href="'.$editUrl.'"><i class="fas fa-eye"></i> View</a>';
+            })
             ->rawColumns(['actions'])
             ->make(true);
     }

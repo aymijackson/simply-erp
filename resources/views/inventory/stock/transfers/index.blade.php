@@ -34,10 +34,55 @@ $(function () {
         {data:'transfer_no'},
         {data:'stores'},
         {data:'lines', className:'text-end'},
-        {data:'status'},
+        {
+          data:'status',
+          render: s => s === 'draft'
+            ? '<span class="badge bg-secondary">Draft</span>'
+            : (s === 'posted'
+                ? '<span class="badge bg-success">Posted</span>'
+                : '<span class="badge bg-danger">Void</span>')
+        },
         {data:'posted_at'},
         {data:'actions', orderable:false, searchable:false}
       ]
+  });
+
+  $(document).on('click', '.post-transfer', function () {
+    const id = $(this).data('id');
+    Swal.fire({
+      title: 'Post this transfer?',
+      html: 'Once posted, the transfer will be <b>locked</b> and cannot be edited.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Yes, Post Transfer'
+    }).then(r => {
+      if (!r.isConfirmed) return;
+      $.post(`/admin/inventory/stock/transfers/${id}/post`)
+        .done(res => {
+          Swal.fire('Posted', res.message || 'Transfer posted.', 'success');
+          $('#trfTable').DataTable().ajax.reload(null, false);
+        })
+        .fail(x => Swal.fire('Error', x.responseJSON?.message || 'Could not post transfer.', 'error'));
+    });
+  });
+
+  $(document).on('click', '.delete-transfer', function () {
+    const id = $(this).data('id');
+    Swal.fire({
+      title: 'Delete this draft?',
+      text: 'This cannot be undone.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Yes, Delete'
+    }).then(r => {
+      if (!r.isConfirmed) return;
+      $.ajax({ url: `/admin/inventory/stock/transfers/${id}`, type: 'DELETE' })
+        .done(res => {
+          Swal.fire('Deleted', res.ok || 'Transfer deleted.', 'success');
+          $('#trfTable').DataTable().ajax.reload(null, false);
+        })
+        .fail(x => Swal.fire('Error', x.responseJSON?.message || 'Could not delete transfer.', 'error'));
+    });
   });
 });
 </script>

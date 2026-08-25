@@ -395,7 +395,7 @@ $(function () {
 
     $.get("{{ route('admin.inventory.api.store_variant_qty') }}", {
       store_id: storeId,
-      product_variant_id: variantId
+      variant_id: variantId
     })
       .done(res => setAvailability($row, res.available ?? null))
       .fail(() => setAvailability($row, null));
