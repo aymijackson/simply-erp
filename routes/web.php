@@ -2926,6 +2926,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                // Header
                Route::get('/',              [\Modules\Production\Http\Controllers\WorkOrderController::class, 'index'])->name('index')->middleware('permission:production.work_orders.view');
                Route::get('/datatable',     [\Modules\Production\Http\Controllers\WorkOrderController::class, 'datatable'])->name('datatable')->middleware('permission:production.work_orders.view');
+               Route::get('/export',        [\Modules\Production\Http\Controllers\WorkOrderController::class, 'export'])->name('export')->middleware('permission:production.work_orders.export');
                Route::get('/create',        [\Modules\Production\Http\Controllers\WorkOrderController::class, 'create'])->name('create')->middleware('permission:production.work_orders.create');
                Route::post('/',             [\Modules\Production\Http\Controllers\WorkOrderController::class, 'store'])->name('store')->middleware('permission:production.work_orders.create');
                Route::get('/{wo}',          [\Modules\Production\Http\Controllers\WorkOrderController::class, 'show'])->name('show')->middleware('permission:production.work_orders.view');

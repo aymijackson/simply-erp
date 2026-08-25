@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\Schema;
 use Yajra\DataTables\Facades\DataTables;
 use Modules\Production\Services\WorkOrderService;
 use Modules\Production\Models\WorkOrder;
+use Maatwebsite\Excel\Facades\Excel;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Modules\Production\Exports\WorkOrderExport;
 
 class WorkOrderController extends Controller
 {
@@ -93,7 +96,9 @@ class WorkOrderController extends Controller
 
     public function index()
     {
-        return view('production.work_orders.index');
+        $stores = DB::table('location_stores')->orderBy('name')->get(['id', 'name']);
+
+        return view('production.work_orders.index', ['stores' => $stores]);
     }
 
     public function datatable(Request $r)
@@ -259,5 +264,75 @@ class WorkOrderController extends Controller
         $row = DB::table('work_orders')->where('id', $wo)->where('company_id', $this->companyId($r))->firstOrFail();
         $this->svc->close($row);
         return response()->json(['message'=>'Work Order closed.']);
+    }
+
+    public function export(Request $r)
+    {
+        $workOrders = DB::table('work_orders as w')
+            ->leftJoin('product_variants as v', 'v.id', '=', 'w.product_variant_id')
+            ->leftJoin('products as p', 'p.id', '=', 'v.product_id')
+            ->leftJoin('bom_headers as b', 'b.id', '=', 'w.bom_header_id')
+            ->leftJoin('routings as rt', 'rt.id', '=', 'w.routing_id')
+            ->leftJoin('location_stores as ls', 'ls.id', '=', 'w.store_id')
+            ->where('w.company_id', $this->companyId($r))
+            ->when($r->filled('from'), fn ($q) => $q->whereDate('w.created_at', '>=', $r->from))
+            ->when($r->filled('to'), fn ($q) => $q->whereDate('w.created_at', '<=', $r->to))
+            ->when($r->filled('status'), fn ($q) => $q->where('w.status', $r->status))
+            ->when($r->filled('store_id'), fn ($q) => $q->where('w.store_id', $r->store_id))
+            ->orderByDesc('w.id')
+            ->selectRaw("
+                w.id, w.work_order_number, w.status, w.quantity_to_produce, w.start_date, w.end_date,
+                w.material_cost, w.total_cost, w.created_at,
+                v.sku as variant_sku, COALESCE(p.product_name,'') as product_name,
+                b.bom_code, rt.name as routing_name, ls.name as store_name
+            ")
+            ->get();
+
+        $type = $r->get('type');
+
+        if ($type === 'excel') {
+            $this->audit(
+                action: 'export.excel',
+                description: 'Exported work orders to Excel',
+                meta: ['filters' => $r->only(['from', 'to', 'status', 'store_id']), 'count' => $workOrders->count()]
+            );
+
+            return Excel::download(new WorkOrderExport($workOrders), 'work-orders.xlsx');
+        }
+
+        if ($type === 'pdf') {
+            $this->audit(
+                action: 'export.pdf',
+                description: 'Exported work orders to PDF',
+                meta: ['filters' => $r->only(['from', 'to', 'status', 'store_id']), 'count' => $workOrders->count()]
+            );
+
+            $pdf = Pdf::loadView('production.work_orders.pdf', [
+                'workOrders' => $workOrders,
+                'company'    => pdf_company_branding(),
+            ]);
+
+            return $pdf->download('work-orders.pdf');
+        }
+
+        return back()->with('error', 'Unknown export type.');
+    }
+
+    private function audit(string $action, string $description, $subject = null, array $meta = []): void
+    {
+        \App\Models\AuditLog::create([
+            'user_id'      => auth()->id(),
+            'module'       => 'production.work_orders',
+            'action'       => $action,
+            'description'  => $description,
+            'subject_type' => $subject ? get_class($subject) : null,
+            'subject_id'   => $subject?->id,
+            'route'        => request()->route()?->getName(),
+            'url'          => request()->fullUrl(),
+            'method'       => request()->method(),
+            'ip'           => request()->ip(),
+            'user_agent'   => request()->userAgent(),
+            'meta'         => $meta,
+        ]);
     }
 }

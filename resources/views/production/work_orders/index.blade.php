@@ -16,6 +16,9 @@
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h4 text-primary mb-0">Work Orders</h1>
     <div class="d-print-none d-flex gap-2">
+      <button id="reportBtn" class="btn btn-outline-secondary">
+        <i class="fas fa-file-alt me-1"></i> Generate&nbsp;Report
+      </button>
       <button id="addWoBtn" class="btn btn-primary">
         <i class="fas fa-plus me-1"></i> New Work Order
       </button>
@@ -148,6 +151,67 @@
     </form>
   </div>
 </div>
+{{-- Report Modal --------------------------------------------------------- --}}
+<div class="modal fade" id="reportModal" tabindex="-1" aria-labelledby="reportModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <form id="reportForm" class="modal-content" target="_blank" method="GET" action="{{ route('admin.production.work-orders.export') }}">
+      <div class="modal-header bg-secondary text-white">
+        <h5 class="modal-title" id="reportModalLabel">Work Order Report Filters</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label">From date</label>
+            <input type="date" name="from" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">To date</label>
+            <input type="date" name="to" class="form-control">
+          </div>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">Store</label>
+            <select name="store_id" class="form-select select2-report-store">
+              <option value="">-- Any store --</option>
+              @foreach($stores as $s)
+                <option value="{{ $s->id }}">{{ $s->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Status</label>
+            <select name="status" class="form-select">
+              <option value="">-- Any status --</option>
+              <option value="draft">Draft</option>
+              <option value="released">Released</option>
+              <option value="in_progress">In Progress</option>
+              <option value="completed">Completed</option>
+              <option value="closed">Closed</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        <div class="ms-auto d-flex gap-2">
+            <button name="type" value="excel" class="btn btn-success">
+              <i class="fas fa-file-excel me-1"></i> Excel
+            </button>
+            <button name="type" value="pdf" class="btn btn-danger">
+              <i class="fas fa-file-pdf me-1"></i> PDF
+            </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
 @endsection
 
 @push('scripts')
@@ -185,6 +249,11 @@ function statusBadge(s){
   const t   = (s||'').replace('_',' ');
   return `<span class="badge bg-${c} text-white">${t.charAt(0).toUpperCase()+t.slice(1)}</span>`;
 }
+
+/** ---------------------- Report Modal ---------------------- **/
+const reportModal = new bootstrap.Modal(document.getElementById('reportModal'));
+$('#reportBtn').on('click', () => reportModal.show());
+$('.select2-report-store').select2({ dropdownParent: $('#reportModal'), width: '100%' });
 
 /** ---------------------- DataTable ---------------------- **/
 const tbl = $('#woTbl').DataTable({
