@@ -213,9 +213,9 @@
                 <i class="fas fa-arrow-left"></i> Back
             </a>
 
-            <button class="btn btn-warning btn-sm edit-product" data-id="{{ $product->id }}">
+            <a href="{{ route('admin.inventory.products.index', ['edit' => $product->id]) }}" class="btn btn-warning btn-sm">
                 <i class="fas fa-edit"></i> Edit Product
-            </button>
+            </a>
 
             <a href="{{ route('admin.inventory.products.variants.page', $product->id) }}" class="btn btn-primary btn-sm">
                 <i class="fas fa-cubes"></i> Manage Variants

@@ -550,6 +550,20 @@ $(function () {
         }
     });
 
+    // "Edit Product" on the product details page links here as
+    // ?edit={id} (it has no modal/form of its own) - open straight to the
+    // edit modal for that product on load, then clean the param off the URL.
+    (function openEditFromQueryString() {
+        const editId = new URLSearchParams(window.location.search).get('edit');
+        if (!editId) return;
+
+        $('<button>').addClass('edit-product').attr('data-id', editId).appendTo('body').trigger('click').remove();
+
+        const url = new URL(window.location.href);
+        url.searchParams.delete('edit');
+        window.history.replaceState({}, '', url);
+    })();
+
     $(document).on('click', '.delete-product', function () {
         const id = $(this).data('id');
         if (!id) return;
