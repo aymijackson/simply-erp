@@ -6,7 +6,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 use Yajra\DataTables\Facades\DataTables;
-use Modules\Production\Models\{ WorkOrder, WorkOrderMaterial };
+use Modules\Production\Models\{ WorkOrder, WorkOrderMaterial, BomItem };
 use Modules\Product\Models\ProductVariant;
 
 class WorkOrderMaterialsController extends Controller
@@ -14,6 +14,35 @@ class WorkOrderMaterialsController extends Controller
     private function companyId(Request $r): int
     {
         return (int) ($r->user()->company_id ?? 1);
+    }
+
+    /**
+     * Return JSON for DataTables: the BOM's item lines (used to prefill a
+     * Work Order's material list before materials are added).
+     */
+    public function bomItemsDatatable(Request $request, WorkOrder $work_order)
+    {
+        abort_unless($work_order->company_id == $this->companyId($request), 404);
+
+        $bom_header_id = $work_order->bom_header_id;
+        $query = BomItem::where(['bom_header_id' => $bom_header_id])->with(['bom', 'product_variant'])
+            ->select('bom_items.*');
+
+        return DataTables::of($query)
+            ->addIndexColumn()
+            ->addColumn('product_variant', fn($item) =>
+                $item->product_variant->product->product_name ?? '-'
+            )
+            ->addColumn('variant_sku', fn($item) =>
+                $item->product_variant->sku ?? '-'
+            )
+            ->addColumn('product_name', fn($item) =>
+                $item->product_variant->product->product_name ?? '-'
+            )
+            ->addColumn('qty_per_parent', fn($item) =>
+                number_format($item->qty_per_parent, 2) ?? '-'
+            )
+            ->make(true);
     }
 
     /**

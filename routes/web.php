@@ -151,7 +151,6 @@ use Modules\Production\Http\Controllers\WorkOrderController;
 use Modules\Production\Http\Controllers\RawMaterialController;
 use Modules\Production\Http\Controllers\RoutingController;
 use Modules\Production\Http\Controllers\RoutingStepController;
-use Modules\Production\Http\Controllers\WorkOrderMaterialController;
 use Modules\Production\Http\Controllers\WorkOrderMaterialsLifecycleController;
 use Modules\Production\Http\Controllers\WorkOrderStepController;
 use Modules\Production\Http\Controllers\WorkOrderCostTypeController;
@@ -2839,7 +2838,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                ->name('tasks.select2')->middleware('permission:production.work_orders.view');
 
 
-               Route::get('{work_order}/boms/items', [WorkOrderMaterialController::class, 'bomItemsDatatable'])->name('boms.items.datatable')->middleware('permission:production.work_orders.view');
+               Route::get('{work_order}/boms/items', [WorkOrderMaterialsController::class, 'bomItemsDatatable'])->name('boms.items.datatable')->middleware('permission:production.work_orders.view');
 
                Route::get(
                     '{work_order}/materials/variants/available',
@@ -2938,10 +2937,6 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                Route::post('/{wo}/start',    [\Modules\Production\Http\Controllers\WorkOrderController::class, 'start'])->name('start')->middleware('permission:production.work_orders.execute');
                Route::post('/{wo}/complete', [\Modules\Production\Http\Controllers\WorkOrderController::class, 'complete'])->name('complete')->middleware('permission:production.work_orders.complete');
                Route::post('/{wo}/close',    [\Modules\Production\Http\Controllers\WorkOrderController::class, 'close'])->name('close')->middleware('permission:production.work_orders.close');
-
-               // Materials
-               Route::get('/{wo}/materials/datatable', [\Modules\Production\Http\Controllers\WorkOrderMaterialController::class, 'datatable'])
-                    ->name('materials.datatable')->middleware('permission:production.work_orders.view');
 
                // Steps
                Route::get('/{wo}/routings/steps/datatable', [\Modules\Production\Http\Controllers\WorkOrderStepController::class, 'datatable'])
