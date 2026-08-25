@@ -84,12 +84,12 @@
 
             <div class="card-body">
                 <div class="table-responsive">
-                    <table class="table table-bordered table-sm align-middle mb-0" id="linesTable">
+                    <table class="table table-bordered align-middle mb-0" id="linesTable">
                         <thead class="table-light">
                             <tr>
-                                <th style="width:25%">Product</th>
-                                <th style="width:25%">Variant</th>
-                                <th style="width:15%">Qty</th>
+                                <th style="width:22%">Product</th>
+                                <th style="width:22%">Variant</th>
+                                <th style="width:18%">Qty</th>
                                 <th style="width:20%">Unit Cost</th>
                                 <th style="width:5%"></th>
                             </tr>

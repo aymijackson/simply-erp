@@ -446,7 +446,7 @@ $(function () {
           <select name="lines[variant_id][]" class="form-select variant-select" required></select>
         </td>
 
-        <td><input type="number" name="lines[qty][]" class="form-control" step="0.001" min="0.001" value="${sel.qty || 1}" required></td>
+        <td><input type="number" name="lines[qty][]" class="form-control text-center fw-bold fs-5" style="min-width:6rem" step="0.001" min="0.001" value="${sel.qty || 1}" required></td>
         <td><input type="number" name="lines[unit_cost][]" class="form-control" step="0.01" value="${sel.unit_cost || ''}"></td>
 
         <td class="return-only d-none">

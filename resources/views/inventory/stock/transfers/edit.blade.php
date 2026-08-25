@@ -101,10 +101,10 @@
           <table id="linesTable" class="table table-bordered align-middle">
             <thead class="table-light">
               <tr>
-                <th style="width:30%">Product</th>
-                <th style="width:25%">Variant</th>
-                <th style="width:15%" class="text-end">Qty</th>
-                <th style="width:15%">Availability</th>
+                <th style="width:26%">Product</th>
+                <th style="width:23%">Variant</th>
+                <th style="width:18%" class="text-center">Qty</th>
+                <th style="width:18%">Availability</th>
                 <th style="width:15%" class="text-end">Actions</th>
               </tr>
             </thead>
@@ -141,7 +141,8 @@
                       <input type="number"
                              min="0"
                              step="1"
-                             class="form-control text-end js-qty"
+                             class="form-control text-center fw-bold fs-5 js-qty"
+                             style="min-width:6rem"
                              name="lines[{{ $i }}][qty]"
                              value="{{ $ln->qty ?? 0 }}"
                              {{ $isDraft ? '' : 'readonly' }}>
@@ -170,7 +171,7 @@
                     <small class="text-muted d-block mt-1">Search by SKU or product name</small>
                   </td>
                   <td>
-                    <input type="number" min="0" step="1" class="form-control text-end js-qty" name="lines[0][qty]" value="">
+                    <input type="number" min="0" step="1" class="form-control text-center fw-bold fs-5 js-qty" style="min-width:6rem" name="lines[0][qty]" value="">
                   </td>
                   <td>
                     <small class="text-muted js-avail">Available: -</small>
@@ -417,7 +418,7 @@ $(function () {
           <small class="text-muted d-block mt-1">Search by SKU or product name</small>
         </td>
         <td>
-          <input type="number" min="0" step="1" class="form-control text-end js-qty" name="lines[${i}][qty]" value="">
+          <input type="number" min="0" step="1" class="form-control text-center fw-bold fs-5 js-qty" style="min-width:6rem" name="lines[${i}][qty]" value="">
         </td>
         <td>
           <small class="text-muted js-avail">Available: -</small>
