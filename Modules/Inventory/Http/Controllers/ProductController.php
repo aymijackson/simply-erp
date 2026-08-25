@@ -50,7 +50,15 @@ class ProductController extends Controller
             return $cache[$name];
         }
 
-        $cache[$name] = DB::getSchemaBuilder()->hasTable($name);
+        // Schema::hasTable() only matches base tables, not views - it was
+        // silently returning false for v_stock_levels (a real view), which
+        // made every guard using it (hasStockView(), the store-stock section
+        // of the product details page) skip the ledger query entirely and
+        // fall back to zeroed-out stock. SHOW TABLES LIKE matches both.
+        $cache[$name] = !empty(DB::select(
+            'SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?',
+            [$name]
+        ));
         return $cache[$name];
     }
 
@@ -71,7 +79,7 @@ class ProductController extends Controller
             'product_description' => $p->product_description,
             'product_price' => is_null($p->product_price) ? null : (float) $p->product_price,
             'average_cost' => is_null($p->average_cost) ? null : (float) $p->average_cost,
-            'product_stock_quantity' => (int) ($p->product_stock_quantity ?? 0),
+            'product_stock_quantity' => (int) ($this->productStockTotals($p->id)->total_qty ?? 0),
             'pack_size' => $p->pack_size,
             'is_active' => (int) ($p->is_active ?? 0),
 
@@ -302,7 +310,7 @@ class ProductController extends Controller
             'product_description'    => $product->product_description,
             'product_price'          => is_null($product->product_price) ? null : (float) $product->product_price,
             'average_cost'           => is_null($product->average_cost) ? null : (float) $product->average_cost,
-            'product_stock_quantity' => (int) ($product->product_stock_quantity ?? 0),
+            'product_stock_quantity' => (int) ($this->productStockTotals($product->id)->total_qty ?? 0),
             'pack_size'              => $product->pack_size,
             'is_active'              => (int) ($product->is_active ?? 0),
     
@@ -1259,7 +1267,6 @@ class ProductController extends Controller
             'sku' => 'required|unique:product_variants,sku',
             'price' => 'nullable|numeric|min:0',
             'item_type' => 'required|in:raw,wip,fg,tool,service',
-            'stock_quantity' => 'required|integer|min:0',
             'reorder_point' => 'nullable|integer|min:0',
             'attribute_values'   => 'nullable|array',
             'attribute_values.*' => 'exists:product_attribute_values,id',
@@ -1267,12 +1274,16 @@ class ProductController extends Controller
 
         DB::beginTransaction();
         try {
+            // stock_quantity is intentionally not settable here - it's a cache
+            // kept in sync with the stock_transactions ledger by
+            // StockService::recalculateVariantOnHand(), maintained by real stock
+            // movements (Stock Entries, GRNs, transfers, etc). A new variant
+            // starts at 0 and gets stock the same way every other variant does.
             $variant = ProductVariant::create([
                 'product_id' => $data['product_id'],
                 'sku' => $data['sku'],
                 'price' => $data['price'] ?? null,
                 'item_type' => $data['item_type'],
-                'stock_quantity' => $data['stock_quantity'],
                 'reorder_point' => $data['reorder_point'] ?? 0,
             ]);
 
@@ -1414,7 +1425,6 @@ class ProductController extends Controller
             'sku' => 'required|unique:product_variants,sku,' . $id,
             'price' => 'nullable|numeric|min:0',
             'item_type' => 'required|in:raw,wip,fg,tool,service',
-            'stock_quantity' => 'required|integer|min:0',
             'reorder_point' => 'nullable|integer|min:0',
             'attribute_values'   => 'nullable|array',
             'attribute_values.*' => 'exists:product_attribute_values,id',
@@ -1424,12 +1434,12 @@ class ProductController extends Controller
 
         DB::beginTransaction();
         try {
+            // stock_quantity is not editable here - see storeProductVariant().
             $variant->update([
                 'product_id' => $data['product_id'],
                 'sku' => $data['sku'],
                 'price' => $data['price'] ?? null,
                 'item_type' => $data['item_type'],
-                'stock_quantity' => $data['stock_quantity'],
                 'reorder_point' => $data['reorder_point'] ?? 0,
             ]);
 
@@ -1712,7 +1722,9 @@ private function qrDataUri(string $url): string
             'primaryImage',
         ])->findOrFail($productId);
 
-        return view('inventory.products.variants.by_product', compact('product'));
+        $stockTotals = $this->productStockTotals($product->id);
+
+        return view('inventory.products.variants.by_product', compact('product', 'stockTotals'));
     }
 
     public function productVariantsByProductDatatable(Request $request, $productId): JsonResponse

@@ -87,8 +87,9 @@
                 </div>
 
                 <div class="col-md-6">
-                    <label class="form-label">Stock Quantity *</label>
-                    <input id="stock_quantity" name="stock_quantity" type="number" min="0" class="form-control" required>
+                    <label class="form-label">Stock Quantity</label>
+                    <input id="stock_quantity" type="number" class="form-control" readonly disabled>
+                    <div class="form-text">From the stock ledger. Use Stock Entries to receive or adjust stock.</div>
                 </div>
 
                 <div class="col-md-6">
@@ -256,7 +257,7 @@ $(function(){
       {data:'type'},
       {data:'attributes'},
       {data:'price', className:'text-end'},
-      {data:'stock_quantity', className:'text-end'},
+      {data:'stock_qty', className:'text-end'},
       {data:'reorder_point', className:'text-end'},
       {data:'action', orderable:false, searchable:false, className:'text-end'},
     ],

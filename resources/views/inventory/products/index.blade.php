@@ -199,7 +199,8 @@
 
                             <div class="col-md-4">
                                 <label for="stockQuantity" class="form-label">Stock Quantity</label>
-                                <input type="number" min="0" class="form-control" id="stockQuantity" name="product_stock_quantity">
+                                <input type="number" class="form-control" id="stockQuantity" readonly disabled>
+                                <div class="form-text">Total across variants, from the stock ledger.</div>
                             </div>
                         </div>
 

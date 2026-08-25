@@ -156,7 +156,7 @@
             <span class="summary-pill">Brand: {{ $product->brand->brand_name ?? '—' }}</span>
             <span class="summary-pill">Unit: {{ $product->unit->name ?? '—' }}</span>
             <span class="summary-pill">Base Price: {{ $product->product_price !== null ? number_format($product->product_price,2) : '—' }}</span>
-            <span class="summary-pill">Product Qty: {{ (int)($product->product_stock_quantity ?? 0) }}</span>
+            <span class="summary-pill">Product Qty: {{ (int)($stockTotals->total_qty ?? 0) }}</span>
             @foreach($product->categories as $cat)
                 <span class="summary-pill">{{ $cat->name }}</span>
             @endforeach
@@ -235,8 +235,9 @@
                                 </div>
 
                                 <div class="col-md-4 mb-3">
-                                    <label class="form-label">Stock Quantity <span class="text-danger">*</span></label>
-                                    <input type="number" min="0" class="form-control" name="stock_quantity" id="stock_quantity" value="0" required>
+                                    <label class="form-label">Stock Quantity</label>
+                                    <input type="number" class="form-control" id="stock_quantity" value="0" readonly disabled>
+                                    <div class="form-text">From the stock ledger. Use Stock Entries to receive or adjust stock.</div>
                                 </div>
 
                                 <div class="col-md-4 mb-3">

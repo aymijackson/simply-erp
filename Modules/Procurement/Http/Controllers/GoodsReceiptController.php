@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Validator;
 use Modules\Inventory\Models\Product\ProductVariant;
 use Modules\Inventory\Models\StockEntry;
 use Modules\Inventory\Models\StockEntryLine;
+use Modules\Inventory\Models\StockTransaction;
+use Modules\Inventory\Services\StockService;
 use Modules\Procurement\Models\GoodsReceipt;
 use Modules\Procurement\Models\PurchaseOrder;
 use Modules\Procurement\Models\PurchaseOrderLine;
@@ -633,19 +635,30 @@ class GoodsReceiptController extends Controller
 
                 $variant = ProductVariant::find($line->product_variant_id);
                 if ($variant) {
-                    $variant->stock_quantity = (float) $variant->stock_quantity + $acceptedQty;
-
                     if (is_null($variant->price) || (float) $variant->price <= 0) {
                         $variant->price = $line->unit_cost ?? 0;
+                        $variant->save();
                     }
 
-                    $variant->save();
-                }
+                    // Goods receipts used to bump stock_quantity/product_stock_quantity
+                    // directly with no stock_transactions row at all, so received
+                    // stock never showed up in the ledger, v_stock_levels, or the
+                    // Aging report. Post a real ENTRY transaction instead, same as
+                    // every other stock-increasing flow (StockService::postEntry),
+                    // then let the shared recalculator derive the cached on-hand qty.
+                    StockTransaction::create([
+                        'product_variant_id' => $variant->id,
+                        'location_store_id'  => $grn->delivery_store_id,
+                        'tx_type'            => 'ENTRY',
+                        'qty'                => $acceptedQty,
+                        'unit_cost'          => $line->unit_cost ?? 0,
+                        'txable_type'        => get_class($stockEntry),
+                        'txable_id'          => $stockEntry->id,
+                        'tx_date'            => $stockEntry->entry_date,
+                        'supplier_id'        => $grn->supplier_id,
+                    ]);
 
-                if ($line->product_id) {
-                    DB::table('products')
-                        ->where('id', $line->product_id)
-                        ->increment('product_stock_quantity', $acceptedQty);
+                    StockService::recalculateVariantOnHand($variant->id);
                 }
 
                 PurchaseOrderLine::where('id', $line->purchase_order_line_id)
