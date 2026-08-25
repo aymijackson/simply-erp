@@ -530,8 +530,6 @@ $(function () {
   /* ============================================================
    * 8) Fill form on edit
    * ============================================================ */
-  let originalStatus = null;
-
   function fillForm(d) {
     resetForm();
 
@@ -541,8 +539,6 @@ $(function () {
     $('#entry_date').val(d.entry_date);
     $('#reference').val(d.reference);
     $('#status').val(d.status);
-
-    originalStatus = d.status;
 
     $('#entry_type').val(d.entry_type || 'normal');
     togglePartyFields();
@@ -596,12 +592,6 @@ $(function () {
 
     let data = $(this).serialize();
     if (id) data += '&_method=PUT';
-
-    // repost signal: posted -> posted
-    const currentStatus = $('#status').val();
-    if (originalStatus === 'posted' && currentStatus === 'posted') {
-      data += '&repost=1';
-    }
 
     $.post(url, data)
       .done(r => {

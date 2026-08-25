@@ -388,7 +388,10 @@ class StockController extends Controller
                     }
                 }
 
-                if ($u->can('inventory.stock.entries.edit')) {
+                // Posted entries aren't edited in place - Unpost first (button
+                // above), then Edit becomes available again once it's back to
+                // approved/draft.
+                if ($row->status !== 'posted' && $u->can('inventory.stock.entries.edit')) {
                     $btn .= '<button class="btn btn-sm btn-primary me-1 edit-entry" data-id="'.$row->id.'">Edit</button>';
                 }
 
@@ -559,7 +562,11 @@ class StockController extends Controller
         return response()->json([
             'id'         => $entry->id,
             'store_id'   => $entry->store_id,
-            'entry_date' => $entry->entry_date,
+            // entry_date is cast to a Carbon date, which JSON-serializes as a
+            // full ISO datetime ("2025-09-19T00:00:00.000000Z") - <input
+            // type="date"> silently rejects anything that isn't Y-m-d, so the
+            // field looked empty on every edit and kept re-prompting for it.
+            'entry_date' => optional($entry->entry_date)->format('Y-m-d'),
             'reference'  => $entry->reference,
             'status'     => $entry->status,
             'entry_type' => $entry->entry_type ?? 'normal',
@@ -581,8 +588,12 @@ class StockController extends Controller
                     ? $l->productVariant->sku . ' — ' . ($l->productVariant->product?->product_name ?? '')
                     : null,
                 'product_label'      => $l->productVariant?->product?->product_name,
-                'qty'                => $l->qty,
-                'unit_cost'          => $l->unit_cost,
+                // qty/unit_cost are DECIMAL columns - PDO returns them as
+                // strings ("8.0000"), and that literal string was ending up
+                // in the qty <input>, showing 4 decimal places even for
+                // whole numbers. Cast to float so JSON carries a plain number.
+                'qty'                => (float) $l->qty,
+                'unit_cost'          => $l->unit_cost !== null ? (float) $l->unit_cost : null,
                 'invoice_line_id'    => $l->invoice_line_id ?? null,
                 'delivery_line_id'   => $l->delivery_line_id ?? null,
             ])->values(),
@@ -609,21 +620,20 @@ class StockController extends Controller
                 ->toArray(),
         ];
 
-        DB::transaction(function () use ($data, $id, $request) {
+        DB::transaction(function () use ($data, $id) {
             $entry = StockEntry::with('lines')->findOrFail($id);
-            $wasPosted = $entry->status === 'posted';
+
+            // Standard practice: a posted entry is a committed ledger
+            // transaction, not a draft to be silently rewritten. Corrections
+            // go through an explicit Unpost (audited on its own) before
+            // editing, then Post again - never an in-place edit while still
+            // posted. Unpost also flips status back to 'approved', so this
+            // only ever blocks an entry that's still actually posted.
+            if ($entry->status === 'posted') {
+                abort(422, 'This entry is posted. Unpost it first to make changes, then post again.');
+            }
+
             $newStatus = $data['header']['status'];
-            $wantsPost = $newStatus === 'posted';
-            $repost = $request->boolean('repost');
-
-            if ($wasPosted && !$repost && $newStatus === 'posted') {
-                abort(422, 'Entry is already posted. Set it back to draft/approved or pass repost=1.');
-            }
-
-            if ($wasPosted && $newStatus !== 'posted') {
-                StockService::unpostEntry($entry);
-                $entry->refresh();
-            }
 
             $entry->update($data['header']);
             $entry->lines()->delete();
@@ -632,8 +642,8 @@ class StockController extends Controller
                 $entry->lines()->create($line);
             }
 
-            if ($wantsPost) {
-                StockService::postEntry($entry->fresh('lines'), $wasPosted || $repost);
+            if ($newStatus === 'posted') {
+                StockService::postEntry($entry->fresh('lines'));
             } else {
                 $entry->forceFill(['status' => $newStatus])->save();
             }
@@ -655,20 +665,17 @@ class StockController extends Controller
                 ->toArray(),
         ];
 
-        $isRepost = $request->boolean('repost') && (($before['header']['status'] ?? null) === 'posted');
-
         $this->audit(
-            action: $isRepost ? 'reposted' : 'updated',
-            description: ($isRepost ? 'Reposted' : 'Updated') . ' stock entry ' . ($entryAfter->reference ?? '#'.$entryAfter->id),
+            action: 'updated',
+            description: 'Updated stock entry ' . ($entryAfter->reference ?? '#'.$entryAfter->id),
             subject: $entryAfter,
             meta: [
-                'repost' => $isRepost,
                 'before' => $before,
                 'after'  => $after,
             ]
         );
 
-        $this->workflow('inventory', $isRepost ? 'stock_entry_reposted' : 'stock_entry_updated', $entryAfter->id);
+        $this->workflow('inventory', 'stock_entry_updated', $entryAfter->id);
 
         return response()->json(['message' => 'Stock entry updated']);
     }
@@ -866,6 +873,7 @@ class StockController extends Controller
 
         return datatables()->eloquent($q)
             ->addColumn('variant', fn ($row) => $row->variant_sku.' – '.$row->product_name)
+            ->editColumn('qty', fn ($row) => rtrim(rtrim(number_format((float) $row->qty, 4, '.', ''), '0'), '.'))
             ->addColumn('actions', function ($row) {
                 $u = Auth::user();
                 if (!$u->can('inventory.stock.entries.delete')) {
