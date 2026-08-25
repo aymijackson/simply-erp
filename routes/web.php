@@ -2774,7 +2774,8 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                Route::get('/{bom}', [BomController::class, 'show'])->name('show');
                Route::put('/{bom}', [BomController::class, 'update'])->name('update');
                Route::delete('/bulk-delete', [BomController::class, 'bulkDelete'])->name('bulk-delete');
-               Route::delete('/{bom}', [BomController::class, 'destroy'])->name('destroy');   
+               Route::delete('/{bom}', [BomController::class, 'destroy'])->name('destroy');
+               Route::post('/{bom}/approve', [BomController::class, 'approve'])->name('approve');
                
                
           });

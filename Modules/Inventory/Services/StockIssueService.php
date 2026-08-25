@@ -142,18 +142,12 @@ class StockIssueService
         $hasDelLineFk = Schema::hasColumn($linesTable, 'sales_delivery_line_id');
 
         foreach ($hdr->lines as $ln) {
-            // If this issue is to a BOM, auto-repay deficits for that BOM/variant
-            if ((int)$hdr->bom_header_id > 0) {
-                app(BomDeficitService::class)->repayIfOutstanding(
-                    bomId:     (int)$hdr->bom_header_id,
-                    variantId: (int)$ln->product_variant_id,
-                    qty:       (float)$ln->qty,
-                    unitCost:  (float)$ln->cost,
-                    refType:   \Modules\Inventory\Models\StockIssue::class, // or 'stock_issue'
-                    refId:     (int)$hdr->id,
-                    note:      'Auto-repay via Stock Issue #'.$hdr->issue_no
-                );
-            }
+            // Deficit repayment for BOM-linked issues happens exactly once,
+            // in post()'s own loop via BomDeficitService::reconcileOnIssue().
+            // This method used to ALSO call repayIfOutstanding() here, for
+            // the same lines, in the same transaction - applying the same
+            // issued qty against bom_deficits.qty_outstanding twice (e.g.
+            // issuing 5 against 10 outstanding cleared all 10, not 5).
 
             // --- BOM linking & update recipe qty (increment) ---
             if ($isBom) {

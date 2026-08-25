@@ -16,7 +16,7 @@
       <table id="bomTbl" class="table table-bordered w-100">
          <thead class="table-light">
            <tr>
-             <th>#</th><th>Product</th><th>Name</th><th class="text-end">Items</th>
+             <th>#</th><th>Product</th><th>Name</th><th class="text-end">Items</th><th>Status</th>
              <th class="text-end">Actions</th>
            </tr>
          </thead>
@@ -43,6 +43,12 @@ $(function(){
          {data:'product_name'},
          {data:'name'},
          {data:'item_count', className:'text-end'},
+         {
+           data:'status',
+           render: s => s === 'approved'
+             ? '<span class="badge bg-success">Approved</span>'
+             : '<span class="badge bg-secondary">Draft</span>'
+         },
          {data:'actions',    orderable:false, searchable:false, className:'text-end'}
       ],
       drawCallback(){
@@ -74,6 +80,33 @@ $(function(){
                        },
                        error: function (xhr) {
                            Swal.fire('Error', xhr.responseJSON?.message || 'Delete failed', 'error');
+                       }
+                   });
+               });
+            });
+
+          $('#bomTbl tbody')
+            .off('click','.approve-btn')
+            .on('click','.approve-btn', e=>{
+               const id = $(e.currentTarget).data('id');
+               Swal.fire({
+                   title: 'Approve this BOM?',
+                   text: 'The recipe will be locked once approved.',
+                   icon: 'question',
+                   showCancelButton: true,
+                   confirmButtonText: 'Yes, approve'
+               }).then(result => {
+                   if (!result.isConfirmed) return;
+                   $.ajax({
+                       url: `/admin/production/boms/${id}/approve`,
+                       type: 'POST',
+                       data: { _token: '{{ csrf_token() }}' },
+                       success: function (res) {
+                           tbl.ajax.reload(null, false);
+                           Swal.fire('Approved', res.message, 'success');
+                       },
+                       error: function (xhr) {
+                           Swal.fire('Error', xhr.responseJSON?.message || 'Approve failed', 'error');
                        }
                    });
                });

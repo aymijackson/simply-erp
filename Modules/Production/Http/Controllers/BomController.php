@@ -206,11 +206,17 @@ class BomController extends Controller
 
         $data['company_id'] = $this->companyId($r);
 
-        DB::transaction(function() use ($data){
+        $bom = DB::transaction(function() use ($data){
             $items = $data['items']; unset($data['items']);
             $bom   = BomHeader::create($data);
             foreach ($items as $i) $bom->items()->create($i);
+            return $bom;
         });
+
+        $this->audit('create', 'Created BOM ' . ($bom->bom_code ?: $bom->name), $bom, [
+            'bom_code' => $bom->bom_code,
+            'items'    => count($data['items'] ?? []),
+        ]);
 
         return back()->with('ok','BOM saved');
     }
@@ -250,8 +256,7 @@ class BomController extends Controller
             ]);
         }
 
-        //$canEdit = auth()->user()->can('update', $bom) && $bom->status === 'draft';
-        $canEdit = true;
+        $canEdit = $bom->status === 'draft';
         return view('production.boms.show', compact('bom','canEdit'));
     }
 
@@ -259,7 +264,15 @@ class BomController extends Controller
     {
         abort_unless($bom->company_id == $this->companyId($request), 404);
 
+        if ($bom->status === 'approved') {
+            return response()->json(['message' => 'This BOM is approved and may already be referenced by Work Orders - it cannot be deleted.'], 422);
+        }
+
+        $meta = ['bom_code' => $bom->bom_code, 'name' => $bom->name];
         $bom->delete();
+
+        $this->audit('delete', 'Deleted BOM ' . ($meta['bom_code'] ?: $meta['name']), null, $meta);
+
         return response()->json(['message' => 'BOM deleted']);
     }
 
@@ -274,6 +287,10 @@ class BomController extends Controller
     public function update(Request $request, BomHeader $bom)
     {
         abort_unless($bom->company_id == $this->companyId($request), 404);
+
+        if ($bom->status === 'approved') {
+            return back()->with('error', 'This BOM is approved and its recipe is locked. Create a new BOM instead of changing an approved one that may already be in use on Work Orders.');
+        }
 
         // we only add the unique rules when the incoming value differs
         $rules = [
@@ -310,20 +327,55 @@ class BomController extends Controller
             foreach ($items as $i) $bom->items()->create($i);
         });
 
+        $this->audit('update', 'Updated BOM ' . ($bom->bom_code ?: $bom->name), $bom, [
+            'bom_code' => $bom->bom_code,
+            'items'    => count($data['items'] ?? []),
+        ]);
+
         return back()->with('ok','Updated');
     }
 
-    /* ---------- Approve & auto-issue ---------- */
+    /**
+     * Approve a BOM (draft -> approved). This used to also try to
+     * "auto-issue" components by calling app(\App\Services\Mfg\
+     * BomPostingService::class) - a class that references models
+     * (App\Models\Mfg\BomHeader, BomItem::component_variant_id) that don't
+     * exist anywhere in this app, and no route ever called this method
+     * anyway, so it was fully dead and would have fataled if reached.
+     * Approving a recipe and running a production batch are different
+     * things - the latter is what a Work Order is for (release/start/
+     * complete/close, which now actually moves stock - see
+     * WorkOrderService). This just marks the recipe approved.
+     */
     public function approve(Request $r, BomHeader $bom)
     {
-        abort_if($bom->status==='approved',400,'Already done');
+        abort_unless($bom->company_id == $this->companyId($r), 404);
+        abort_if($bom->status === 'approved', 400, 'Already approved.');
 
-        $storeId = $r->validate(['store_id'=>'required|exists:location_stores,id'])['store_id'];
-        $qtyWO   = $r->validate(['produce_qty'=>'required|numeric|min:0.0001'])['produce_qty'];
+        $bom->update(['status' => 'approved']);
 
-        app(\App\Services\Mfg\BomPostingService::class)
-            ->approve($bom,$storeId,$qtyWO);
+        $this->audit('approve', 'Approved BOM ' . ($bom->bom_code ?: $bom->name), $bom, [
+            'bom_code' => $bom->bom_code,
+        ]);
 
-        return back()->with('ok','BOM approved & components issued');
+        return response()->json(['message' => 'BOM approved.']);
+    }
+
+    private function audit(string $action, string $description, $subject = null, array $meta = []): void
+    {
+        \App\Models\AuditLog::create([
+            'user_id'      => auth()->id(),
+            'module'       => 'production.boms',
+            'action'       => $action,
+            'description'  => $description,
+            'subject_type' => $subject ? get_class($subject) : null,
+            'subject_id'   => $subject?->id,
+            'route'        => request()->route()?->getName(),
+            'url'          => request()->fullUrl(),
+            'method'       => request()->method(),
+            'ip'           => request()->ip(),
+            'user_agent'   => request()->userAgent(),
+            'meta'         => $meta,
+        ]);
     }
 }

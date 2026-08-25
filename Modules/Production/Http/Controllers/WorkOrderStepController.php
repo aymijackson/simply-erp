@@ -27,7 +27,7 @@ class WorkOrderStepController extends Controller
         return DataTables::of($q)
             ->addIndexColumn()
             ->addColumn('status_badge', function($x){
-                $map = ['pending'=>'secondary','in_progress'=>'warning','done'=>'success','blocked'=>'danger'];
+                $map = ['pending'=>'secondary','in_progress'=>'warning','completed'=>'success'];
                 $c = $map[$x->status] ?? 'secondary';
                 return '<span class="badge bg-'.$c.'">'.ucfirst($x->status).'</span>';
             })
@@ -66,10 +66,13 @@ class WorkOrderStepController extends Controller
         abort_unless($workOrder->company_id == $this->companyId($r), 404);
 
         if ($row->status !== 'in_progress') abort(422,'Step must be in progress.');
+        // 'done'/'ended_at'/'actual_minutes' were never real - the enum is
+        // pending/in_progress/completed and the column is completed_at;
+        // there's no column to store actual duration in (derivable from
+        // started_at/completed_at when needed instead of storing it twice).
         DB::table('work_order_steps')->where('id',$step)->update([
-            'status'       => 'done',
-            'ended_at'     => now(),
-            'actual_minutes'=> DB::raw("IFNULL(actual_minutes, TIMESTAMPDIFF(MINUTE, started_at, NOW()))"),
+            'status'       => 'completed',
+            'completed_at' => now(),
             'updated_at'   => now(),
         ]);
         return response()->json(['message'=>'Step finished.']);

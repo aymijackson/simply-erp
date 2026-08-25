@@ -7,6 +7,8 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Modules\Production\Models\WorkOrderMaterial;
 use Modules\Production\Services\WorkOrderPostingService;
+use Modules\Inventory\Models\StockTransaction;
+use Modules\Inventory\Services\StockService;
 
 class WorkOrderMaterialsLifecycleController extends Controller
 {
@@ -31,10 +33,23 @@ class WorkOrderMaterialsLifecycleController extends Controller
             return response()->json(['success'=>false,'message'=>'Quantity exceeds remaining planned'], 422);
         }
 
+        $storeId = $material->workOrder->store_id;
+        if (!$storeId) {
+            return response()->json(['success'=>false,'message'=>'This Work Order has no store set - cannot issue material.'], 422);
+        }
+
+        $available = (float) DB::table('v_stock_levels')
+            ->where('product_variant_id', $material->product_variant_id)
+            ->where('location_store_id', $storeId)
+            ->value('qty_on_hand');
+        if ((float) $data['qty'] > $available + 1e-9) {
+            return response()->json(['success'=>false,'message'=>"Insufficient stock: only {$available} available at this store."], 422);
+        }
+
         $companyId = $material->workOrder->company_id;
 
         try {
-            DB::transaction(function () use ($material, $data, $companyId) {
+            DB::transaction(function () use ($material, $data, $companyId, $storeId) {
                 // Snapshot the unit cost the first time this line is ever issued, so every
                 // issue/return on this line - and the WIP total at completion - uses the same cost.
                 if ($material->unit_cost === null) {
@@ -47,6 +62,21 @@ class WorkOrderMaterialsLifecycleController extends Controller
                     $material->notes= trim(($material->notes? $material->note."\n" : '').'ISSUE: '.$data['note']);
                 }
                 $material->save();
+
+                // Physical stock: this was never actually decremented for a
+                // Work Order's own material issue before - only the GL side
+                // (below) was posted. Now both happen together.
+                StockTransaction::create([
+                    'product_variant_id' => $material->product_variant_id,
+                    'location_store_id'  => $storeId,
+                    'tx_type'            => 'ISSUE',
+                    'qty'                => (float) $data['qty'],
+                    'unit_cost'          => (float) $material->unit_cost,
+                    'txable_type'        => \Modules\Production\Models\WorkOrder::class,
+                    'txable_id'          => $material->work_order_id,
+                    'tx_date'            => now(),
+                ]);
+                StockService::recalculateVariantOnHand($material->product_variant_id);
 
                 WorkOrderPostingService::postMaterialIssue(
                     $companyId,
@@ -79,15 +109,34 @@ class WorkOrderMaterialsLifecycleController extends Controller
             return response()->json(['success'=>false,'message'=>'Quantity exceeds available to return'], 422);
         }
 
+        $storeId = $material->workOrder->store_id;
+        if (!$storeId) {
+            return response()->json(['success'=>false,'message'=>'This Work Order has no store set - cannot return material.'], 422);
+        }
+
         $companyId = $material->workOrder->company_id;
 
         try {
-            DB::transaction(function () use ($material, $data, $companyId) {
+            DB::transaction(function () use ($material, $data, $companyId, $storeId) {
                 $material->returned_qty = (float)$material->returned_qty + (float)$data['qty'];
                 if (!empty($data['note'])) {
                     $material->notes= trim(($material->notes ? $material->notes."\n" : '').'RETURN: '.$data['note']);
                 }
                 $material->save();
+
+                // Physical stock: material coming back into the store from
+                // WIP, same treatment as any other return-to-stock.
+                StockTransaction::create([
+                    'product_variant_id' => $material->product_variant_id,
+                    'location_store_id'  => $storeId,
+                    'tx_type'            => 'RETURN_IN',
+                    'qty'                => (float) $data['qty'],
+                    'unit_cost'          => (float) ($material->unit_cost ?? 0),
+                    'txable_type'        => \Modules\Production\Models\WorkOrder::class,
+                    'txable_id'          => $material->work_order_id,
+                    'tx_date'            => now(),
+                ]);
+                StockService::recalculateVariantOnHand($material->product_variant_id);
 
                 WorkOrderPostingService::postMaterialReturn(
                     $companyId,

@@ -4,6 +4,8 @@ namespace Modules\Production\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Production\Services\WorkOrderPostingService;
+use Modules\Inventory\Models\StockTransaction;
+use Modules\Inventory\Services\StockService;
 
 /**
  * Orchestrates WO lifecycle: release → start → complete → close.
@@ -17,6 +19,10 @@ class WorkOrderService
     {
         if ($wo->status !== 'draft') {
             abort(422, 'Only draft Work Orders can be released.');
+        }
+
+        if (empty($wo->store_id)) {
+            abort(422, 'Set a store on this Work Order before releasing it - it\'s where materials are issued from and finished goods are received into.');
         }
 
         DB::transaction(function () use ($wo) {
@@ -40,6 +46,11 @@ class WorkOrderService
             }
 
             // --- Snapshot Routing -> work_order_steps ---
+            // work_order_steps has 'description' (not 'instructions') and no
+            // 'instructions' column at all - this insert used to reference
+            // both a non-existent routing_step_id and instructions column,
+            // so release() failed with an "Unknown column" SQL error on
+            // every single call.
             $steps = DB::table('routing_steps')
                 ->select('id as routing_step_id', 'sequence', 'step_name', 'instructions')
                 ->where('routing_id', $wo->routing_id)
@@ -52,7 +63,7 @@ class WorkOrderService
                     'routing_step_id' => $st->routing_step_id,
                     'sequence'        => (int)$st->sequence,
                     'step_name'       => $st->step_name,
-                    'instructions'    => $st->instructions,
+                    'description'     => $st->instructions,
                     'status'          => 'pending',
                     'created_at'      => now(),
                     'updated_at'      => now(),
@@ -84,6 +95,10 @@ class WorkOrderService
     {
         if ($wo->status !== 'in_progress') {
             abort(422, 'Work Order must be in progress to complete.');
+        }
+
+        if (empty($wo->store_id)) {
+            abort(422, 'This Work Order has no store set - cannot receive finished goods.');
         }
 
         return DB::transaction(function () use ($wo) {
@@ -123,6 +138,32 @@ class WorkOrderService
                 $extraCost,
                 'WO#'.$wo->id.' completion'
             );
+
+            // 4) Physical stock: receive the finished goods produced. This
+            // was the actual gap - completing a Work Order posted GL
+            // entries claiming finished goods were produced, but never
+            // created a stock_transactions row or moved on-hand qty at
+            // all, so the real inventory ledger never agreed with the
+            // accounting. Raw material consumption is handled separately,
+            // at the moment materials are issued
+            // (WorkOrderMaterialsLifecycleController::issue()) rather than
+            // bulk-consumed here, since work_order_materials already
+            // tracks issued/returned qty incrementally and that's what
+            // material_cost above is computed from.
+            if ($qtyOutput > 0) {
+                StockTransaction::create([
+                    'product_variant_id' => $wo->product_variant_id,
+                    'location_store_id'  => $wo->store_id,
+                    'tx_type'            => 'ENTRY',
+                    'qty'                => $qtyOutput,
+                    'unit_cost'          => round($unitCostFG, 4),
+                    'txable_type'        => \Modules\Production\Models\WorkOrder::class,
+                    'txable_id'          => $wo->id,
+                    'tx_date'            => now(),
+                ]);
+
+                StockService::recalculateVariantOnHand($wo->product_variant_id);
+            }
 
             // 5) Mark WO completed
             DB::table('work_orders')->where('id', $wo->id)->update([
