@@ -102,6 +102,12 @@ class StockController extends Controller
             'variants' => ProductVariant::with('product:id,product_name')
                 ->orderBy('sku')
                 ->get(),
+            'kpis' => [
+                'total'    => StockEntry::count(),
+                'draft'    => StockEntry::where('status', 'draft')->count(),
+                'approved' => StockEntry::where('status', 'approved')->count(),
+                'posted'   => StockEntry::where('status', 'posted')->count(),
+            ],
         ]);
     }
 

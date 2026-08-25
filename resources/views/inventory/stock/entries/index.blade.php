@@ -7,12 +7,13 @@
 
 <div class="container-fluid">
     {{-- ────────────── Heading + buttons ────────────── --}}
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1 class="h3 text-primary">
-            Stock Entries <small class="text-muted">Inventory</small>
-        </h1>
-
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
         <div>
+            <h1 class="h3 mb-1 text-gray-800"><i class="fas fa-dolly-flatbed text-primary me-2"></i>Stock Entries</h1>
+            <div class="text-muted">Receive stock and record customer returns into a store.</div>
+        </div>
+
+        <div class="mt-3 mt-sm-0">
             <button class="btn btn-outline-secondary me-2" id="reportBtn">
                 <i class="fas fa-file-alt me-1"></i> Generate&nbsp;Report
             </button>
@@ -28,11 +29,50 @@
         </div>
     </div>
 
+    {{-- ────────────── KPI cards ────────────── --}}
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-lg-3">
+            <div class="card shadow-sm border-left-primary h-100">
+                <div class="card-body py-3">
+                    <div class="text-xs text-uppercase text-muted fw-bold mb-1">Total Entries</div>
+                    <div class="h4 mb-0">{{ number_format($kpis['total']) }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card shadow-sm border-left-secondary h-100">
+                <div class="card-body py-3">
+                    <div class="text-xs text-uppercase text-muted fw-bold mb-1">Draft</div>
+                    <div class="h4 mb-0">{{ number_format($kpis['draft']) }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card shadow-sm border-left-warning h-100">
+                <div class="card-body py-3">
+                    <div class="text-xs text-uppercase text-muted fw-bold mb-1">Approved</div>
+                    <div class="h4 mb-0">{{ number_format($kpis['approved']) }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card shadow-sm border-left-success h-100">
+                <div class="card-body py-3">
+                    <div class="text-xs text-uppercase text-muted fw-bold mb-1">Posted</div>
+                    <div class="h4 mb-0">{{ number_format($kpis['posted']) }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- ────────────── Data-table card ────────────── --}}
     <div class="card shadow-sm">
+        <div class="card-header py-3 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">All Stock Entries</h6>
+        </div>
         <div class="card-body">
             <div class="table-responsive">
-                <table id="entryTable" class="table table-bordered w-100">
+                <table id="entryTable" class="table table-bordered table-hover w-100">
                     <thead class="table-light">
                         <tr>
                             <th><input type="checkbox" id="selectAllEntries"></th>
