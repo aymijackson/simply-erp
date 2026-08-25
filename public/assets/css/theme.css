@@ -316,7 +316,13 @@ ul.navbar-nav.sidebar {
 .sidebar .collapse-inner .collapse-item:hover,
 .sidebar .collapse-inner .collapse-item.active {
   color: var(--sidebar-text-active) !important;
-  background-color: var(--sidebar-item-hover);
+  /* !important needed: SB Admin 2's own rule for this
+     (.sidebar .nav-item .collapse .collapse-inner .collapse-item:hover)
+     has a longer selector chain, so it's more specific than this one and
+     wins the background regardless of load order - it was overriding this
+     with a fixed light color (#eaecf4), landing under the white text
+     forced above and making submenu hover/active text unreadable. */
+  background-color: var(--sidebar-item-hover) !important;
 }
 
 .sidebar .collapse-inner .collapse-item:hover i,
