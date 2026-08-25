@@ -80,6 +80,7 @@
                             <th>Store</th>
                             <th>Entry Date</th>
                             <th>Type</th>
+                            <th class="text-end">Total Qty</th>
                             <th>Supplier / Customer</th>
                             <th>Status</th>
                             <th class="text-end">Actions</th>
@@ -286,6 +287,7 @@ $(function () {
           ? '<span class="text-white badge bg-info">Return</span>'
           : '<span class="text-white badge bg-primary">Normal</span>'
       },
+      { data: 'total_qty', className: 'text-end', orderable: false },
       { data: 'party' },
       {
         data: 'status',

@@ -350,12 +350,15 @@ class StockController extends Controller
     {
         $q = StockEntry::with(['store:id,name', 'supplier:id,name', 'customer:id,name'])
             ->select('stock_entries.*')
+            ->withSum('lines', 'qty')
             ->orderBy('id', 'desc');
 
         return datatables()->eloquent($q)
             ->addColumn('checkbox', fn ($row) =>
                 '<input type="checkbox" class="row-checkbox" value="'.$row->id.'">')
             ->addColumn('store_name', fn ($row) => $row->store->name ?? 'N/A')
+            ->addColumn('total_qty', fn ($row) =>
+                rtrim(rtrim(number_format((float) ($row->lines_sum_qty ?? 0), 4, '.', ''), '0'), '.'))
             ->addColumn('party', function ($row) {
                 return match ($row->entry_type) {
                     'cust_return' => 'Customer: ' . (($row->customer?->name) ?? 'N/A'),
