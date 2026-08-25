@@ -41,7 +41,7 @@ class BomDeficitTransferController extends Controller
             $avail = $this->availableOnBom($bom->id, $v->id);
             return [
                 'id'   => $v->id,
-                'text' => "{$v->sku} — ".($p->product_name ?? 'Product')."  (avail: ".number_format($avail,4).")",
+                'text' => "{$v->sku} — ".($p->product_name ?? 'Product')."  (avail: ".number_format($avail,2).")",
                 'meta' => ['available' => $avail],
             ];
         });
@@ -89,7 +89,7 @@ class BomDeficitTransferController extends Controller
             if ($qty > $avail + 1e-9) {
                 $sku = DB::table('product_variants')->where('id',$varId)->value('sku') ?? $varId;
                 $errs["lines.$i.qty"] = "Insufficient on BOM for {$sku}: avail "
-                    .number_format($avail,4)." < need ".number_format($qty,4);
+                    .number_format($avail,2)." < need ".number_format($qty,2);
             }
         }
         if ($errs) {

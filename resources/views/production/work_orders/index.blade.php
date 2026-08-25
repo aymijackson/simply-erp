@@ -272,7 +272,7 @@ const tbl = $('#woTbl').DataTable({
     {data:'status', name:'status', render: (v)=> statusBadge(v), orderable:false, searchable:false},
     {data:'variant_sku', name:'variant_sku'},
     {data:'product_name', name:'product_name'},
-    {data:'quantity_to_produce', className:'text-end', render:v=> Number(v||0).toLocaleString(undefined,{minimumFractionDigits:4, maximumFractionDigits:4})},
+    {data:'quantity_to_produce', className:'text-end', render:v=> Number(v||0).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2})},
     {data:'bom_code', name:'bom_code', render:v=> v?('#'+v):'—'},
     {data:'routing_name', name:'routing_name'},
     {data:'start_date', name:'start_date', render:v=> v? new Date(v).toLocaleString(): '—'},

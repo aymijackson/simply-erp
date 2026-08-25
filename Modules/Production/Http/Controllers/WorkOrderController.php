@@ -121,7 +121,7 @@ class WorkOrderController extends Controller
             ->addColumn('product', fn($x) => $x->product_name ?: '—')
             ->addColumn('bom',     fn($x) => $x->bom_code ? '#'.$x->bom_code : '—')
             ->addColumn('routing', fn($x) => $x->routing_name ?: '—')
-            ->addColumn('qty',     fn($x) => number_format($x->quantity_to_produce, 4))
+            ->addColumn('qty',     fn($x) => number_format($x->quantity_to_produce, 2))
             ->addColumn('status_badge', function($x){
                 $map = [
                     'draft'=>'secondary','released'=>'info','in_progress'=>'warning',

@@ -37,8 +37,8 @@ class WorkOrderCostLineController
 
         return DataTables::of($q)
             ->addIndexColumn()
-            ->addColumn('qty_fmt',   fn($x)=> number_format($x->qty, 6))
-            ->addColumn('rate_fmt',  fn($x)=> number_format($x->rate, 4))
+            ->addColumn('qty_fmt',   fn($x)=> number_format($x->qty, 2))
+            ->addColumn('rate_fmt',  fn($x)=> number_format($x->rate, 2))
             ->addColumn('amount_fmt',fn($x)=> number_format($x->amount, 2))
             ->addColumn('actions', fn($x)=> '
                 <button class="btn btn-sm btn-info edit-cost" data-record="'.e(json_encode($x)).'"><i class="fas fa-edit"></i></button>

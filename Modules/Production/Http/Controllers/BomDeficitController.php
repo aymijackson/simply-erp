@@ -54,9 +54,9 @@ class BomDeficitController extends Controller
             ->addColumn('bom', fn($r)=> "#{$r->bom_code} — {$r->bom_name}")
             ->addColumn('sku', fn($r)=> $r->variant_sku)
             ->addColumn('product', fn($r)=> $r->product_name)
-            ->addColumn('borrowed', fn($r)=> number_format($r->qty_borrowed_total, 4))
-            ->addColumn('repaid', fn($r)=> number_format($r->qty_repaid_total, 4))
-            ->addColumn('outstanding', fn($r)=> '<span class="fw-bold">'.number_format($r->qty_outstanding, 4).'</span>')
+            ->addColumn('borrowed', fn($r)=> number_format($r->qty_borrowed_total, 2))
+            ->addColumn('repaid', fn($r)=> number_format($r->qty_repaid_total, 2))
+            ->addColumn('outstanding', fn($r)=> '<span class="fw-bold">'.number_format($r->qty_outstanding, 2).'</span>')
             ->addColumn('actions', function($r){
                 $data = e(json_encode([
                     'id' => $r->id, 'bom_id' => $r->bom_id, 'product_variant_id' => $r->product_variant_id,
@@ -106,7 +106,7 @@ class BomDeficitController extends Controller
             })
             ->addColumn('sku', fn($r)=>$r->variant_sku)
             ->addColumn('product', fn($r)=>$r->product_name)
-            ->addColumn('qty_fmt', fn($r)=>number_format($r->qty,4))
+            ->addColumn('qty_fmt', fn($r)=>number_format($r->qty,2))
             ->addColumn('ext_cost', fn($r)=> is_null($r->unit_cost) ? '—' : number_format($r->unit_cost * $r->qty,2))
             ->addColumn('actions', function($r){
                 return '<button class="btn btn-sm btn-danger del-txn" data-id="'.$r->id.'"><i class="fas fa-trash"></i></button>';

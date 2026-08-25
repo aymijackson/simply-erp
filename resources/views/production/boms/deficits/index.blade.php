@@ -131,7 +131,7 @@ function openTxn(rec, type){
   $('#tx_bom_id').val(rec.bom_id);
   $('#tx_variant_id').val(rec.product_variant_id);
   $('#tx_item_lbl').text(`${rec.sku} — ${rec.product}`);
-  $('#tx_out_lbl').text(Number(rec.outstanding).toLocaleString(undefined,{minimumFractionDigits:4, maximumFractionDigits:4}));
+  $('#tx_out_lbl').text(Number(rec.outstanding).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2}));
   $('#tx_direction').val(type).trigger('change');
   if(type === 'adjust'){
     $('#tx_qty').attr({min:null}).val('0.0000'); // signed allowed

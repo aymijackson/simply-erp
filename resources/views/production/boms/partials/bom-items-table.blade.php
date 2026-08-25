@@ -51,7 +51,7 @@
         {data:'variant_sku',   name:'variant_sku'},
         {data:'product_name',  name:'variant.product.product_name'},
         {data:'qty_per_parent',name:'qty_per_parent', className:'text-end',
-          render: function(v){ return (+v).toLocaleString(undefined,{minimumFractionDigits:4, maximumFractionDigits:4}); }},
+          render: function(v){ return (+v).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2}); }},
         {data:'unit_cost',     name:'unit_cost', className:'text-end',
           render: function(v){ return v==null ? '—' : (+v).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2}); }},
         {data:'ext_cost',      name:'ext_cost', className:'text-end',
@@ -64,7 +64,7 @@
         // If your API returns { totals: { qty_per_parent, ext_cost } }
         const json = settings.json || {};
         if(json.totals){
-          $('.ft-qty').text((+json.totals.qty_per_parent).toLocaleString(undefined,{minimumFractionDigits:4, maximumFractionDigits:4}));
+          $('.ft-qty').text((+json.totals.qty_per_parent).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2}));
           $('.ft-ext').text((+json.totals.ext_cost).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2}));
         }
       }

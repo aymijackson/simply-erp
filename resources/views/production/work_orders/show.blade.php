@@ -964,7 +964,7 @@ $('#btnComplete').on('click', ()=>{
   $.post(URLS.complete, {_token:CSRF})
     .done(res=>{
       updateStatusBadge('completed');
-      Swal.fire('Completed', `Total Cost: ${Number(res.summary.total_cost).toLocaleString()} (Unit: ${Number(res.summary.unit_cost).toLocaleString(undefined,{minimumFractionDigits:4})})`, 'success');
+      Swal.fire('Completed', `Total Cost: ${Number(res.summary.total_cost).toLocaleString()} (Unit: ${Number(res.summary.unit_cost).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2})})`, 'success');
       taskTbl.ajax.reload(null,false);
     })
     .fail(x=> Swal.fire('Error', x.responseJSON?.message || 'Failed', 'error'));
