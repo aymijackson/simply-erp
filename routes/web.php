@@ -3197,7 +3197,9 @@ Route::prefix('products')
         | Product Variants
         |--------------------------------------------------------------------------
         */
-        Route::prefix('variants')->name('variants.')->group(function () {
+        Route::prefix('variants')->name('variants.')
+            ->middleware('permission:inventory.products.variants.view')
+            ->group(function () {
             Route::get('/fetch', [ProductController::class, 'variantsSelect2'])->name('fetch');
 
             Route::get('/', [ProductController::class, 'productVariantsIndex'])->name('index');
@@ -3228,16 +3230,24 @@ Route::prefix('products')
         | Per-Product Variant Management
         |--------------------------------------------------------------------------
         */
-        Route::get('/{product}/variant-management', [ProductController::class, 'variantsByProductPage'])->name('variants.page');
-        Route::get('/{product}/variant-datatable', [ProductController::class, 'productVariantsByProductDatatable'])->name('variants.by_product.datatable');
+        Route::get('/{product}/variant-management', [ProductController::class, 'variantsByProductPage'])
+            ->name('variants.page')
+            ->middleware('permission:inventory.products.variants.view');
+        Route::get('/{product}/variant-datatable', [ProductController::class, 'productVariantsByProductDatatable'])
+            ->name('variants.by_product.datatable')
+            ->middleware('permission:inventory.products.variants.view');
 
         /*
         |--------------------------------------------------------------------------
         | Product Attribute Matrix / Product-specific attribute fetch
         |--------------------------------------------------------------------------
         */
-        Route::get('/{product}/attribute-matrix', [ProductController::class, 'attributeMatrix'])->name('attribute-matrix');
-        Route::get('/{product}/attributes', [ProductController::class, 'attributeMatrix'])->name('attributes.matrix');
+        Route::get('/{product}/attribute-matrix', [ProductController::class, 'attributeMatrix'])
+            ->name('attribute-matrix')
+            ->middleware('permission:inventory.products.attributes.view');
+        Route::get('/{product}/attributes', [ProductController::class, 'attributeMatrix'])
+            ->name('attributes.matrix')
+            ->middleware('permission:inventory.products.attributes.view');
 
         /*
         |--------------------------------------------------------------------------
@@ -3245,21 +3255,30 @@ Route::prefix('products')
         |--------------------------------------------------------------------------
         */
         Route::prefix('attributes')->name('attributes.')->group(function () {
-            Route::get('/', [ProductController::class, 'productAttributesIndex'])->name('index');
-            Route::get('/datatable', [ProductController::class, 'productAttributesDatatable'])->name('datatable');
-            Route::get('/by-product/{productId}', [ProductController::class, 'getAttributesByProduct'])->name('by-products');
+            Route::get('/', [ProductController::class, 'productAttributesIndex'])->name('index')
+                ->middleware('permission:inventory.products.attributes.view');
+            Route::get('/datatable', [ProductController::class, 'productAttributesDatatable'])->name('datatable')
+                ->middleware('permission:inventory.products.attributes.view');
+            Route::get('/by-product/{productId}', [ProductController::class, 'getAttributesByProduct'])->name('by-products')
+                ->middleware('permission:inventory.products.attributes.view');
 
-            Route::post('/', [ProductController::class, 'storeProductAttribute'])->name('store');
-            Route::put('/{id}', [ProductController::class, 'updateProductAttribute'])->name('update');
-            Route::delete('/{id}', [ProductController::class, 'destroyProductAttribute'])->name('destroy');
-            Route::post('/bulk-delete', [ProductController::class, 'bulkDeleteProductAttribute'])->name('bulk-delete');
+            Route::post('/', [ProductController::class, 'storeProductAttribute'])->name('store')
+                ->middleware('permission:inventory.products.attributes.view');
+            Route::put('/{id}', [ProductController::class, 'updateProductAttribute'])->name('update')
+                ->middleware('permission:inventory.products.attributes.view');
+            Route::delete('/{id}', [ProductController::class, 'destroyProductAttribute'])->name('destroy')
+                ->middleware('permission:inventory.products.attributes.view');
+            Route::post('/bulk-delete', [ProductController::class, 'bulkDeleteProductAttribute'])->name('bulk-delete')
+                ->middleware('permission:inventory.products.attributes.view');
 
             /*
             |--------------------------------------------------------------------------
             | Attribute Types
             |--------------------------------------------------------------------------
             */
-            Route::prefix('types')->name('types.')->group(function () {
+            Route::prefix('types')->name('types.')
+                ->middleware('permission:inventory.products.attribute_types.view')
+                ->group(function () {
                 Route::get('/', [ProductController::class, 'productAttributeTypesIndex'])->name('index');
                 Route::get('/datatable', [ProductController::class, 'productAttributeTypesDatatable'])->name('datatable');
 
@@ -3273,7 +3292,9 @@ Route::prefix('products')
             | Attribute Values
             |--------------------------------------------------------------------------
             */
-            Route::prefix('values')->name('values.')->group(function () {
+            Route::prefix('values')->name('values.')
+                ->middleware('permission:inventory.products.attribute_values.view')
+                ->group(function () {
                 Route::get('/', [ProductController::class, 'productAttributeValuesIndex'])->name('index');
                 Route::get('/datatable', [ProductController::class, 'productAttributeValuesDatatable'])->name('datatable');
                 Route::get('/{id}/edit', [ProductController::class, 'editProductAttributeValue'])->name('edit');
@@ -3290,7 +3311,9 @@ Route::prefix('products')
         | Brands
         |--------------------------------------------------------------------------
         */
-        Route::prefix('brands')->name('brands.')->group(function () {
+        Route::prefix('brands')->name('brands.')
+            ->middleware('permission:inventory.products.brands.view')
+            ->group(function () {
             Route::get('/', [BrandController::class, 'index'])->name('list');
             Route::get('/metrics', [BrandController::class, 'metrics'])->name('metrics');
             Route::get('/datatable', [BrandController::class, 'datatable'])->name('datatable');
@@ -3306,7 +3329,9 @@ Route::prefix('products')
         | Categories
         |--------------------------------------------------------------------------
         */
-        Route::prefix('categories')->name('categories.')->group(function () {
+        Route::prefix('categories')->name('categories.')
+            ->middleware('permission:inventory.products.categories.view')
+            ->group(function () {
             Route::get('/', [ProductCategoryController::class, 'index'])->name('index');
             Route::get('/metrics', [ProductCategoryController::class, 'metrics'])->name('metrics');
             Route::get('/datatable', [ProductCategoryController::class, 'datatable'])->name('datatable');
@@ -3327,7 +3352,9 @@ Route::prefix('products')
         | Manufacturers
         |--------------------------------------------------------------------------
         */
-        Route::prefix('manufacturers')->name('manufacturers.')->group(function () {
+        Route::prefix('manufacturers')->name('manufacturers.')
+            ->middleware('permission:inventory.products.manufacturers.view')
+            ->group(function () {
             Route::get('/', [ManufacturerController::class, 'index'])->name('list');
             Route::get('/metrics', [ManufacturerController::class, 'metrics'])->name('metrics');
             Route::get('/datatable', [ManufacturerController::class, 'datatable'])->name('datatable');
@@ -3343,7 +3370,9 @@ Route::prefix('products')
         | Units
         |--------------------------------------------------------------------------
         */
-        Route::prefix('units')->name('units.')->group(function () {
+        Route::prefix('units')->name('units.')
+            ->middleware('permission:inventory.products.units.view')
+            ->group(function () {
             Route::get('/', [UnitController::class, 'index'])->name('index');
             Route::get('/metrics', [UnitController::class, 'metrics'])->name('metrics');
             Route::get('/datatable', [UnitController::class, 'datatable'])->name('datatable');
@@ -3359,46 +3388,62 @@ Route::prefix('products')
         | Product Select2
         |--------------------------------------------------------------------------
         */
-        Route::get('/select2', [ProductController::class, 'select2'])->name('select2');
+        Route::get('/select2', [ProductController::class, 'select2'])->name('select2')
+            ->middleware('permission:inventory.products.view');
 
         /*
         |--------------------------------------------------------------------------
         | Products
         |--------------------------------------------------------------------------
         */
-        Route::get('/', [ProductController::class, 'index'])->name('index');
-        Route::get('/datatable', [ProductController::class, 'datatable'])->name('datatable');
-        Route::get('/metrics', [ProductController::class, 'metrics'])->name('metrics');
+        Route::get('/', [ProductController::class, 'index'])->name('index')
+            ->middleware('permission:inventory.products.view');
+        Route::get('/datatable', [ProductController::class, 'datatable'])->name('datatable')
+            ->middleware('permission:inventory.products.view');
+        Route::get('/metrics', [ProductController::class, 'metrics'])->name('metrics')
+            ->middleware('permission:inventory.products.view');
 
-        Route::post('/', [ProductController::class, 'store'])->name('store');
-        Route::post('/bulk-delete', [ProductController::class, 'bulkDelete'])->name('bulk-delete');
+        Route::post('/', [ProductController::class, 'store'])->name('store')
+            ->middleware('permission:inventory.products.view');
+        Route::post('/bulk-delete', [ProductController::class, 'bulkDelete'])->name('bulk-delete')
+            ->middleware('permission:inventory.products.view');
 
         /*
         |--------------------------------------------------------------------------
         | Product Images
         |--------------------------------------------------------------------------
         */
-        Route::get('/{product}/images', [ProductController::class, 'productImages'])->name('images.index');
-        Route::post('/{product}/images', [ProductController::class, 'uploadProductImages'])->name('images.upload');
-        Route::post('/images/{id}/primary', [ProductController::class, 'setPrimaryProductImage'])->name('images.primary');
-        Route::delete('/images/{id}', [ProductController::class, 'deleteProductImage'])->name('images.destroy');
-        
+        Route::get('/{product}/images', [ProductController::class, 'productImages'])->name('images.index')
+            ->middleware('permission:inventory.products.view');
+        Route::post('/{product}/images', [ProductController::class, 'uploadProductImages'])->name('images.upload')
+            ->middleware('permission:inventory.products.view');
+        Route::post('/images/{id}/primary', [ProductController::class, 'setPrimaryProductImage'])->name('images.primary')
+            ->middleware('permission:inventory.products.view');
+        Route::delete('/images/{id}', [ProductController::class, 'deleteProductImage'])->name('images.destroy')
+            ->middleware('permission:inventory.products.view');
+
         Route::get('/images/{id}/view', [ProductController::class, 'viewProductImage'])
-            ->name('images.view');
-        
+            ->name('images.view')
+            ->middleware('permission:inventory.products.view');
+
         Route::get('/{product}/images/legacy-view', [ProductController::class, 'viewLegacyProductImage'])
-            ->name('images.legacy');
+            ->name('images.legacy')
+            ->middleware('permission:inventory.products.view');
 
         /*
         |--------------------------------------------------------------------------
         | Product Display / Edit / Update / Delete
         |--------------------------------------------------------------------------
         */
-        Route::get('/details/{id}', [ProductController::class, 'details'])->name('details');
-        Route::get('/{id}', [ProductController::class, 'show'])->name('show');
+        Route::get('/details/{id}', [ProductController::class, 'details'])->name('details')
+            ->middleware('permission:inventory.products.view');
+        Route::get('/{id}', [ProductController::class, 'show'])->name('show')
+            ->middleware('permission:inventory.products.view');
 
-        Route::put('/{id}', [ProductController::class, 'update'])->name('update');
-        Route::delete('/{id}', [ProductController::class, 'destroy'])->name('destroy');
+        Route::put('/{id}', [ProductController::class, 'update'])->name('update')
+            ->middleware('permission:inventory.products.view');
+        Route::delete('/{id}', [ProductController::class, 'destroy'])->name('destroy')
+            ->middleware('permission:inventory.products.view');
     });
 
           // routes/web.php  (or your module route file)

@@ -115,7 +115,8 @@
       'actions'=> [
         'Create/update SKU variants',
         'Assign attribute values per variant',
-        'Variants drive stock-level tracking'
+        'Variants drive stock-level tracking',
+        'Stock Quantity is not set here - it is a read-only total from the stock ledger. Use Stock Entries (or a Goods Receipt) to actually receive stock for a new variant.'
       ]
     ],
   ];
