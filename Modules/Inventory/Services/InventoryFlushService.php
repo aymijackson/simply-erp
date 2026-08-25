@@ -3,6 +3,7 @@
 namespace Modules\Inventory\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Modules\Procurement\Models\PurchaseOrder;
 
 /**
@@ -29,21 +30,41 @@ class InventoryFlushService
     public function counts(): array
     {
         return [
-            'stock_transactions'       => DB::table('stock_transactions')->count(),
-            'stock_entries'            => DB::table('stock_entries')->count(),
-            'stock_entry_lines'        => DB::table('stock_entry_lines')->count(),
-            'stock_adjustments'        => DB::table('stock_adjustments')->count(),
-            'stock_transfers'          => DB::table('stock_transfers')->count(),
-            'stock_transfer_lines'     => DB::table('stock_transfer_lines')->count(),
-            'stock_issues'             => DB::table('stock_issues')->count(),
-            'stock_issue_lines'        => DB::table('stock_issue_lines')->count(),
-            'stock_returns'            => DB::table('stock_returns')->count(),
-            'stock_return_lines'       => DB::table('stock_return_lines')->count(),
-            'proc_goods_receipts'      => DB::table('proc_goods_receipts')->count(),
-            'proc_goods_receipt_lines' => DB::table('proc_goods_receipt_lines')->count(),
-            'product_variants'         => DB::table('product_variants')->where('stock_quantity', '!=', 0)->count(),
-            'products'                 => DB::table('products')->where('product_stock_quantity', '!=', 0)->count(),
+            'stock_transactions'       => $this->countIfExists('stock_transactions'),
+            'stock_entries'            => $this->countIfExists('stock_entries'),
+            'stock_entry_lines'        => $this->countIfExists('stock_entry_lines'),
+            'stock_adjustments'        => $this->countIfExists('stock_adjustments'),
+            'stock_transfers'          => $this->countIfExists('stock_transfers'),
+            'stock_transfer_lines'     => $this->countIfExists('stock_transfer_lines'),
+            'stock_issues'             => $this->countIfExists('stock_issues'),
+            'stock_issue_lines'        => $this->countIfExists('stock_issue_lines'),
+            'stock_returns'            => $this->countIfExists('stock_returns'),
+            'stock_return_lines'       => $this->countIfExists('stock_return_lines'),
+            'proc_goods_receipts'      => $this->countIfExists('proc_goods_receipts'),
+            'proc_goods_receipt_lines' => $this->countIfExists('proc_goods_receipt_lines'),
+            'product_variants'         => $this->countIfExists('product_variants', fn ($q) => $q->where('stock_quantity', '!=', 0)),
+            'products'                 => $this->countIfExists('products', fn ($q) => $q->where('product_stock_quantity', '!=', 0)),
         ];
+    }
+
+    /**
+     * Some of these tables come from migrations that may not have run yet
+     * on a given environment (schema drift between local/prod has bitten
+     * this app before) - the preview should degrade to "0, table missing"
+     * rather than 500 the whole page.
+     */
+    private function countIfExists(string $table, ?\Closure $scope = null): int|string
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable($table)) {
+            return 'table missing';
+        }
+
+        $query = DB::table($table);
+        if ($scope) {
+            $scope($query);
+        }
+
+        return $query->count();
     }
 
     /**
@@ -93,27 +114,32 @@ class InventoryFlushService
         }
 
         if ($mode === 'ledger' || $mode === 'full') {
-            DB::table('stock_entry_lines')->delete();
-            DB::table('stock_entries')->delete();
-            DB::table('stock_adjustments')->delete();
-            DB::table('stock_transfer_lines')->delete();
-            DB::table('stock_transfers')->delete();
-            DB::table('stock_issue_lines')->delete();
-            DB::table('stock_issues')->delete();
-            DB::table('stock_return_lines')->delete();
-            DB::table('stock_returns')->delete();
-            DB::table('stock_transactions')->delete();
+            $this->deleteIfExists('stock_entry_lines');
+            $this->deleteIfExists('stock_entries');
+            $this->deleteIfExists('stock_adjustments');
+            $this->deleteIfExists('stock_transfer_lines');
+            $this->deleteIfExists('stock_transfers');
+            $this->deleteIfExists('stock_issue_lines');
+            $this->deleteIfExists('stock_issues');
+            $this->deleteIfExists('stock_return_lines');
+            $this->deleteIfExists('stock_returns');
+            $this->deleteIfExists('stock_transactions');
 
             // Not a real FK (plain unsignedBigInteger), but it now points at a
             // stock_entries row that no longer exists - clear it so nothing
             // downstream tries to resolve a ghost id.
-            DB::table('proc_goods_receipts')->update(['stock_entry_id' => null]);
+            if (\Illuminate\Support\Facades\Schema::hasTable('proc_goods_receipts')) {
+                DB::table('proc_goods_receipts')->update(['stock_entry_id' => null]);
+            }
         }
 
         if ($mode === 'full') {
-            DB::table('proc_goods_receipt_lines')->delete();
-            DB::table('proc_goods_receipts')->delete();
-            DB::table('proc_purchase_order_lines')->update(['received_qty' => 0]);
+            $this->deleteIfExists('proc_goods_receipt_lines');
+            $this->deleteIfExists('proc_goods_receipts');
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('proc_purchase_order_lines')) {
+                DB::table('proc_purchase_order_lines')->update(['received_qty' => 0]);
+            }
 
             PurchaseOrder::whereIn('status', ['partially_rcv', 'fully_rcv'])
                 ->update(['status' => 'approved', 'updated_at' => now()]);
@@ -121,5 +147,17 @@ class InventoryFlushService
 
         DB::table('product_variants')->update(['stock_quantity' => 0]);
         DB::table('products')->update(['product_stock_quantity' => 0]);
+    }
+
+    /**
+     * Skips a table that doesn't exist rather than fatal - a schema-drift
+     * environment (this app has had that bite it before) has nothing in
+     * that table to delete anyway.
+     */
+    private function deleteIfExists(string $table): void
+    {
+        if (\Illuminate\Support\Facades\Schema::hasTable($table)) {
+            DB::table($table)->delete();
+        }
     }
 }
