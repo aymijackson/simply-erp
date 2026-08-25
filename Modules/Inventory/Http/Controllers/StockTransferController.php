@@ -13,6 +13,9 @@ use Illuminate\Http\Request;
 use Modules\Inventory\Models\StockTransfer;
 use App\Models\LocationStore;
 use App\Models\AuditLog;
+use Maatwebsite\Excel\Facades\Excel;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Modules\Inventory\Exports\StockTransferExport;
 
 class StockTransferController extends Controller
 {
@@ -48,7 +51,9 @@ class StockTransferController extends Controller
 
     public function index()
     {
-        return view('inventory.stock.transfers.index');
+        return view('inventory.stock.transfers.index', [
+            'stores' => LocationStore::orderBy('name')->get(),
+        ]);
     }
 
     public function datatable()
@@ -80,6 +85,54 @@ class StockTransferController extends Controller
             })
             ->rawColumns(['actions'])
             ->make(true);
+    }
+
+    /**
+     * Export transfers (Excel or PDF) filtered by date range, from/to store,
+     * and status. query params: from, to, from_store_id, to_store_id,
+     * status, type=excel|pdf
+     */
+    public function export(Request $request)
+    {
+        $transfers = StockTransfer::with(['fromStore', 'toStore', 'lines'])
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('created_at', '>=', $request->from))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('created_at', '<=', $request->to))
+            ->when($request->filled('from_store_id'), fn ($q) => $q->where('from_store_id', $request->from_store_id))
+            ->when($request->filled('to_store_id'), fn ($q) => $q->where('to_store_id', $request->to_store_id))
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+            ->orderByDesc('id')
+            ->get();
+
+        $type = $request->get('type');
+
+        if ($type === 'excel') {
+            $this->audit(
+                action: 'export.excel',
+                description: 'Exported stock transfers to Excel',
+                subject: null,
+                meta: ['filters' => $request->only(['from', 'to', 'from_store_id', 'to_store_id', 'status']), 'count' => $transfers->count()]
+            );
+
+            return Excel::download(new StockTransferExport($transfers), 'stock-transfers.xlsx');
+        }
+
+        if ($type === 'pdf') {
+            $this->audit(
+                action: 'export.pdf',
+                description: 'Exported stock transfers to PDF',
+                subject: null,
+                meta: ['filters' => $request->only(['from', 'to', 'from_store_id', 'to_store_id', 'status']), 'count' => $transfers->count()]
+            );
+
+            $pdf = Pdf::loadView('inventory.stock.transfers.pdf', [
+                'transfers' => $transfers,
+                'company'   => pdf_company_branding(),
+            ]);
+
+            return $pdf->download('stock-transfers.pdf');
+        }
+
+        return back()->with('error', 'Unknown export type.');
     }
 
     public function create()

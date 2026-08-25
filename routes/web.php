@@ -3546,6 +3546,7 @@ Route::prefix('products')
                               Route::put('/{transfer}', [StockTransferController::class, 'update'])->name('update');
                               Route::get('/', [StockTransferController::class,'index'])->name('index');
                               Route::get('datatable', [StockTransferController::class,'datatable'])->name('datatable');
+                              Route::get('export', [StockTransferController::class,'export'])->name('export');
 
                               Route::get('create', [StockTransferController::class,'create'])->name('create');
                               Route::post('/', [StockTransferController::class,'store'])->name('store');
