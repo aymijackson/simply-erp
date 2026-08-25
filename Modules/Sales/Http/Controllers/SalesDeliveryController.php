@@ -354,8 +354,34 @@ class SalesDeliveryController extends Controller
         ]);
     }
 
+    /**
+     * Same order line (or, lacking one, the same variant) can only appear
+     * once per delivery. Without this, two lines referencing it would each
+     * independently compute maxByOrder from the same already-posted-
+     * deliveries sum (neither line is saved yet when the other's check
+     * runs), so both could pass individually while together over-fulfilling
+     * the sales order line. Same fix pattern as
+     * TransferService::assertNoDuplicateVariants().
+     */
+    private function assertNoDuplicateDeliveryLines(array $lines): void
+    {
+        $keys = array_map(
+            fn ($ln) => !empty($ln['sales_order_line_id'])
+                ? 'order_line:' . $ln['sales_order_line_id']
+                : 'variant:' . ($ln['product_variant_id'] ?? ''),
+            $lines
+        );
+        $keys = array_filter($keys, fn ($k) => $k !== 'order_line:' && $k !== 'variant:');
+
+        if (count($keys) !== count(array_unique($keys))) {
+            abort(422, 'The same order line appears more than once. Combine them into a single line instead.');
+        }
+    }
+
     private function syncLines(SalesDelivery $delivery, array $lines, ?int $excludeDeliveryId = null): void
     {
+        $this->assertNoDuplicateDeliveryLines($lines);
+
         foreach ($lines as $ln) {
     
             $orderLineId = !empty($ln['sales_order_line_id']) ? (int)$ln['sales_order_line_id'] : null;

@@ -304,6 +304,8 @@ class GoodsReceiptController extends Controller
         DB::beginTransaction();
 
         try {
+            $this->assertNoDuplicatePurchaseOrderLines($request->lines);
+
             foreach ($request->lines as $line) {
                 $this->validateVariantBelongsToProduct($line);
                 $this->validateLineQuantities($line);
@@ -488,6 +490,8 @@ class GoodsReceiptController extends Controller
         DB::beginTransaction();
 
         try {
+            $this->assertNoDuplicatePurchaseOrderLines($request->lines);
+
             foreach ($request->lines as $line) {
                 $this->validateVariantBelongsToProduct($line);
                 $this->validateLineQuantities($line);
@@ -934,6 +938,27 @@ class GoodsReceiptController extends Controller
         ]);
     }
 
+
+    /**
+     * A PO line can only be received once per GRN submission. Without this,
+     * validateLineQuantities() checks each line in isolation against the
+     * same (stale, client-supplied) previously_received_qty - two lines for
+     * the same purchase_order_line_id could each independently "fit" under
+     * ordered_qty, but together push received_qty past what was ordered and
+     * create duplicate ledger entries when the GRN is posted. Same fix
+     * pattern as TransferService::assertNoDuplicateVariants().
+     */
+    protected function assertNoDuplicatePurchaseOrderLines(array $lines): void
+    {
+        $poLineIds = array_filter(array_map(
+            fn ($l) => $l['purchase_order_line_id'] ?? null,
+            $lines
+        ));
+
+        if (count($poLineIds) !== count(array_unique($poLineIds))) {
+            throw new \Exception('The same purchase order line appears more than once. Combine them into a single line instead.');
+        }
+    }
 
     protected function validateLineQuantities(array $line): void
     {
