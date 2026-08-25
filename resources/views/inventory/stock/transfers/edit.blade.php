@@ -352,7 +352,7 @@ $(function () {
     const a = parseFloat(avail);
     const ok = Number.isFinite(a) && a > 0;
 
-    $row.find('.js-avail').text(ok ? `Available: ${a}` : 'Available: -');
+    $row.data('available', ok ? a : null);
 
     if (ok) {
       $qty.attr('max', a);
@@ -361,6 +361,27 @@ $(function () {
     } else {
       $qty.removeAttr('max');
     }
+
+    updateAvailabilityDisplay($row);
+  }
+
+  // Shows what's left of the available balance after the qty currently
+  // typed in this row - was previously a flat, unchanging number that
+  // didn't reflect anything the user typed.
+  function updateAvailabilityDisplay($row) {
+    const avail = $row.data('available');
+    const $label = $row.find('.js-avail');
+
+    if (avail === null || avail === undefined) {
+      $label.html('Available: -');
+      return;
+    }
+
+    const qty = parseFloat($row.find('.js-qty').val() || 0);
+    const remaining = avail - qty;
+    const cls = remaining < 0 ? 'text-danger fw-bold' : 'text-muted';
+
+    $label.html(`Available: ${avail} <span class="${cls}">(remaining: ${remaining})</span>`);
   }
 
   function refreshAvailability($row, variantId) {
@@ -408,6 +429,8 @@ $(function () {
 
     if (Number.isFinite(max) && max > 0 && val > max) $qty.val(max);
     if (val < 0) $qty.val(0);
+
+    updateAvailabilityDisplay($qty.closest('tr'));
   });
 
   // ---------------------------
