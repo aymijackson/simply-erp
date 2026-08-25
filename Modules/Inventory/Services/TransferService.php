@@ -11,6 +11,8 @@ class TransferService
 
     public function create(array $hdr, array $lines): StockTransfer
     {
+        $this->assertNoDuplicateVariants($lines);
+
         return DB::transaction(function () use ($hdr, $lines) {
             $hdr += [
                 'transfer_no' => $hdr['transfer_no'] ?? $this->nextNo(),
@@ -34,7 +36,9 @@ class TransferService
     public function updateDraft(StockTransfer $trf, array $hdr, array $lines): StockTransfer
     {
         abort_if($trf->status !== 'draft', 400, 'Only draft can be updated');
-    
+
+        $this->assertNoDuplicateVariants($lines);
+
         return DB::transaction(function () use ($trf, $hdr, $lines) {
             $trf->update($hdr);
     
@@ -52,20 +56,31 @@ class TransferService
 
         DB::transaction(function () use ($trf) {
 
-            /* -------  A  check balances  -------- */
-            foreach ($trf->lines as $l) {
+            /* -------  A  check balances  --------
+             * Grouped by variant, not per line: two lines for the same
+             * variant would otherwise each independently pass against the
+             * same on-hand figure and together request more than actually
+             * exists (e.g. on-hand 10, two lines of qty 10 each both "fit"
+             * checked separately, but not as a combined 20).
+             */
+            $requestedByVariant = $trf->lines
+                ->groupBy('product_variant_id')
+                ->map(fn ($lines) => $lines->sum('qty'));
+
+            foreach ($requestedByVariant as $variantId => $requestedQty) {
                 $onHand = DB::table('v_stock_levels')
                     ->where([
-                        'product_variant_id' => $l->product_variant_id,
+                        'product_variant_id' => $variantId,
                         'location_store_id'  => $trf->from_store_id,
                     ])
                     ->lockForUpdate()
                     ->value('qty_on_hand') ?? 0;
 
-                if ($onHand < $l->qty) {
+                if ($onHand < $requestedQty) {
+                    $sku = $trf->lines->firstWhere('product_variant_id', $variantId)?->variant?->sku ?? "#{$variantId}";
                     throw new \RuntimeException(
-                        "Insufficient stock for SKU {$l->variant->sku} in {$trf->fromStore->name}. "
-                        . "On-hand: {$onHand}, requested: {$l->qty}"
+                        "Insufficient stock for SKU {$sku} in {$trf->fromStore->name}. "
+                        . "On-hand: {$onHand}, requested: {$requestedQty}"
                     );
                 }
             }
@@ -87,6 +102,25 @@ class TransferService
     }
 
     /* ---------- helpers ---------- */
+
+    /**
+     * A variant can only appear once per transfer. Two lines for the same
+     * variant would each independently pass post()'s per-variant balance
+     * check against the same on-hand figure, letting the pair together
+     * request more than actually exists - simplest fix is to never allow
+     * the duplicate to be saved in the first place.
+     */
+    protected function assertNoDuplicateVariants(array $lines): void
+    {
+        $variantIds = array_filter(array_map(
+            fn ($l) => $l['product_variant_id'] ?? null,
+            $lines
+        ));
+
+        if (count($variantIds) !== count(array_unique($variantIds))) {
+            abort(422, 'The same variant appears in more than one line. Combine them into a single line instead.');
+        }
+    }
 
     /**
      * Fill missing unit_cost for lines using the FROM store's weighted-

@@ -314,6 +314,21 @@ $(function () {
       const $row = $select.closest('tr');
       const variantId = $select.val();
       if (!variantId) return setAvailability($row, null);
+
+      // A variant can only appear once per transfer - otherwise each row
+      // independently caps its qty at the full available balance, and two
+      // rows for the same variant can together ask for more than actually
+      // exists at the From Store.
+      const isDuplicate = $('#linesTable tbody tr').toArray().some(tr => {
+        return tr !== $row[0] && $(tr).find('.js-variant').val() === variantId;
+      });
+
+      if (isDuplicate) {
+        Swal.fire('Already on this transfer', 'That variant is already used in another line. Edit the quantity on that line instead of adding it twice.', 'warning');
+        $select.val(null).trigger('change');
+        return setAvailability($row, null);
+      }
+
       refreshAvailability($row, variantId);
     });
   }
