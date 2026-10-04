@@ -149,6 +149,7 @@ use Modules\Production\Http\Controllers\BomDeficitTransferController;
 use Modules\Production\Http\Controllers\BOMItemController;
 use Modules\Production\Http\Controllers\WorkOrderController;     
 use Modules\Production\Http\Controllers\RawMaterialController;
+use Modules\Production\Http\Controllers\WorkCenterController;
 use Modules\Production\Http\Controllers\RoutingController;
 use Modules\Production\Http\Controllers\RoutingStepController;
 use Modules\Production\Http\Controllers\WorkOrderMaterialsLifecycleController;
@@ -2788,6 +2789,17 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                Route::put('/{raw_material}', [RawMaterialController::class, 'update'])->name('update')->middleware('permission:production.raw_materials.manage');
                Route::delete('/bulk-delete', [RawMaterialController::class, 'bulkDelete'])->name('bulk-delete')->middleware('permission:production.raw_materials.manage');
                Route::delete('/{raw_material}', [RawMaterialController::class, 'destroy'])->name('destroy')->middleware('permission:production.raw_materials.manage');
+
+          });
+
+          Route::prefix('work-centers')->name('work-centers.')->group(function () {
+
+               Route::get('/', [WorkCenterController::class, 'index'])->name('index')->middleware('permission:production.work_centers.view');
+               Route::get('/datatable', [WorkCenterController::class, 'datatable'])->name('datatable')->middleware('permission:production.work_centers.view');
+               Route::get('/select2', [WorkCenterController::class, 'select2'])->name('select2')->middleware('permission:production.work_centers.view');
+               Route::post('/', [WorkCenterController::class, 'store'])->name('store')->middleware('permission:production.work_centers.manage');
+               Route::put('/{work_center}', [WorkCenterController::class, 'update'])->name('update')->middleware('permission:production.work_centers.manage');
+               Route::delete('/{work_center}', [WorkCenterController::class, 'destroy'])->name('destroy')->middleware('permission:production.work_centers.manage');
 
           });
 

@@ -404,6 +404,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'production.routings.manage',
             'production.routings.steps.view',
             'production.routings.view',
+            'production.work_centers.manage',
+            'production.work_centers.view',
             'production.work_order_materials.view',
             'production.work_order_steps.view',
             'production.work_orders.close',

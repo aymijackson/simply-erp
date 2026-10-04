@@ -687,7 +687,8 @@
     @canany([
       'production.work_orders.cost_types.view',
       'production.routings.view',
-      'production.routings.steps.view'
+      'production.routings.steps.view',
+      'production.work_centers.view'
     ])
       <div class="sidebar-heading">Manufacturing</div>
 
@@ -697,6 +698,11 @@
         </a>
         <div id="collapseManufacturingParameters" class="collapse" data-bs-parent="#accordionSidebar">
           <div class="bg-white py-2 collapse-inner rounded">
+            @can('production.work_centers.view')
+              <a class="collapse-item" href="{{ route('admin.production.work-centers.index') }}">
+                <i class="fas fa-cogs"></i><span>Work Centers</span>
+              </a>
+            @endcan
             @can('production.work_orders.cost_types.view')
               <a class="collapse-item" href="{{ route('admin.production.work-orders.cost_types.index') }}">
                 <i class="fas fa-coins"></i><span>WO Cost Types</span>
