@@ -1693,6 +1693,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             Route::get('lookups/tax-codes', [SalesQuoteController::class, 'select2TaxCodes'])
                 ->name('lookups.tax_codes')->middleware('permission:sales.quotes.view');
 
+            Route::get('lines/select2', [SalesQuoteController::class, 'lineSourceSelect2'])
+                ->name('lines.select2')->middleware('permission:sales.quotes.view');
+
             Route::get('{quote}', [SalesQuoteController::class, 'show'])
                 ->name('show')->middleware('permission:sales.quotes.view');
 
@@ -1725,6 +1728,33 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
 
             Route::get('{quote}/pdf', [SalesQuoteController::class, 'pdf'])
                 ->name('pdf')->middleware('permission:sales.quotes.view');
+
+            Route::get('{quote}/excel', [SalesQuoteController::class, 'excel'])
+                ->name('excel')->middleware('permission:sales.quotes.view');
+
+            Route::post('{quote}/create-project', [SalesQuoteController::class, 'createProject'])
+                ->name('create-project')->middleware('permission:sales.quotes.convert');
+        });
+
+        // Sales Quote Catalog - pre-defined freeform line items for quotes
+        Route::prefix('quote-catalog')->name('quote-catalog.')->group(function () {
+            Route::get('/', [\Modules\Sales\Http\Controllers\SalesQuoteCatalogController::class, 'index'])
+                ->name('index')->middleware('permission:sales.quote_catalog.view');
+
+            Route::get('datatable', [\Modules\Sales\Http\Controllers\SalesQuoteCatalogController::class, 'datatable'])
+                ->name('datatable')->middleware('permission:sales.quote_catalog.view');
+
+            Route::get('select2', [\Modules\Sales\Http\Controllers\SalesQuoteCatalogController::class, 'select2'])
+                ->name('select2')->middleware('permission:sales.quote_catalog.view');
+
+            Route::post('/', [\Modules\Sales\Http\Controllers\SalesQuoteCatalogController::class, 'store'])
+                ->name('store')->middleware('permission:sales.quote_catalog.manage');
+
+            Route::put('{catalog_item}', [\Modules\Sales\Http\Controllers\SalesQuoteCatalogController::class, 'update'])
+                ->name('update')->middleware('permission:sales.quote_catalog.manage');
+
+            Route::delete('{catalog_item}', [\Modules\Sales\Http\Controllers\SalesQuoteCatalogController::class, 'destroy'])
+                ->name('destroy')->middleware('permission:sales.quote_catalog.manage');
         });
 
         Route::prefix('payments')->name('payments.')->group(function () {

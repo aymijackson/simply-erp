@@ -15,6 +15,8 @@ class SalesQuote extends Model
     protected $fillable = [
         'company_id',
         'customer_id',
+        'site_location',
+        'site_state',
         'quote_no',
         'quote_date',
         'valid_until',
@@ -23,6 +25,11 @@ class SalesQuote extends Model
         'notes',
         'subtotal',
         'tax_total',
+        'vat_rate',
+        'delivery_installation_amount',
+        'upfront_percent',
+        'lead_time',
+        'other_comments',
         'discount_total',
         'total_amount',
         'status',
@@ -56,6 +63,9 @@ class SalesQuote extends Model
         'tax_total'      => 'decimal:2',
         'discount_total' => 'decimal:2',
         'total_amount'   => 'decimal:2',
+        'vat_rate'                      => 'decimal:2',
+        'delivery_installation_amount'  => 'decimal:2',
+        'upfront_percent'               => 'decimal:2',
     ];
 
     public function customer()
@@ -66,6 +76,16 @@ class SalesQuote extends Model
     public function lines()
     {
         return $this->hasMany(SalesQuoteLine::class, 'sales_quote_id');
+    }
+
+    public function sections()
+    {
+        return $this->hasMany(SalesQuoteSection::class, 'sales_quote_id')->orderBy('sort_order');
+    }
+
+    public function project()
+    {
+        return $this->hasOne(\Modules\Projects\Models\Project::class, 'sales_quote_id');
     }
 
     public function salesOrder()

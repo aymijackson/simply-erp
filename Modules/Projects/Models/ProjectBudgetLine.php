@@ -14,6 +14,7 @@ class ProjectBudgetLine extends Model
         'project_id',
         'task_id',
         'milestone_id',
+        'sales_quote_line_id',
         'cost_category',
         'line_description',
         'quantity',

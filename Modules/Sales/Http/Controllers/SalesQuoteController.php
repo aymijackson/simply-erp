@@ -3,12 +3,20 @@
 namespace Modules\Sales\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Support\NumberToWords;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Facades\Excel;
+use Modules\Inventory\Models\Product\ProductVariant;
+use Modules\Projects\Http\Controllers\ProjectController;
+use Modules\Sales\Exports\SalesQuoteExport;
 use Modules\Sales\Models\SalesOrder;
 use Modules\Sales\Models\SalesQuote;
+use Modules\Sales\Models\SalesQuoteCatalogItem;
+use Modules\Sales\Models\SalesQuoteSection;
 use Yajra\DataTables\Facades\DataTables;
 
 class SalesQuoteController extends Controller
@@ -65,21 +73,15 @@ class SalesQuoteController extends Controller
         $companyId = auth()->user()->company_id ?? 1;
 
         $quote = DB::transaction(function () use ($data, $companyId) {
-            $hdr = SalesQuote::create([
-                'company_id'    => $companyId,
-                'customer_id'   => $data['header']['customer_id'],
-                'quote_no'      => $this->nextQuoteNo($companyId),
-                'quote_date'    => $data['header']['quote_date'],
-                'valid_until'   => $data['header']['valid_until'],
-                'currency_code' => $data['header']['currency_code'],
-                'reference'     => $data['header']['reference'],
-                'notes'         => $data['header']['notes'],
-                'status'        => 'draft',
-                'created_by'    => auth()->id(),
-                'updated_by'    => auth()->id(),
-            ]);
+            $hdr = SalesQuote::create(array_merge($data['header'], [
+                'company_id' => $companyId,
+                'quote_no'   => $this->nextQuoteNo($companyId),
+                'status'     => 'draft',
+                'created_by' => auth()->id(),
+                'updated_by' => auth()->id(),
+            ]));
 
-            $hdr->lines()->createMany($data['lines']);
+            $this->saveSectionsAndLines($hdr, $data);
             $hdr->update($this->computeTotals($hdr->fresh('lines')));
 
             return $hdr->fresh('lines');
@@ -98,7 +100,7 @@ class SalesQuoteController extends Controller
     public function show(SalesQuote $quote)
     {
         $this->authorizeCompany($quote);
-        $quote->load(['customer', 'lines.variant.product', 'lines.taxCode', 'salesOrder', 'reviewer']);
+        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.taxCode', 'lines.catalogItem', 'salesOrder', 'reviewer', 'project']);
 
         return view('sales.quotes.show', compact('quote'));
     }
@@ -112,9 +114,44 @@ class SalesQuoteController extends Controller
                 ->with('error', 'Only draft or won quotes can be edited.');
         }
 
-        $quote->load(['customer', 'lines.variant.product', 'lines.taxCode']);
+        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.taxCode', 'lines.catalogItem']);
 
-        return view('sales.quotes.edit', compact('quote'));
+        $sectionIndexById = [];
+        $sections = $quote->sections->sortBy('sort_order')->values()->map(function ($s, $i) use (&$sectionIndexById) {
+            $sectionIndexById[$s->id] = $i;
+            return ['title' => $s->title, 'code' => $s->code];
+        });
+
+        $lines = $quote->lines->sortBy('id')->values()->map(function ($l) use ($sectionIndexById) {
+            $sourceLabel = $l->product_variant_id
+                ? trim(($l->variant?->sku ?? '').' — '.($l->variant?->product?->product_name ?? '').' (inventory)')
+                : ($l->catalog_item_id ? trim(($l->catalogItem?->code ? $l->catalogItem->code.' — ' : '').($l->catalogItem?->description ?? '').' (catalog)') : null);
+
+            return [
+                'product_variant_id' => $l->product_variant_id,
+                'catalog_item_id'    => $l->catalog_item_id,
+                'section_index'      => $l->section_id ? ($sectionIndexById[$l->section_id] ?? null) : null,
+                'description'        => $l->description,
+                'uom'                => $l->uom,
+                'qty'                => (float) $l->qty,
+                'unit_price'         => (float) $l->unit_price,
+                'discount_percent'   => (float) $l->discount_percent,
+                'tax_code_id'        => $l->tax_code_id,
+                'tax_rate'           => (float) $l->tax_rate,
+                'source_label'       => $sourceLabel,
+                'image_url'          => $l->image_path ? \Illuminate\Support\Facades\Storage::disk('uploads')->url($l->image_path) : null,
+                'existing_image_path' => $l->image_path,
+            ];
+        });
+
+        $quotePrefill = [
+            'customer_id'    => $quote->customer_id,
+            'customer_label' => $quote->customer->name ?? null,
+            'sections'       => $sections,
+            'lines'          => $lines,
+        ];
+
+        return view('sales.quotes.edit', compact('quote', 'quotePrefill'));
     }
 
     public function update(Request $request, SalesQuote $quote)
@@ -128,19 +165,26 @@ class SalesQuoteController extends Controller
         $data = $this->validateQuote($request);
 
         DB::transaction(function () use ($data, $quote) {
-            $quote->update([
-                'customer_id'   => $data['header']['customer_id'],
-                'quote_date'    => $data['header']['quote_date'],
-                'valid_until'   => $data['header']['valid_until'],
-                'currency_code' => $data['header']['currency_code'],
-                'reference'     => $data['header']['reference'],
-                'notes'         => $data['header']['notes'],
-                'updated_by'    => auth()->id(),
-            ]);
+            $quote->update(array_merge($data['header'], ['updated_by' => auth()->id()]));
+
+            // Lines are wiped and recreated wholesale (no stable per-line
+            // identity to diff against) - capture which image files existed
+            // before, so any not carried forward (via existing_image_path)
+            // or replaced by a fresh upload can be cleaned up after, instead
+            // of deleting them upfront and risking losing an image whose
+            // line the user didn't touch.
+            $oldImagePaths = $quote->lines->pluck('image_path')->filter()->all();
 
             $quote->lines()->delete();
-            $quote->lines()->createMany($data['lines']);
+            $quote->sections()->delete();
+
+            $this->saveSectionsAndLines($quote, $data);
             $quote->update($this->computeTotals($quote->fresh('lines')));
+
+            $keptImagePaths = $quote->lines()->pluck('image_path')->filter()->all();
+            foreach (array_diff($oldImagePaths, $keptImagePaths) as $orphaned) {
+                Storage::disk('uploads')->delete($orphaned);
+            }
         });
 
         $this->audit('update', 'Updated sales quote', $quote, [
@@ -236,6 +280,16 @@ class SalesQuoteController extends Controller
         }
 
         $quote->load('lines');
+
+        // A Sales Order line is always Inventory-variant-bound - a freeform/
+        // catalog service line (e.g. "Repainting of kitchen back door") has
+        // no product to fulfil and can't be represented there. Those quotes
+        // go through "Create Project" instead.
+        if ($quote->lines->contains(fn ($l) => empty($l->product_variant_id))) {
+            return response()->json([
+                'message' => 'This quote has freeform/catalog lines with no Inventory product, so it can\'t be converted to a Sales Order. Use "Create Project" instead for service/job quotes.',
+            ], 422);
+        }
 
         $order = DB::transaction(function () use ($quote) {
             $hdr = SalesOrder::create([
@@ -348,16 +402,196 @@ class SalesQuoteController extends Controller
     public function pdf(SalesQuote $quote)
     {
         $this->authorizeCompany($quote);
-        $quote->load(['customer', 'lines.variant.product']);
 
-        $pdf = Pdf::loadView('sales.quotes.pdf', ['quote' => $quote, 'company' => pdf_company_branding()])->setPaper('a4', 'portrait');
+        $pdf = Pdf::loadView('sales.quotes.pdf', $this->buildQuoteViewModel($quote))->setPaper('a4', 'portrait');
 
         $this->audit('download_pdf', 'Sales quote PDF downloaded', $quote, ['quote_no' => $quote->quote_no]);
 
         return $pdf->download(($quote->quote_no ?: 'sales-quote-'.$quote->id).'.pdf');
     }
 
+    public function excel(SalesQuote $quote)
+    {
+        $this->authorizeCompany($quote);
+
+        $this->audit('download_excel', 'Sales quote Excel downloaded', $quote, ['quote_no' => $quote->quote_no]);
+
+        return Excel::download(
+            new SalesQuoteExport($this->buildQuoteViewModel($quote)),
+            ($quote->quote_no ?: 'sales-quote-'.$quote->id).'.xlsx'
+        );
+    }
+
+    /**
+     * Independent of convert()-to-Sales-Order: spins up a Project seeded
+     * with a budget line per quote line, so execution (costs, timesheets,
+     * milestones - all pre-existing Projects features) has something real
+     * to track actual-vs-quoted against from day one.
+     */
+    public function createProject(SalesQuote $quote)
+    {
+        $this->authorizeCompany($quote);
+
+        if ($quote->status !== 'won') {
+            return response()->json(['message' => 'Only won quotes can have a Project created from them.'], 422);
+        }
+
+        if ($quote->project()->exists()) {
+            return response()->json(['message' => 'A Project has already been created from this quote.'], 422);
+        }
+
+        $project = app(ProjectController::class)->createFromQuote($quote);
+
+        $this->audit('create_project', 'Project created from sales quote', $quote, [
+            'quote_no' => $quote->quote_no,
+            'project_id' => $project->id,
+            'project_code' => $project->project_code,
+        ]);
+
+        return response()->json([
+            'message' => 'Project created.',
+            'redirect' => route('admin.projects.index'),
+            'project_id' => $project->id,
+        ]);
+    }
+
+    /**
+     * Combined Select2 search for quote lines: Inventory variants (same
+     * query shape as admin.inventory.products.variants.fetch) union'd with
+     * the freeform Quote Catalog - one picker, two sources, matching how
+     * the user described wanting to search "pre-defined entries" for either.
+     */
+    public function lineSourceSelect2(Request $request)
+    {
+        $companyId = auth()->user()->company_id ?? 1;
+        $term = trim((string) $request->get('q', ''));
+
+        $catalog = SalesQuoteCatalogItem::where('company_id', $companyId)
+            ->where('is_active', true)
+            ->when($term !== '', function ($q) use ($term) {
+                $like = '%'.$term.'%';
+                $q->where(function ($w) use ($like) {
+                    $w->where('description', 'like', $like)->orWhere('code', 'like', $like);
+                });
+            })
+            ->orderBy('description')
+            ->limit(15)
+            ->get()
+            ->map(fn ($c) => [
+                'id' => 'catalog-'.$c->id,
+                'text' => ($c->code ? "{$c->code} — " : '').$c->description.' (catalog)',
+                'source' => 'catalog',
+                'catalog_item_id' => $c->id,
+                'product_variant_id' => null,
+                'description' => $c->description,
+                'uom' => $c->default_uom,
+                'unit_price' => (float) $c->default_unit_price,
+            ]);
+
+        $variants = ProductVariant::query()
+            ->select(['product_variants.id', 'product_variants.sku', 'product_variants.product_id'])
+            ->with(['product:id,product_name'])
+            ->when($term !== '', function ($q) use ($term) {
+                $q->where(function ($qq) use ($term) {
+                    $qq->where('product_variants.sku', 'like', "%{$term}%")
+                        ->orWhereHas('product', fn ($p) => $p->where('product_name', 'like', "%{$term}%"));
+                });
+            })
+            ->orderBy('product_variants.sku')
+            ->limit(15)
+            ->get()
+            ->map(fn ($v) => [
+                'id' => 'variant-'.$v->id,
+                'text' => $v->sku.($v->product?->product_name ? " — {$v->product->product_name}" : '').' (inventory)',
+                'source' => 'variant',
+                'catalog_item_id' => null,
+                'product_variant_id' => $v->id,
+                'description' => trim($v->sku.' '.($v->product?->product_name ? '— '.$v->product->product_name : '')),
+                'uom' => null,
+                'unit_price' => null,
+            ]);
+
+        return response()->json($catalog->concat($variants)->values());
+    }
+
     /** ---------------- Helpers ---------------- */
+
+    /**
+     * Shared by pdf()/excel() so both renderers are always built from the
+     * exact same numbers and never drift apart.
+     */
+    protected function buildQuoteViewModel(SalesQuote $quote): array
+    {
+        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.catalogItem']);
+
+        $ungroupedLines = $quote->lines->whereNull('section_id')->sortBy('id')->values();
+        $sections = $quote->sections->map(fn ($section) => [
+            'section' => $section,
+            'lines' => $quote->lines->where('section_id', $section->id)->sortBy('id')->values(),
+        ])->values();
+
+        $goodsSubtotal = (float) $quote->subtotal - (float) $quote->discount_total;
+        $vatRate = (float) ($quote->vat_rate ?? 7.5);
+        $vatAmount = round($goodsSubtotal * $vatRate / 100, 2);
+        $deliveryInstall = (float) $quote->delivery_installation_amount;
+        $grandTotal = round($goodsSubtotal + $vatAmount + $deliveryInstall, 2);
+        $upfrontPercent = (float) ($quote->upfront_percent ?? 80);
+        $upfrontAmount = round($grandTotal * $upfrontPercent / 100, 2);
+        $balanceAmount = round($grandTotal - $upfrontAmount, 2);
+
+        return [
+            'quote' => $quote,
+            'company' => pdf_company_branding(),
+            'ungroupedLines' => $ungroupedLines,
+            'sections' => $sections,
+            'goodsSubtotal' => $goodsSubtotal,
+            'vatRate' => $vatRate,
+            'vatAmount' => $vatAmount,
+            'deliveryInstall' => $deliveryInstall,
+            'grandTotal' => $grandTotal,
+            'upfrontPercent' => $upfrontPercent,
+            'upfrontAmount' => $upfrontAmount,
+            'balanceAmount' => $balanceAmount,
+            'amountInWords' => NumberToWords::currency($grandTotal, $quote->currency_code ?: 'NGN'),
+            'preparedBy' => \App\Models\User::find($quote->created_by)?->name,
+            // Excel-only: how many fixed header rows sales.quotes.export renders
+            // before the items table body starts, so SalesQuoteExport::drawings()
+            // can place each line's image on the right row. Keep in sync with
+            // that view if its header row count ever changes.
+            'imageStartRow' => 11,
+        ];
+    }
+
+    /**
+     * Shared by store()/update(): persists any sections first, then the
+     * lines, mapping each line's client-side section_index to the real
+     * section_id just created, and storing an uploaded line image if any.
+     */
+    protected function saveSectionsAndLines(SalesQuote $quote, array $data): void
+    {
+        $sectionIds = [];
+        foreach ($data['sections'] as $index => $section) {
+            $sectionIds[$index] = $quote->sections()->create($section)->id;
+        }
+
+        foreach ($data['lines'] as $index => $line) {
+            $sectionIndex = $line['section_index'] ?? null;
+            unset($line['section_index']);
+            $line['section_id'] = $sectionIndex !== null && isset($sectionIds[$sectionIndex])
+                ? $sectionIds[$sectionIndex]
+                : null;
+
+            $imageKey = "lines.{$index}.image";
+            if (request()->hasFile($imageKey)) {
+                $line['image_path'] = request()->file($imageKey)->store('quote-line-images', 'uploads');
+            } elseif (! empty($line['existing_image_path'])) {
+                $line['image_path'] = $line['existing_image_path'];
+            }
+            unset($line['existing_image_path']);
+
+            $quote->lines()->create($line);
+        }
+    }
 
     protected function authorizeCompany(SalesQuote $quote): void
     {
@@ -404,33 +638,80 @@ class SalesQuoteController extends Controller
     {
         $v = $request->validate([
             'customer_id' => ['required', 'integer'],
+            'site_location' => ['nullable', 'string', 'max:255'],
+            'site_state'    => ['nullable', 'string', 'max:255'],
             'quote_date'  => ['required', 'date'],
             'valid_until' => ['nullable', 'date'],
             'currency_code' => ['nullable', 'string', 'size:3'],
             'reference'   => ['nullable', 'string', 'max:100'],
             'notes'       => ['nullable', 'string'],
+            'vat_rate'                     => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'delivery_installation_amount' => ['nullable', 'numeric', 'min:0'],
+            'upfront_percent'              => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'lead_time'                    => ['nullable', 'string', 'max:255'],
+            'other_comments'               => ['nullable', 'string'],
+
+            'sections'              => ['nullable', 'array'],
+            'sections.*.code'       => ['nullable', 'string', 'max:40'],
+            'sections.*.title'      => ['required_with:sections', 'string', 'max:255'],
 
             'lines' => ['required', 'array', 'min:1'],
-            'lines.*.product_variant_id' => ['required', 'integer'],
+            'lines.*.product_variant_id' => ['nullable', 'integer'],
+            'lines.*.catalog_item_id'    => ['nullable', 'integer'],
+            'lines.*.section_index'      => ['nullable', 'integer'],
             'lines.*.description'        => ['nullable', 'string', 'max:255'],
+            'lines.*.uom'                 => ['nullable', 'string', 'max:20'],
             'lines.*.qty'                 => ['required', 'numeric', 'min:0.0001'],
             'lines.*.unit_price'          => ['required', 'numeric', 'min:0'],
             'lines.*.discount_percent'    => ['nullable', 'numeric', 'min:0'],
             'lines.*.tax_code_id'         => ['nullable', 'integer'],
             'lines.*.tax_rate'            => ['nullable', 'numeric', 'min:0'],
+            'lines.*.image'               => ['nullable', 'image', 'max:2048'],
+            'lines.*.existing_image_path' => ['nullable', 'string'],
         ]);
+
+        // A line must be either Inventory-variant-linked, Catalog-linked, or
+        // fully freeform with its own description - never none of the above.
+        foreach ($v['lines'] as $i => $ln) {
+            if (empty($ln['product_variant_id']) && empty($ln['catalog_item_id']) && empty($ln['description'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    "lines.{$i}.description" => 'Pick a catalog/inventory item or type a description for this line.',
+                ]);
+            }
+        }
 
         $header = [
             'customer_id'   => (int) $v['customer_id'],
+            'site_location' => $v['site_location'] ?? null,
+            'site_state'    => $v['site_state'] ?? null,
             'quote_date'    => $v['quote_date'],
             'valid_until'   => $v['valid_until'] ?? null,
-            'currency_code' => ! empty($v['currency_code']) ? strtoupper(trim($v['currency_code'])) : 'USD',
+            'currency_code' => ! empty($v['currency_code']) ? strtoupper(trim($v['currency_code'])) : 'NGN',
             'reference'     => $v['reference'] ?? null,
             'notes'         => $v['notes'] ?? null,
+            'vat_rate'                     => $v['vat_rate'] ?? 7.5,
+            'delivery_installation_amount' => $v['delivery_installation_amount'] ?? 0,
+            'upfront_percent'              => $v['upfront_percent'] ?? 80,
+            'lead_time'                    => $v['lead_time'] ?? null,
+            'other_comments'               => $v['other_comments'] ?? null,
         ];
 
+        $sections = [];
+        foreach ($v['sections'] ?? [] as $i => $s) {
+            $sections[] = [
+                'code'       => $s['code'] ?? null,
+                'title'      => $s['title'],
+                'sort_order' => $i,
+            ];
+        }
+
+        // Keyed by the original request index (not re-indexed) so
+        // saveSectionsAndLines() can still find each line's uploaded file by
+        // its original "lines.N.image" key even if the browser posted a
+        // gapped array (e.g. a middle row was removed client-side before
+        // submit, leaving lines[0], lines[2]).
         $lines = [];
-        foreach ($v['lines'] as $ln) {
+        foreach ($v['lines'] as $key => $ln) {
             $qty = (float) $ln['qty'];
             $unitPrice = (float) $ln['unit_price'];
             $discountPercent = ! empty($ln['discount_percent']) ? (float) $ln['discount_percent'] : 0.0;
@@ -442,9 +723,12 @@ class SalesQuoteController extends Controller
             $taxAmount = $taxRate > 0 ? round($taxBase * $taxRate / 100, 2) : 0.0;
             $lineTotal = round($taxBase + $taxAmount, 2);
 
-            $lines[] = [
-                'product_variant_id' => (int) $ln['product_variant_id'],
+            $lines[$key] = [
+                'product_variant_id' => ! empty($ln['product_variant_id']) ? (int) $ln['product_variant_id'] : null,
+                'catalog_item_id'    => ! empty($ln['catalog_item_id']) ? (int) $ln['catalog_item_id'] : null,
+                'section_index'      => $ln['section_index'] ?? null,
                 'description'        => $ln['description'] ?? null,
+                'uom'                => $ln['uom'] ?? null,
                 'qty'                => $qty,
                 'unit_price'         => $unitPrice,
                 'discount_percent'   => $discountPercent,
@@ -453,10 +737,11 @@ class SalesQuoteController extends Controller
                 'tax_rate'           => $taxRate,
                 'tax_amount'         => $taxAmount,
                 'line_total'         => $lineTotal,
+                'existing_image_path' => $ln['existing_image_path'] ?? null,
             ];
         }
 
-        return compact('header', 'lines');
+        return compact('header', 'sections', 'lines');
     }
 
     protected function nextQuoteNo(int $companyId): string

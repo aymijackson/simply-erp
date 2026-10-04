@@ -330,7 +330,12 @@
                     <i class="fas fa-tags me-1"></i><span>Price Lists</span>
                 </a>
             @endcan
-             
+            @can('sales.quote_catalog.view')
+                <a class="collapse-item" href="{{ route('admin.sales.quote-catalog.index') }}">
+                    <i class="fas fa-book me-1"></i><span>Quote Catalog</span>
+                </a>
+            @endcan
+
             @can('sales.pricing_rules.view')
                 <a class="collapse-item" href="{{ route('admin.sales.pricing-rules.index') }}">
                     <i class="fas fa-percentage me-1"></i><span>Pricing Rules</span>

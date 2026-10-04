@@ -484,6 +484,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'sales.price_lists.edit',
             'sales.price_lists.items.manage',
             'sales.price_lists.view',
+            'sales.quote_catalog.manage',
+            'sales.quote_catalog.view',
             'sales.quotes.convert',
             'sales.quotes.create',
             'sales.quotes.delete',

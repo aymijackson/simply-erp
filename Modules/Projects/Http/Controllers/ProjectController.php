@@ -242,4 +242,85 @@ class ProjectController extends Controller
         $nextId = (Project::max('id') ?? 0) + 1;
         return 'PRJ-' . now()->format('Ymd') . '-' . str_pad($nextId, 4, '0', STR_PAD_LEFT);
     }
+
+    /**
+     * Seeds a Project (+ its initial ProjectBudget/ProjectBudgetLine rows)
+     * from a won Sales Quote, so execution tracking (costs, timesheets,
+     * milestones - all pre-existing, untouched here) starts against the
+     * exact budget the client was quoted. Independent of, and composable
+     * with, SalesQuoteController::convert() (quote -> Sales Order) - a job
+     * can get either, both, or neither.
+     */
+    public function createFromQuote(\Modules\Sales\Models\SalesQuote $quote): Project
+    {
+        $quote->loadMissing(['sections', 'lines']);
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($quote) {
+            $grandTotal = $this->quoteGrandTotal($quote);
+
+            $project = Project::create([
+                'company_id'         => $quote->company_id,
+                'project_code'       => $this->generateProjectCode(),
+                'project_name'       => trim(($quote->site_location ? $quote->site_location.' — ' : '').$quote->quote_no),
+                'client_id'          => $quote->customer_id,
+                'sales_quote_id'     => $quote->id,
+                'status'             => 'planned',
+                'priority'           => 'medium',
+                'start_date'         => now()->toDateString(),
+                'budget'             => $grandTotal,
+                'actual_cost'        => 0,
+                'description'        => $quote->notes,
+                'created_by'         => auth()->id(),
+                'updated_by'         => auth()->id(),
+            ]);
+
+            $budget = \Modules\Projects\Models\ProjectBudget::create([
+                'company_id'           => $quote->company_id,
+                'project_id'           => $project->id,
+                'budget_code'          => $project->project_code.'-B1',
+                'budget_name'          => 'Initial budget (from '.$quote->quote_no.')',
+                'version_no'           => 1,
+                'budget_start_date'    => now()->toDateString(),
+                'currency_code'        => $quote->currency_code,
+                'total_budget_amount'  => $grandTotal,
+                'status'               => 'draft',
+                'created_by'           => auth()->id(),
+                'updated_by'           => auth()->id(),
+            ]);
+
+            $sectionTitles = $quote->sections->keyBy('id');
+
+            foreach ($quote->lines as $line) {
+                \Modules\Projects\Models\ProjectBudgetLine::create([
+                    'company_id'          => $quote->company_id,
+                    'project_budget_id'   => $budget->id,
+                    'project_id'          => $project->id,
+                    'sales_quote_line_id' => $line->id,
+                    'cost_category'       => $line->section_id ? ($sectionTitles[$line->section_id]->title ?? 'General') : 'General',
+                    'line_description'    => $line->display_description,
+                    'quantity'            => $line->qty,
+                    'unit_cost'           => $line->unit_price,
+                    'budget_amount'       => $line->line_total,
+                ]);
+            }
+
+            return $project;
+        });
+    }
+
+    /**
+     * Same VAT/delivery/grand-total math as
+     * SalesQuoteController::buildQuoteViewModel() - duplicated rather than
+     * shared across modules to avoid a cross-module controller dependency
+     * for one small calculation; keep both in sync if the formula changes.
+     */
+    private function quoteGrandTotal(\Modules\Sales\Models\SalesQuote $quote): float
+    {
+        $goodsSubtotal = (float) $quote->subtotal - (float) $quote->discount_total;
+        $vatRate = (float) ($quote->vat_rate ?? 7.5);
+        $vatAmount = round($goodsSubtotal * $vatRate / 100, 2);
+        $deliveryInstall = (float) $quote->delivery_installation_amount;
+
+        return round($goodsSubtotal + $vatAmount + $deliveryInstall, 2);
+    }
 }

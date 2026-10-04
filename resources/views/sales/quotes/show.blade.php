@@ -61,6 +61,10 @@
         <i class="fas fa-file-pdf me-1"></i> PDF
       </a>
 
+      <a class="btn btn-outline-success" href="{{ route('admin.sales.quotes.excel', $quote->id) }}">
+        <i class="fas fa-file-excel me-1"></i> Excel
+      </a>
+
       <a class="btn btn-outline-secondary" href="{{ route('admin.sales.quotes.index') }}">
         <i class="fas fa-arrow-left me-1"></i> Back
       </a>
@@ -87,8 +91,17 @@
           <div class="d-flex justify-content-between"><span>Valid Until</span><b>{{ optional($quote->valid_until)->format('d M Y') ?: '-' }}</b></div>
           <div class="d-flex justify-content-between"><span>Currency</span><b>{{ $quote->currency_code ?: '-' }}</b></div>
           <div class="d-flex justify-content-between"><span>Reference</span><b>{{ $quote->reference ?: '-' }}</b></div>
+          @if($quote->site_location || $quote->site_state)
+            <div class="d-flex justify-content-between"><span>Site</span><b>{{ trim(($quote->site_location ?: '').($quote->site_state ? ', '.$quote->site_state : '')) }}</b></div>
+          @endif
+          @if($quote->lead_time)
+            <div class="d-flex justify-content-between"><span>Lead Time</span><b>{{ $quote->lead_time }}</b></div>
+          @endif
           @if($quote->notes)
             <div class="mt-2"><span class="text-muted">Notes</span><div>{{ $quote->notes }}</div></div>
+          @endif
+          @if($quote->other_comments)
+            <div class="mt-2"><span class="text-muted">Comments</span><div>{{ $quote->other_comments }}</div></div>
           @endif
         </div>
       </div>
@@ -136,6 +149,16 @@
                 <button class="btn btn-primary w-100 mt-3" id="btnConvert">
                   <i class="fas fa-exchange-alt me-1"></i> Convert to Sales Order
                 </button>
+
+                @if($quote->project)
+                  <a class="btn btn-outline-success w-100 mt-2" href="{{ route('admin.projects.index') }}">
+                    <i class="fas fa-check-circle me-1"></i> Project created: {{ $quote->project->project_code }}
+                  </a>
+                @else
+                  <button class="btn btn-outline-primary w-100 mt-2" id="btnCreateProject">
+                    <i class="fas fa-diagram-project me-1"></i> Create Project
+                  </button>
+                @endif
               @endif
             @endcan
           </div>
@@ -152,32 +175,35 @@
               <thead>
                 <tr>
                   <th>Item</th>
+                  <th>UOM</th>
                   <th class="text-end">Qty</th>
                   <th class="text-end">Unit Price</th>
                   <th class="text-end">Disc %</th>
                   <th class="text-end">Tax</th>
                   <th class="text-end">Line Total</th>
+                  <th>Image</th>
                 </tr>
               </thead>
               <tbody>
-                @forelse($quote->lines as $l)
-                  <tr>
-                    <td>
-                      <div class="fw-semibold">{{ $l->variant?->product?->product_name ?? 'Item' }}</div>
-                      <div class="text-muted small">{{ $l->variant?->sku ?? ('Variant #'.$l->product_variant_id) }}</div>
-                      @if($l->description)
-                        <div class="text-muted small">{{ $l->description }}</div>
-                      @endif
-                    </td>
-                    <td class="text-end">{{ number_format((float)$l->qty, 2) }}</td>
-                    <td class="text-end">{{ number_format((float)$l->unit_price, 2) }}</td>
-                    <td class="text-end">{{ number_format((float)$l->discount_percent, 2) }}</td>
-                    <td class="text-end">{{ number_format((float)$l->tax_amount, 2) }}</td>
-                    <td class="text-end">{{ number_format((float)$l->line_total, 2) }}</td>
-                  </tr>
-                @empty
-                  <tr><td colspan="6" class="text-center text-muted py-3">No lines.</td></tr>
-                @endforelse
+                @php
+                  $ungrouped = $quote->lines->whereNull('section_id');
+                  $grouped = $quote->sections->sortBy('sort_order');
+                @endphp
+
+                @foreach($ungrouped as $l)
+                  @include('sales.quotes.partials.show-line-row', ['l' => $l])
+                @endforeach
+
+                @foreach($grouped as $section)
+                  <tr class="table-light"><td colspan="8" class="fw-bold">{{ $section->code ? $section->code.' — ' : '' }}{{ $section->title }}</td></tr>
+                  @foreach($quote->lines->where('section_id', $section->id) as $l)
+                    @include('sales.quotes.partials.show-line-row', ['l' => $l])
+                  @endforeach
+                @endforeach
+
+                @if($quote->lines->isEmpty())
+                  <tr><td colspan="8" class="text-center text-muted py-3">No lines.</td></tr>
+                @endif
               </tbody>
             </table>
           </div>
@@ -241,6 +267,16 @@ $('#btnConvert').on('click', function(){
     showCancelButton: true,
     confirmButtonText: 'Convert'
   }).then(r => { if (r.isConfirmed) postAction(`{{ url('admin/sales/quotes/'.$quote->id.'/convert') }}`, 'Converted.', true); });
+});
+
+$('#btnCreateProject').on('click', function(){
+  Swal.fire({
+    title: 'Create a Project from this quote?',
+    text: 'Seeds a new Project with a budget line per quote line, so execution can be tracked against what was quoted. Independent of Convert to Sales Order.',
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonText: 'Create Project'
+  }).then(r => { if (r.isConfirmed) postAction(`{{ url('admin/sales/quotes/'.$quote->id.'/create-project') }}`, 'Project created.'); });
 });
 </script>
 @endpush

@@ -1,0 +1,227 @@
+<script>
+let lineIndex = 0;
+let sectionIndex = 0;
+let currentSectionIndex = null; // null = lines go ungrouped until a section is added
+
+function initCustomerSelect2(){
+    const $el = $('#customer_id');
+    if ($el.hasClass('select2-hidden-accessible')) return;
+
+    $el.select2({
+        theme: 'bootstrap-5',
+        placeholder: '-- Select Customer --',
+        allowClear: true,
+        width: '100%',
+        ajax: {
+            url: "{{ route('admin.customers.select2') }}",
+            dataType: 'json',
+            delay: 250,
+            data: params => ({ q: params.term || '', page: params.page || 1 }),
+            processResults: (data) => {
+                if (Array.isArray(data)) return { results: data };
+                if (data.results) return data;
+                return { results: [] };
+            }
+        }
+    });
+}
+
+// Combined Quote Catalog + Inventory variant picker. Selecting a catalog
+// result prefills description/uom/price; selecting a variant result only
+// prefills the description (matches how a plain variant line behaved
+// before - price is typed). Typing with nothing selected just leaves the
+// line fully freeform.
+function initLineSourceSelect2($el){
+    if ($el.hasClass('select2-hidden-accessible')) return;
+
+    $el.select2({
+        theme: 'bootstrap-5',
+        placeholder: '-- search catalog / inventory, or leave blank and type a description --',
+        allowClear: true,
+        width: '100%',
+        minimumInputLength: 1,
+        ajax: {
+            url: "{{ route('admin.sales.quotes.lines.select2') }}",
+            dataType: 'json',
+            delay: 250,
+            data: params => ({ q: params.term || '' }),
+            processResults: (data) => ({ results: data || [] })
+        }
+    });
+
+    $el.on('select2:select', function(e){
+        const d = e.params.data;
+        const $row = $(this).closest('tr');
+        $row.find('.product-variant-id').val(d.product_variant_id || '');
+        $row.find('.catalog-item-id').val(d.catalog_item_id || '');
+        if (d.description) $row.find('.line-description').val(d.description);
+        if (d.uom) $row.find('.line-uom').val(d.uom);
+        if (d.unit_price !== null && d.unit_price !== undefined) $row.find('.line-unit-price').val(d.unit_price);
+    });
+
+    $el.on('select2:clear', function(){
+        const $row = $(this).closest('tr');
+        $row.find('.product-variant-id').val('');
+        $row.find('.catalog-item-id').val('');
+    });
+}
+
+function initTaxCodeSelect2($el){
+    if ($el.hasClass('select2-hidden-accessible')) return;
+
+    $el.select2({
+        theme: 'bootstrap-5',
+        placeholder: 'Tax code',
+        allowClear: true,
+        width: '100%',
+        ajax: {
+            url: "{{ route('admin.sales.quotes.lookups.tax_codes') }}",
+            dataType: 'json',
+            delay: 250,
+            data: params => ({ q: params.term || '' }),
+            processResults: (data) => {
+                if (Array.isArray(data)) return { results: data };
+                if (data.results) return data;
+                return { results: [] };
+            }
+        }
+    });
+
+    $el.on('select2:select', function(e){
+        const rate = parseFloat(e.params?.data?.rate || 0);
+        const $row = $(this).closest('tr');
+        $row.find('.tax-code-id').val(e.params.data.id);
+        $row.find('.tax-rate').val(rate);
+        $row.find('.tax-rate-text').text(`Rate: ${rate.toFixed(2)}%`);
+    });
+
+    $el.on('select2:clear', function(){
+        const $row = $(this).closest('tr');
+        $row.find('.tax-code-id').val('');
+        $row.find('.tax-rate').val(0);
+        $row.find('.tax-rate-text').text('Rate: 0.00%');
+    });
+}
+
+function addSectionRow(title, code){
+    const sIdx = sectionIndex++;
+    currentSectionIndex = sIdx;
+
+    const row = `
+        <tr class="table-secondary section-row" data-section="${sIdx}">
+            <td colspan="9">
+                <div class="d-flex gap-2 align-items-center">
+                    <i class="fas fa-layer-group"></i>
+                    <input type="text" class="form-control form-control-sm" style="max-width:140px;" name="sections[${sIdx}][code]" placeholder="Code (optional)" value="${code || ''}">
+                    <input type="text" class="form-control form-control-sm fw-bold" name="sections[${sIdx}][title]" placeholder="Section title, e.g. Kitchen / Building A" value="${title || ''}" required>
+                    <button type="button" class="btn btn-sm btn-outline-danger ms-auto removeSectionBtn"><i class="fas fa-trash"></i></button>
+                </div>
+            </td>
+        </tr>
+    `;
+    $('#linesBody').append(row);
+}
+
+function addLineRow(prefill){
+    prefill = prefill || {};
+    const idx = lineIndex++;
+    const sectionAttr = currentSectionIndex !== null ? `data-section="${currentSectionIndex}"` : '';
+    const sectionInput = currentSectionIndex !== null
+        ? `<input type="hidden" class="line-section-index" name="lines[${idx}][section_index]" value="${currentSectionIndex}">`
+        : `<input type="hidden" class="line-section-index" name="lines[${idx}][section_index]" value="">`;
+
+    const row = `
+        <tr data-row="${idx}" ${sectionAttr}>
+            <td>
+                <select class="form-control line-source-select" style="width:100%;"></select>
+                <input type="hidden" class="product-variant-id" name="lines[${idx}][product_variant_id]" value="${prefill.product_variant_id || ''}">
+                <input type="hidden" class="catalog-item-id" name="lines[${idx}][catalog_item_id]" value="${prefill.catalog_item_id || ''}">
+                ${sectionInput}
+            </td>
+            <td>
+                <input type="text" class="form-control line-description" name="lines[${idx}][description]" placeholder="required if no item picked" value="${prefill.description || ''}">
+            </td>
+            <td>
+                <input type="text" class="form-control line-uom" name="lines[${idx}][uom]" placeholder="EACH" value="${prefill.uom || ''}">
+            </td>
+            <td>
+                <input type="number" step="0.01" min="0.0001" class="form-control" name="lines[${idx}][qty]" value="${prefill.qty ?? 1}" required>
+            </td>
+            <td>
+                <input type="number" step="0.01" min="0" class="form-control line-unit-price" name="lines[${idx}][unit_price]" value="${prefill.unit_price ?? 0}" required>
+            </td>
+            <td>
+                <input type="number" step="0.01" min="0" class="form-control" name="lines[${idx}][discount_percent]" value="${prefill.discount_percent ?? 0}">
+            </td>
+            <td>
+                <select class="form-control tax-code-select" style="width:100%;">
+                    <option value=""></option>
+                </select>
+                <div class="text-muted small tax-rate-text">Rate: ${parseFloat(prefill.tax_rate || 0).toFixed(2)}%</div>
+                <input type="hidden" name="lines[${idx}][tax_code_id]" class="tax-code-id" value="${prefill.tax_code_id || ''}">
+                <input type="hidden" name="lines[${idx}][tax_rate]" class="tax-rate" value="${prefill.tax_rate || 0}">
+            </td>
+            <td>
+                <input type="file" class="form-control form-control-sm" name="lines[${idx}][image]" accept="image/*">
+                ${prefill.existing_image_path ? `<input type="hidden" name="lines[${idx}][existing_image_path]" value="${prefill.existing_image_path}">` : ''}
+                ${prefill.image_url ? `<img src="${prefill.image_url}" style="max-height:32px; margin-top:4px;">` : ''}
+            </td>
+            <td class="text-center">
+                <button type="button" class="btn btn-sm btn-outline-danger removeLineBtn">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </td>
+        </tr>
+    `;
+
+    $('#linesBody').append(row);
+    initLineSourceSelect2($(`tr[data-row="${idx}"] .line-source-select`));
+    initTaxCodeSelect2($(`tr[data-row="${idx}"] .tax-code-select`));
+
+    if (prefill.source_label) {
+        const $sel = $(`tr[data-row="${idx}"] .line-source-select`);
+        const opt = new Option(prefill.source_label, 'prefilled', true, true);
+        $sel.append(opt).trigger('change.select2');
+    }
+}
+
+$(document).on('click', '.removeLineBtn', function(){
+    $(this).closest('tr').remove();
+});
+
+$(document).on('click', '.removeSectionBtn', function(){
+    const $row = $(this).closest('tr');
+    const sIdx = $row.data('section');
+    $row.remove();
+    // Any line rows tagged with this section become ungrouped rather than vanish.
+    $(`#linesBody tr[data-row] input.line-section-index`).each(function(){
+        if (parseInt($(this).val()) === sIdx) $(this).val('');
+    });
+    if (currentSectionIndex === sIdx) currentSectionIndex = null;
+});
+
+$('#addSectionBtn').on('click', () => addSectionRow());
+$('#addLineBtn').on('click', () => addLineRow());
+
+$(document).ready(function(){
+    initCustomerSelect2();
+
+    if (window.QUOTE_PREFILL) {
+        const p = window.QUOTE_PREFILL;
+        if (p.customer_id) {
+            const opt = new Option(p.customer_label || ('Customer #'+p.customer_id), p.customer_id, true, true);
+            $('#customer_id').append(opt).trigger('change');
+        }
+        (p.sections || []).forEach(s => addSectionRow(s.title, s.code));
+        (p.lines || []).forEach(ln => {
+            currentSectionIndex = (ln.section_index !== null && ln.section_index !== undefined) ? ln.section_index : null;
+            addLineRow(ln);
+        });
+        currentSectionIndex = null;
+        lineIndex = p.lines ? p.lines.length : 0;
+        sectionIndex = p.sections ? p.sections.length : 0;
+    } else {
+        addLineRow();
+    }
+});
+</script>

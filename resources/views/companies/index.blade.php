@@ -76,6 +76,32 @@
                         </div>
 
                         <hr>
+                        <h6 class="mb-2">Quotation Letterhead</h6>
+                        <p class="text-muted small mb-3">Shown on every quotation PDF/Excel footer - set once here.</p>
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6">
+                                <label for="rc_number">RC Number</label>
+                                <input type="text" class="form-control" name="rc_number" id="rc_number">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="tagline">Tagline</label>
+                                <input type="text" class="form-control" name="tagline" id="tagline" placeholder="e.g. World Class Innovative Furniture Solution.">
+                            </div>
+                            <div class="col-md-4">
+                                <label for="bank_name">Bank Name</label>
+                                <input type="text" class="form-control" name="bank_name" id="bank_name">
+                            </div>
+                            <div class="col-md-4">
+                                <label for="bank_account_name">Account Name</label>
+                                <input type="text" class="form-control" name="bank_account_name" id="bank_account_name">
+                            </div>
+                            <div class="col-md-4">
+                                <label for="bank_account_number">Account Number</label>
+                                <input type="text" class="form-control" name="bank_account_number" id="bank_account_number">
+                            </div>
+                        </div>
+
+                        <hr>
                         <h6 class="mb-2">Appearance Defaults</h6>
                         <p class="text-muted small mb-3">Applied to users of this company who haven't set a personal preference.</p>
                         @include('partials.theme-picker', [
@@ -216,6 +242,11 @@
                 $('#phone').val(c.phone);
                 $('#website').val(c.website);
                 $('#address').val(c.address);
+                $('#rc_number').val(c.rc_number);
+                $('#tagline').val(c.tagline);
+                $('#bank_name').val(c.bank_name);
+                $('#bank_account_name').val(c.bank_account_name);
+                $('#bank_account_number').val(c.bank_account_number);
                 $('#logo').val('');
                 $('#remove_logo').val('0');
                 if (c.logo_url) {

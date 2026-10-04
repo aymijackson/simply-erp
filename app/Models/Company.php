@@ -19,6 +19,11 @@ class Company extends Model
         'theme_mode',
         'theme_accent',
         'theme_sidebar',
+        'rc_number',
+        'tagline',
+        'bank_name',
+        'bank_account_name',
+        'bank_account_number',
     ];
 
     protected $appends = ['logo_url'];

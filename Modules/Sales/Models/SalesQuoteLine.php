@@ -11,8 +11,11 @@ class SalesQuoteLine extends Model
 
     protected $fillable = [
         'sales_quote_id',
+        'section_id',
         'product_variant_id',
+        'catalog_item_id',
         'description',
+        'uom',
         'qty',
         'unit_price',
         'discount_percent',
@@ -21,6 +24,7 @@ class SalesQuoteLine extends Model
         'tax_rate',
         'tax_amount',
         'line_total',
+        'image_path',
     ];
 
     protected $casts = [
@@ -46,5 +50,29 @@ class SalesQuoteLine extends Model
     public function taxCode()
     {
         return $this->belongsTo(\Modules\Finance\Models\Tax\TaxCode::class, 'tax_code_id');
+    }
+
+    public function section()
+    {
+        return $this->belongsTo(SalesQuoteSection::class, 'section_id');
+    }
+
+    public function catalogItem()
+    {
+        return $this->belongsTo(SalesQuoteCatalogItem::class, 'catalog_item_id');
+    }
+
+    /**
+     * What to show as the line's item label - the variant/product name
+     * when it's an Inventory-linked line, the catalog item's description
+     * when it's catalog-sourced, or just its own typed description for a
+     * fully freeform line.
+     */
+    public function getDisplayDescriptionAttribute(): string
+    {
+        return $this->description
+            ?: optional($this->catalogItem)->description
+            ?: trim(($this->variant?->product?->product_name ?? '').' '.($this->variant?->sku ? '— '.$this->variant->sku : ''))
+            ?: '—';
     }
 }

@@ -37,11 +37,17 @@ if (! function_exists('pdf_company_branding')) {
         $company = auth()->user()?->company;
 
         return [
-            'name'          => $company->name ?? config('app.name'),
-            'address'       => $company->address ?? config('app.company_address'),
-            'phone'         => $company->phone ?? config('app.company_phone'),
-            'email'         => $company->email ?? config('app.company_email'),
-            'logo_data_uri' => $company?->logo_data_uri,
+            'name'                 => $company->name ?? config('app.name'),
+            'address'              => $company->address ?? config('app.company_address'),
+            'phone'                => $company->phone ?? config('app.company_phone'),
+            'email'                => $company->email ?? config('app.company_email'),
+            'logo_data_uri'        => $company?->logo_data_uri,
+            'website'              => $company->website ?? null,
+            'rc_number'            => $company->rc_number ?? null,
+            'tagline'              => $company->tagline ?? null,
+            'bank_name'            => $company->bank_name ?? null,
+            'bank_account_name'    => $company->bank_account_name ?? null,
+            'bank_account_number'  => $company->bank_account_number ?? null,
         ];
     }
 }
