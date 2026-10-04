@@ -123,18 +123,18 @@
             <div class="card-body">
                 <p class="text-muted small">Pick an item from the Quote Catalog / Inventory, or just type a Description for a one-off line. "Add Section" inserts a group header (e.g. a building or room) — lines added after it belong to that section until another section is added.</p>
                 <div class="table-responsive">
-                    <table class="table table-bordered table-hover" id="linesTable">
+                    <table class="table table-bordered table-hover" id="linesTable" style="min-width:1400px;">
                         <thead class="bg-light">
                             <tr>
-                                <th style="width:20%;">Item</th>
-                                <th style="width:14%;">Description</th>
-                                <th style="width:7%;">UOM</th>
-                                <th style="width:8%;">Qty</th>
-                                <th style="width:10%;">Unit Price</th>
-                                <th style="width:8%;">Disc %</th>
-                                <th style="width:12%;">Tax</th>
-                                <th style="width:9%;">Image</th>
-                                <th class="text-center" style="width:6%;">Action</th>
+                                <th style="min-width:260px;">Item</th>
+                                <th style="min-width:220px;">Description</th>
+                                <th style="min-width:90px;">UOM</th>
+                                <th style="min-width:100px;">Qty</th>
+                                <th style="min-width:130px;">Unit Price</th>
+                                <th style="min-width:100px;">Disc %</th>
+                                <th style="min-width:180px;">Tax</th>
+                                <th style="min-width:160px;">Image</th>
+                                <th class="text-center" style="min-width:70px;">Action</th>
                             </tr>
                         </thead>
                         <tbody id="linesBody"></tbody>
