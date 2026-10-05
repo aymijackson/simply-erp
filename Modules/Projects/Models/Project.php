@@ -18,6 +18,7 @@ class Project extends Model
         'project_code',
         'project_name',
         'client_id',
+        'location_id',
         'sales_quote_id',
         'project_manager_id',
         'status',
@@ -47,6 +48,11 @@ class Project extends Model
     public function salesQuote()
     {
         return $this->belongsTo(\Modules\Sales\Models\SalesQuote::class, 'sales_quote_id');
+    }
+
+    public function location()
+    {
+        return $this->belongsTo(\App\Models\Location::class, 'location_id');
     }
 
     public function budgets()

@@ -19,8 +19,29 @@ use DataTables;
 
 class LocationController extends Controller
 {
-    
-    
+    /**
+     * Generic site/building picker (the top of the Location -> Block ->
+     * Floor -> Room hierarchy) - e.g. for assigning a Location to a
+     * Project. Procurement's Purchase Order/Requisition controllers have
+     * their own locally-scoped copies of this same query; this is the
+     * one other features should reuse instead of adding a third copy.
+     */
+    public function select2(Request $request)
+    {
+        $companyId = auth()->user()->company_id ?? 1;
+        $q = trim((string) $request->get('q', ''));
+
+        $rows = Location::where('company_id', $companyId)
+            ->when($q !== '', fn ($x) => $x->where('name', 'like', "%{$q}%"))
+            ->orderBy('name')
+            ->limit(30)
+            ->get(['id', 'name']);
+
+        return response()->json([
+            'results' => $rows->map(fn ($r) => ['id' => $r->id, 'text' => $r->name])->values(),
+        ]);
+    }
+
     public function editFloor($id)
     { 
         $floor = LocationBlockFloor::findOrFail($id);

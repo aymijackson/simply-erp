@@ -89,6 +89,7 @@
                             <th style="width:140px;">Code</th>
                             <th>Project Name</th>
                             <th style="width:180px;">Client</th>
+                            <th style="width:150px;">Location</th>
                             <th style="width:180px;">Manager</th>
                             <th style="width:110px;">Start</th>
                             <th style="width:110px;">End</th>
@@ -128,6 +129,7 @@ const dtUrl        = "{{ route('admin.projects.datatable') }}";
 const baseUrl      = "{{ url('admin/projects') }}";
 const clientsUrl   = "{{ route('admin.projects.lookups.clients') }}";
 const managersUrl  = "{{ route('admin.projects.lookups.managers') }}";
+const locationsUrl = "{{ route('admin.projects.lookups.locations') }}";
 
 let DT = null;
 
@@ -167,6 +169,7 @@ function initDT(){
             {data:'project_code'},
             {data:'project_name'},
             {data:'client'},
+            {data:'location'},
             {data:'project_manager'},
             {data:'start_date'},
             {data:'end_date'},
@@ -224,6 +227,7 @@ function resetModal(){
     $('#project_id').val('');
     $('#project_status_badge').html('');
     $('#client_id').empty().trigger('change');
+    $('#location_id').empty().trigger('change');
     $('#project_manager_id').empty().trigger('change');
 }
 
@@ -279,6 +283,10 @@ $(document).on('click', '.btn-edit-project', function(){
         setSelect2Value($('#client_id'), project.client_id, project.client_label);
     }
 
+    if (project.location_id && project.location_label) {
+        setSelect2Value($('#location_id'), project.location_id, project.location_label);
+    }
+
     if (project.project_manager_id && project.project_manager_label) {
         setSelect2Value($('#project_manager_id'), project.project_manager_id, project.project_manager_label);
     }
@@ -314,6 +322,7 @@ $(document).on('click', '.btn-del-project', async function(){
 
 $(function(){
     s2($('#client_id'), clientsUrl, 'Select client...');
+    s2($('#location_id'), locationsUrl, 'Select location...');
     s2($('#project_manager_id'), managersUrl, 'Select project manager...');
     initDT();
 });

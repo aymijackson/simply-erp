@@ -434,6 +434,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
     Route::prefix('locations')->name('locations.')->group(function () {
           Route::get('/', [ERPController::class, 'locationsIndex'])->name('index');
           Route::get('/list', [ERPController::class, 'locationsList'])->name('list');
+          Route::get('/select2', [LocationController::class, 'select2'])->name('select2');
           Route::get('/{location}', [ERPController::class, 'showLocation'])->name('show');
           Route::get('/{location}/blocks', [ERPController::class, 'locationBlocks']);
           Route::get('/{location}/floors', [ERPController::class, 'locationFloors']);
@@ -3109,6 +3110,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
     
         Route::get('/lookups/clients', [ProjectController::class, 'lookupClients'])->name('lookups.clients');
         Route::get('/lookups/managers', [ProjectController::class, 'lookupManagers'])->name('lookups.managers');
+        Route::get('/lookups/locations', [ProjectController::class, 'lookupLocations'])->name('lookups.locations');
     });
 
     Route::prefix('project-budgets')->middleware(['auth'])->group(function () {

@@ -21,7 +21,7 @@ class ProjectController extends Controller
         $companyId = auth()->user()->company_id ?? 1;
 
         $query = Project::query()
-            ->with(['client:id,name', 'projectManager:id,name'])
+            ->with(['client:id,name', 'projectManager:id,name', 'location:id,name'])
             ->where('company_id', $companyId)
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
             ->when($request->filled('priority'), fn($q) => $q->where('priority', $request->priority))
@@ -73,6 +73,8 @@ class ProjectController extends Controller
                 'project_name'       => $row->project_name,
                 'client_id'          => $row->client_id,
                 'client_label'       => $row->client->name ?? null,
+                'location_id'        => $row->location_id,
+                'location_label'     => $row->location->name ?? null,
                 'project_manager_id' => $row->project_manager_id,
                 'project_manager_label' => $row->projectManager->name ?? null,
                 'status'             => $row->status,
@@ -95,6 +97,7 @@ class ProjectController extends Controller
                 'project_code'   => e($row->project_code),
                 'project_name'   => e($row->project_name),
                 'client'         => e($row->client->name ?? '—'),
+                'location'       => e($row->location->name ?? '—'),
                 'project_manager'=> e($row->projectManager->name ?? '—'),
                 'start_date'     => optional($row->start_date)->format('d-m-Y') ?: '—',
                 'end_date'       => optional($row->end_date)->format('d-m-Y') ?: '—',
@@ -125,6 +128,7 @@ class ProjectController extends Controller
             'project_code'       => $data['project_code'] ?: $this->generateProjectCode(),
             'project_name'       => $data['project_name'],
             'client_id'          => $data['client_id'] ?? null,
+            'location_id'        => $data['location_id'] ?? null,
             'project_manager_id' => $data['project_manager_id'] ?? null,
             'status'             => $data['status'],
             'priority'           => $data['priority'],
@@ -153,9 +157,10 @@ class ProjectController extends Controller
         $data = $this->validateProject($request, $project->id);
 
         $project->update([
-            'project_code'       => $data['project_code'],
+            'project_code'       => $data['project_code'] ?? $project->project_code,
             'project_name'       => $data['project_name'],
             'client_id'          => $data['client_id'] ?? null,
+            'location_id'        => $data['location_id'] ?? null,
             'project_manager_id' => $data['project_manager_id'] ?? null,
             'status'             => $data['status'],
             'priority'           => $data['priority'],
@@ -219,12 +224,32 @@ class ProjectController extends Controller
         return response()->json(['results' => $rows]);
     }
 
+    public function lookupLocations(Request $request)
+    {
+        $companyId = auth()->user()->company_id ?? 1;
+        $q = trim((string) $request->get('q', ''));
+
+        $rows = \App\Models\Location::query()
+            ->where('company_id', $companyId)
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
+            ->orderBy('name')
+            ->limit(30)
+            ->get()
+            ->map(fn ($l) => [
+                'id' => $l->id,
+                'text' => $l->name,
+            ]);
+
+        return response()->json(['results' => $rows]);
+    }
+
     protected function validateProject(Request $request, ?int $id = null): array
     {
         return Validator::make($request->all(), [
             'project_code'       => ['nullable', 'string', 'max:50', 'unique:projects,project_code,' . ($id ?: 'NULL') . ',id,deleted_at,NULL'],
             'project_name'       => ['required', 'string', 'max:255'],
             'client_id'          => ['nullable', 'integer', 'exists:customers,id'],
+            'location_id'        => ['nullable', 'integer', 'exists:locations,id'],
             'project_manager_id' => ['nullable', 'integer', 'exists:users,id'],
             'status'             => ['required', 'in:draft,planned,active,on_hold,completed,cancelled'],
             'priority'           => ['required', 'in:low,medium,high,critical'],

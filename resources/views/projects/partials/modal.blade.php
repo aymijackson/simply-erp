@@ -47,12 +47,17 @@
                             </select>
                         </div>
 
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="text-muted small">Client</label>
                             <select class="form-control" id="client_id" name="client_id" style="width:100%"></select>
                         </div>
 
-                        <div class="col-md-6">
+                        <div class="col-md-4">
+                            <label class="text-muted small">Location</label>
+                            <select class="form-control" id="location_id" name="location_id" style="width:100%"></select>
+                        </div>
+
+                        <div class="col-md-4">
                             <label class="text-muted small">Project Manager</label>
                             <select class="form-control" id="project_manager_id" name="project_manager_id" style="width:100%"></select>
                         </div>
