@@ -150,6 +150,7 @@
                     <table class="table table-bordered table-hover" id="linesTable" style="min-width:1400px;">
                         <thead class="bg-light">
                             <tr>
+                                <th style="width:30px;"></th>
                                 <th style="min-width:260px;">Item</th>
                                 <th style="min-width:220px;">Description</th>
                                 <th style="min-width:90px;">UOM</th>
@@ -180,6 +181,7 @@
 @endsection
 
 @push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 @include('sales.quotes.partials.line-builder-js')
 <script>
 $(function(){

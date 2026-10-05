@@ -759,7 +759,7 @@ class SalesQuoteController extends Controller
             'lines.*.section_index'      => ['nullable', 'integer'],
             'lines.*.description'        => ['nullable', 'string', 'max:255'],
             'lines.*.uom'                 => ['nullable', 'string', 'max:20'],
-            'lines.*.qty'                 => ['required', 'numeric', 'min:0.0001'],
+            'lines.*.qty'                 => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
             'lines.*.unit_price'          => ['required', 'numeric', 'min:0'],
             'lines.*.discount_percent'    => ['nullable', 'numeric', 'min:0'],
             'lines.*.tax_code_id'         => ['nullable', 'integer'],
@@ -767,6 +767,13 @@ class SalesQuoteController extends Controller
             'lines.*.image'               => ['nullable', 'image', 'max:2048'],
             'lines.*.existing_image_path' => ['nullable', 'string'],
         ]);
+
+        // Same key-order gotcha as sections (see ksort($rawSections) below) -
+        // sort by key without touching the keys themselves, so file uploads
+        // keyed to "lines.N.image" still resolve correctly, but iteration
+        // (and therefore DB insertion / final display order) now matches
+        // the line builder's actual submitted (= on-screen, drag-reordered) order.
+        ksort($v['lines']);
 
         // A line must be either Inventory-variant-linked, Catalog-linked, or
         // fully freeform with its own description - never none of the above.

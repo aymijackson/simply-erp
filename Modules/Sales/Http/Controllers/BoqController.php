@@ -412,6 +412,12 @@ class BoqController extends Controller
             'lines.*.amount'              => ['nullable', 'numeric', 'min:0'],
         ]);
 
+        // Same key-order gotcha fixed for sections below - sort by key
+        // without touching the keys, so iteration (and therefore DB
+        // insertion / final display order) matches the builder's actual
+        // submitted (= on-screen, drag-reordered) order.
+        ksort($v['lines']);
+
         foreach ($v['lines'] as $i => $ln) {
             if (empty($ln['product_variant_id']) && empty($ln['catalog_item_id']) && empty($ln['description'])) {
                 throw \Illuminate\Validation\ValidationException::withMessages([

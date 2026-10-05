@@ -180,12 +180,17 @@ class SalesQuoteTemplateController extends Controller
             'lines.*.section_index'      => ['nullable', 'integer'],
             'lines.*.description'        => ['nullable', 'string', 'max:255'],
             'lines.*.uom'                 => ['nullable', 'string', 'max:20'],
-            'lines.*.qty'                 => ['required', 'numeric', 'min:0.0001'],
+            'lines.*.qty'                 => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
             'lines.*.unit_price'          => ['required', 'numeric', 'min:0'],
             'lines.*.discount_percent'    => ['nullable', 'numeric', 'min:0'],
             'lines.*.tax_code_id'         => ['nullable', 'integer'],
             'lines.*.tax_rate'            => ['nullable', 'numeric', 'min:0'],
         ]);
+
+        // Same key-order gotcha fixed for sections below - sort by key
+        // without touching the keys, so iteration order matches the
+        // builder's actual submitted (= on-screen, drag-reordered) order.
+        ksort($v['lines']);
 
         foreach ($v['lines'] as $i => $ln) {
             if (empty($ln['product_variant_id']) && empty($ln['catalog_item_id']) && empty($ln['description'])) {

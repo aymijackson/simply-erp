@@ -69,18 +69,24 @@ function addSectionRow(title, code, note){
 
     const row = `
         <tr class="table-secondary section-row" data-section="${sIdx}">
-            <td colspan="8">
+            <td></td>
+            <td colspan="7">
                 <div class="d-flex gap-2 align-items-center flex-wrap">
                     <i class="fas fa-layer-group"></i>
                     <input type="text" class="form-control form-control-sm" style="max-width:100px;" name="sections[${sIdx}][code]" placeholder="Code (A, B...)" value="${code || ''}">
                     <input type="text" class="form-control form-control-sm fw-bold" style="max-width:320px;" name="sections[${sIdx}][title]" placeholder="e.g. BILL NR. 1: CHAIRS" value="${title || ''}" required>
                     <input type="text" class="form-control form-control-sm" style="max-width:200px;" name="sections[${sIdx}][note]" placeholder="Note (e.g. All Provisional)" value="${note || ''}">
-                    <button type="button" class="btn btn-sm btn-outline-danger ms-auto removeSectionBtn"><i class="fas fa-trash"></i></button>
+                    <div class="btn-group ms-auto">
+                        <button type="button" class="btn btn-sm btn-outline-secondary moveSectionUpBtn" title="Move this whole section up"><i class="fas fa-arrow-up"></i></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary moveSectionDownBtn" title="Move this whole section down"><i class="fas fa-arrow-down"></i></button>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-danger removeSectionBtn"><i class="fas fa-trash"></i></button>
                 </div>
             </td>
         </tr>
     `;
     $('#linesBody').append(row);
+    reindexRows();
 }
 
 function addLineRow(prefill){
@@ -92,6 +98,9 @@ function addLineRow(prefill){
 
     const row = `
         <tr data-row="${idx}" ${sectionAttr}>
+            <td class="text-center" style="cursor:grab;">
+                <i class="fas fa-grip-vertical text-muted line-drag-handle"></i>
+            </td>
             <td>
                 <select class="form-control line-source-select" style="width:100%;"></select>
                 <input type="hidden" class="product-variant-id" name="lines[${idx}][product_variant_id]" value="${prefill.product_variant_id || ''}">
@@ -141,10 +150,12 @@ function addLineRow(prefill){
     }
 
     if (!isLump) recalcLineAmount($row);
+    reindexRows();
 }
 
 $(document).on('click', '.removeLineBtn', function(){
     $(this).closest('tr').remove();
+    reindexRows();
 });
 
 $(document).on('click', '.removeSectionBtn', function(){
@@ -155,6 +166,7 @@ $(document).on('click', '.removeSectionBtn', function(){
         if (parseInt($(this).val()) === sIdx) $(this).val('');
     });
     if (currentSectionIndex === sIdx) currentSectionIndex = null;
+    reindexRows();
 });
 
 $('#addSectionBtn').on('click', () => addSectionRow());
@@ -174,9 +186,90 @@ function applySectionsAndLines(p){
         addLineRow(ln);
     });
     currentSectionIndex = null;
+    reindexRows();
 }
 
+// Keeps every "sections[i]"/"lines[i]" field name (and each line's
+// section_index reference) in sync with the actual on-screen order -
+// after a drag, an add, or a remove - since the server trusts these
+// indices as the true, final order (see ksort() in the controllers).
+function reindexRows(){
+    let newSectionIndex = 0;
+    let newLineIndex = 0;
+    let currentSection = null;
+
+    $('#linesBody > tr').each(function(){
+        const $row = $(this);
+
+        if ($row.hasClass('section-row')) {
+            const newIdx = newSectionIndex++;
+            $row.attr('data-section', newIdx);
+            $row.find('[name^="sections["]').each(function(){
+                const m = $(this).attr('name').match(/^sections\[\d+\]\[(.+)\]$/);
+                if (m) $(this).attr('name', `sections[${newIdx}][${m[1]}]`);
+            });
+            currentSection = newIdx;
+        } else if ($row.is('[data-row]')) {
+            const newLineIdx = newLineIndex++;
+            $row.attr('data-row', newLineIdx);
+            if (currentSection !== null) $row.attr('data-section', currentSection);
+            else $row.removeAttr('data-section');
+
+            $row.find('[name^="lines["]').each(function(){
+                const m = $(this).attr('name').match(/^lines\[\d+\]\[(.+)\]$/);
+                if (m) $(this).attr('name', `lines[${newLineIdx}][${m[1]}]`);
+            });
+            $row.find('.line-section-index').val(currentSection !== null ? currentSection : '');
+        }
+    });
+
+    sectionIndex = newSectionIndex;
+    lineIndex = newLineIndex;
+}
+
+// Moves a whole section (its code/title/note row + all the line rows
+// currently under it) up or down as one unit, swapping places with
+// the adjacent section's whole block - so the bill's items stay with
+// its heading instead of being left behind.
+function moveSectionBlock($sectionRow, direction){
+    const rows = $('#linesBody > tr').toArray();
+    const startIdx = rows.indexOf($sectionRow[0]);
+    if (startIdx === -1) return;
+
+    let endIdx = startIdx + 1;
+    while (endIdx < rows.length && !rows[endIdx].classList.contains('section-row')) endIdx++;
+    const blockRows = rows.slice(startIdx, endIdx);
+
+    if (direction < 0) {
+        let prevStart = startIdx - 1;
+        while (prevStart >= 0 && !rows[prevStart].classList.contains('section-row')) prevStart--;
+        if (prevStart < 0) return;
+        $(rows[prevStart]).before(blockRows);
+    } else {
+        if (endIdx >= rows.length) return;
+        let nextEnd = endIdx + 1;
+        while (nextEnd < rows.length && !rows[nextEnd].classList.contains('section-row')) nextEnd++;
+        $(rows[nextEnd - 1]).after(blockRows);
+    }
+
+    reindexRows();
+}
+
+$(document).on('click', '.moveSectionUpBtn', function(){
+    moveSectionBlock($(this).closest('tr.section-row'), -1);
+});
+$(document).on('click', '.moveSectionDownBtn', function(){
+    moveSectionBlock($(this).closest('tr.section-row'), 1);
+});
+
 $(document).ready(function(){
+    new Sortable(document.getElementById('linesBody'), {
+        animation: 150,
+        handle: '.line-drag-handle',
+        filter: '.section-row',
+        onEnd: reindexRows
+    });
+
     if (window.BOQ_PREFILL) {
         applySectionsAndLines(window.BOQ_PREFILL);
     } else {
