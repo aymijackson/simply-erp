@@ -113,10 +113,12 @@ function addLineRow(prefill){
             <td>
                 <input type="text" class="form-control line-uom" name="lines[${idx}][uom]" placeholder="nr, sum, set..." value="${prefill.uom || ''}">
             </td>
-            <td class="text-center">
-                <input type="checkbox" class="form-check-input line-lump-sum" name="lines[${idx}][is_lump_sum]" value="1" ${isLump ? 'checked' : ''}>
+            <td class="text-center" style="width:70px; max-width:70px;">
+                <div class="form-check d-flex justify-content-center m-0 p-0">
+                    <input type="checkbox" class="line-lump-sum" style="width:18px; height:18px; position:static; margin:0;" name="lines[${idx}][is_lump_sum]" value="1" ${isLump ? 'checked' : ''}>
+                </div>
             </td>
-            <td>
+            <td style="min-width:220px;">
                 <div class="qty-price-wrap ${isLump ? 'd-none' : ''} d-flex gap-1">
                     <input type="number" step="0.01" min="0" class="form-control line-qty" name="lines[${idx}][qty]" value="${prefill.qty ?? ''}" placeholder="Qty">
                     <input type="number" step="0.01" min="0" class="form-control line-unit-price" name="lines[${idx}][unit_price]" value="${prefill.unit_price ?? ''}" placeholder="Unit Price">
