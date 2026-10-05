@@ -1734,6 +1734,39 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
 
             Route::post('{quote}/create-project', [SalesQuoteController::class, 'createProject'])
                 ->name('create-project')->middleware('permission:sales.quotes.convert');
+
+            Route::post('{quote}/save-as-template', [SalesQuoteController::class, 'saveAsTemplate'])
+                ->name('save-as-template')->middleware('permission:sales.quote_templates.manage');
+        });
+
+        // Sales Quote Templates - reusable sections/lines loadable into a new quote
+        Route::prefix('quote-templates')->name('quote-templates.')->group(function () {
+            Route::get('/', [\Modules\Sales\Http\Controllers\SalesQuoteTemplateController::class, 'index'])
+                ->name('index')->middleware('permission:sales.quote_templates.view');
+
+            Route::get('datatable', [\Modules\Sales\Http\Controllers\SalesQuoteTemplateController::class, 'datatable'])
+                ->name('datatable')->middleware('permission:sales.quote_templates.view');
+
+            Route::get('select2', [\Modules\Sales\Http\Controllers\SalesQuoteTemplateController::class, 'select2'])
+                ->name('select2')->middleware('permission:sales.quote_templates.view');
+
+            Route::get('create', [\Modules\Sales\Http\Controllers\SalesQuoteTemplateController::class, 'create'])
+                ->name('create')->middleware('permission:sales.quote_templates.manage');
+
+            Route::post('/', [\Modules\Sales\Http\Controllers\SalesQuoteTemplateController::class, 'store'])
+                ->name('store')->middleware('permission:sales.quote_templates.manage');
+
+            Route::get('{template}/edit', [\Modules\Sales\Http\Controllers\SalesQuoteTemplateController::class, 'edit'])
+                ->name('edit')->middleware('permission:sales.quote_templates.manage');
+
+            Route::put('{template}', [\Modules\Sales\Http\Controllers\SalesQuoteTemplateController::class, 'update'])
+                ->name('update')->middleware('permission:sales.quote_templates.manage');
+
+            Route::delete('{template}', [\Modules\Sales\Http\Controllers\SalesQuoteTemplateController::class, 'destroy'])
+                ->name('destroy')->middleware('permission:sales.quote_templates.manage');
+
+            Route::get('{template}/data', [\Modules\Sales\Http\Controllers\SalesQuoteTemplateController::class, 'data'])
+                ->name('data')->middleware('permission:sales.quote_templates.view');
         });
 
         // Sales Quote Catalog - pre-defined freeform line items for quotes
@@ -2201,7 +2234,28 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                 Route::delete('/{customer}/addresses/{address}',
                     [CustomerController::class, 'destroyAddress'])
                     ->name('addresses.destroy');
-             
+
+                // ── Sites ─────────────────────────────────────────────────────────────────
+                Route::get('/{customer}/sites/datatable',
+                    [CustomerController::class, 'sitesDatatable'])
+                    ->name('sites.datatable');
+
+                Route::get('/{customer}/sites/select2',
+                    [CustomerController::class, 'sitesSelect2'])
+                    ->name('sites.select2');
+
+                Route::post('/{customer}/sites',
+                    [CustomerController::class, 'storeSite'])
+                    ->name('sites.store');
+
+                Route::put('/{customer}/sites/{site}',
+                    [CustomerController::class, 'updateSite'])
+                    ->name('sites.update');
+
+                Route::delete('/{customer}/sites/{site}',
+                    [CustomerController::class, 'destroySite'])
+                    ->name('sites.destroy');
+
                 // ── Edit page (was referenced in show.blade but was missing) ──────────────
                 Route::get('/{id}/edit',
                     [CustomerController::class, 'edit'])

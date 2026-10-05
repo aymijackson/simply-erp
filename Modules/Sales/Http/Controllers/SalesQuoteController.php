@@ -10,6 +10,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\CRM\Models\CustomerSite;
 use Modules\Inventory\Models\Product\ProductVariant;
 use Modules\Projects\Http\Controllers\ProjectController;
 use Modules\Sales\Exports\SalesQuoteExport;
@@ -64,7 +65,7 @@ class SalesQuoteController extends Controller
 
     public function create()
     {
-        return view('sales.quotes.create');
+        return view('sales.quotes.create', ['company' => pdf_company_branding()]);
     }
 
     public function store(Request $request)
@@ -73,7 +74,9 @@ class SalesQuoteController extends Controller
         $companyId = auth()->user()->company_id ?? 1;
 
         $quote = DB::transaction(function () use ($data, $companyId) {
-            $hdr = SalesQuote::create(array_merge($data['header'], [
+            $header = $this->resolveSiteForHeader($data['header']);
+
+            $hdr = SalesQuote::create(array_merge($header, [
                 'company_id' => $companyId,
                 'quote_no'   => $this->nextQuoteNo($companyId),
                 'status'     => 'draft',
@@ -102,7 +105,7 @@ class SalesQuoteController extends Controller
         $this->authorizeCompany($quote);
         $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.taxCode', 'lines.catalogItem', 'salesOrder', 'reviewer', 'project']);
 
-        return view('sales.quotes.show', compact('quote'));
+        return view('sales.quotes.show', ['quote' => $quote, 'company' => pdf_company_branding()]);
     }
 
     public function edit(SalesQuote $quote)
@@ -147,11 +150,16 @@ class SalesQuoteController extends Controller
         $quotePrefill = [
             'customer_id'    => $quote->customer_id,
             'customer_label' => $quote->customer->name ?? null,
+            'customer_site_id' => $quote->customer_site_id,
             'sections'       => $sections,
             'lines'          => $lines,
         ];
 
-        return view('sales.quotes.edit', compact('quote', 'quotePrefill'));
+        return view('sales.quotes.edit', [
+            'quote' => $quote,
+            'quotePrefill' => $quotePrefill,
+            'company' => pdf_company_branding(),
+        ]);
     }
 
     public function update(Request $request, SalesQuote $quote)
@@ -165,7 +173,9 @@ class SalesQuoteController extends Controller
         $data = $this->validateQuote($request);
 
         DB::transaction(function () use ($data, $quote) {
-            $quote->update(array_merge($data['header'], ['updated_by' => auth()->id()]));
+            $header = $this->resolveSiteForHeader($data['header']);
+
+            $quote->update(array_merge($header, ['updated_by' => auth()->id()]));
 
             // Lines are wiped and recreated wholesale (no stable per-line
             // identity to diff against) - capture which image files existed
@@ -456,6 +466,66 @@ class SalesQuoteController extends Controller
     }
 
     /**
+     * Captures this quote's current sections/lines into a new, reusable
+     * SalesQuoteTemplate - the "huge usability win" so the next similar job
+     * can skip straight to adjusting line items instead of retyping them.
+     */
+    public function saveAsTemplate(Request $request, SalesQuote $quote)
+    {
+        $this->authorizeCompany($quote);
+
+        $data = $request->validate(['name' => ['required', 'string', 'max:255']]);
+
+        $quote->load(['sections', 'lines']);
+
+        $template = DB::transaction(function () use ($data, $quote) {
+            $tpl = \Modules\Sales\Models\SalesQuoteTemplate::create([
+                'company_id' => $quote->company_id,
+                'name'       => $data['name'],
+                'default_vat_rate'                     => $quote->vat_rate,
+                'default_delivery_installation_amount' => $quote->delivery_installation_amount,
+                'default_upfront_percent'              => $quote->upfront_percent,
+                'default_lead_time'                    => $quote->lead_time,
+                'default_other_comments'               => $quote->other_comments,
+            ]);
+
+            $sectionIdMap = [];
+            foreach ($quote->sections as $section) {
+                $sectionIdMap[$section->id] = $tpl->sections()->create([
+                    'code' => $section->code,
+                    'title' => $section->title,
+                    'sort_order' => $section->sort_order,
+                ])->id;
+            }
+
+            foreach ($quote->lines as $line) {
+                $tpl->lines()->create([
+                    'section_id'         => $line->section_id ? ($sectionIdMap[$line->section_id] ?? null) : null,
+                    'product_variant_id' => $line->product_variant_id,
+                    'catalog_item_id'    => $line->catalog_item_id,
+                    'description'        => $line->description,
+                    'uom'                => $line->uom,
+                    'qty'                => $line->qty,
+                    'unit_price'         => $line->unit_price,
+                    'discount_percent'   => $line->discount_percent,
+                    'tax_code_id'        => $line->tax_code_id,
+                    'tax_rate'           => $line->tax_rate,
+                ]);
+            }
+
+            return $tpl;
+        });
+
+        $this->audit('save_as_template', 'Sales quote saved as a reusable template', $quote, [
+            'quote_no' => $quote->quote_no,
+            'template_id' => $template->id,
+            'template_name' => $template->name,
+        ]);
+
+        return response()->json(['message' => 'Saved as template.', 'template_id' => $template->id]);
+    }
+
+    /**
      * Combined Select2 search for quote lines: Inventory variants (same
      * query shape as admin.inventory.products.variants.fetch) union'd with
      * the freeform Quote Catalog - one picker, two sources, matching how
@@ -563,6 +633,32 @@ class SalesQuoteController extends Controller
     }
 
     /**
+     * Shared by store()/update(): if the user ticked "save as a new site"
+     * (and didn't instead pick an existing one), creates the CustomerSite
+     * row and links it. Always strips the non-column save_new_site flag
+     * before the header array is passed to SalesQuote::create()/update().
+     */
+    protected function resolveSiteForHeader(array $header): array
+    {
+        $saveNewSite = ! empty($header['save_new_site']);
+        unset($header['save_new_site']);
+
+        if ($saveNewSite && empty($header['customer_site_id']) && !empty($header['site_location'])) {
+            $site = CustomerSite::create([
+                'customer_id' => $header['customer_id'],
+                'location'    => $header['site_location'],
+                'state'       => $header['site_state'] ?? null,
+                'created_by'  => auth()->id(),
+                'updated_by'  => auth()->id(),
+            ]);
+
+            $header['customer_site_id'] = $site->id;
+        }
+
+        return $header;
+    }
+
+    /**
      * Shared by store()/update(): persists any sections first, then the
      * lines, mapping each line's client-side section_index to the real
      * section_id just created, and storing an uploaded line image if any.
@@ -638,6 +734,8 @@ class SalesQuoteController extends Controller
     {
         $v = $request->validate([
             'customer_id' => ['required', 'integer'],
+            'customer_site_id' => ['nullable', 'integer', 'exists:customer_sites,id'],
+            'save_new_site'  => ['nullable', 'boolean'],
             'site_location' => ['nullable', 'string', 'max:255'],
             'site_state'    => ['nullable', 'string', 'max:255'],
             'quote_date'  => ['required', 'date'],
@@ -682,6 +780,8 @@ class SalesQuoteController extends Controller
 
         $header = [
             'customer_id'   => (int) $v['customer_id'],
+            'customer_site_id' => $v['customer_site_id'] ?? null,
+            'save_new_site'     => ! empty($v['save_new_site']),
             'site_location' => $v['site_location'] ?? null,
             'site_state'    => $v['site_state'] ?? null,
             'quote_date'    => $v['quote_date'],

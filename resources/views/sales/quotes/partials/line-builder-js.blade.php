@@ -24,6 +24,47 @@ function initCustomerSelect2(){
             }
         }
     });
+
+    $el.on('select2:select select2:clear', function(e){
+        const customerId = e.params?.data?.id || $el.val();
+        refreshSiteSelect2(customerId || null);
+    });
+}
+
+// Customer Site picker, scoped to whichever customer is currently selected.
+// Re-initialized (destroyed + rebuilt) every time the customer changes,
+// since Select2's ajax URL needs the new customer id baked in.
+function refreshSiteSelect2(customerId){
+    const $site = $('#site_select');
+    if (!$site.length) return;
+
+    if ($site.hasClass('select2-hidden-accessible')) $site.select2('destroy');
+    $('#customer_site_id').val('');
+
+    $site.prop('disabled', !customerId);
+
+    $site.select2({
+        theme: 'bootstrap-5',
+        placeholder: customerId ? '-- pick a saved site, or type a new one below --' : '-- select a customer first --',
+        allowClear: true,
+        width: '100%',
+        ajax: customerId ? {
+            url: @json(url('admin/crm/customers')) + '/' + customerId + '/sites/select2',
+            dataType: 'json',
+            delay: 250,
+            processResults: (data) => ({ results: data || [] })
+        } : undefined,
+        data: customerId ? undefined : []
+    });
+
+    $site.off('select2:select select2:clear').on('select2:select', function(e){
+        const d = e.params.data;
+        $('#customer_site_id').val(d.id);
+        $('#site_location').val(d.location || '');
+        $('#site_state').val(d.state || '');
+    }).on('select2:clear', function(){
+        $('#customer_site_id').val('');
+    });
 }
 
 // Combined Quote Catalog + Inventory variant picker. Selecting a catalog
@@ -203,6 +244,28 @@ $(document).on('click', '.removeSectionBtn', function(){
 $('#addSectionBtn').on('click', () => addSectionRow());
 $('#addLineBtn').on('click', () => addLineRow());
 
+// Wipes the Section/Line builder back to empty - used both before applying
+// a freshly-loaded template and (implicitly, via page reload) anywhere
+// else the builder needs a clean slate.
+function clearLinesAndSections(){
+    $('#linesBody').empty();
+    lineIndex = 0;
+    sectionIndex = 0;
+    currentSectionIndex = null;
+}
+
+// Renders a {sections, lines} payload into the builder - shared by the
+// edit-mode QUOTE_PREFILL bootstrap below and the on-demand "Load from
+// Template" action (resources/views/sales/quotes/create.blade.php).
+function applySectionsAndLines(p){
+    (p.sections || []).forEach(s => addSectionRow(s.title, s.code));
+    (p.lines || []).forEach(ln => {
+        currentSectionIndex = (ln.section_index !== null && ln.section_index !== undefined) ? ln.section_index : null;
+        addLineRow(ln);
+    });
+    currentSectionIndex = null;
+}
+
 $(document).ready(function(){
     initCustomerSelect2();
 
@@ -211,16 +274,14 @@ $(document).ready(function(){
         if (p.customer_id) {
             const opt = new Option(p.customer_label || ('Customer #'+p.customer_id), p.customer_id, true, true);
             $('#customer_id').append(opt).trigger('change');
+            refreshSiteSelect2(p.customer_id);
+            if (p.customer_site_id) $('#customer_site_id').val(p.customer_site_id);
+        } else {
+            refreshSiteSelect2(null);
         }
-        (p.sections || []).forEach(s => addSectionRow(s.title, s.code));
-        (p.lines || []).forEach(ln => {
-            currentSectionIndex = (ln.section_index !== null && ln.section_index !== undefined) ? ln.section_index : null;
-            addLineRow(ln);
-        });
-        currentSectionIndex = null;
-        lineIndex = p.lines ? p.lines.length : 0;
-        sectionIndex = p.sections ? p.sections.length : 0;
+        applySectionsAndLines(p);
     } else {
+        refreshSiteSelect2(null);
         addLineRow();
     }
 });

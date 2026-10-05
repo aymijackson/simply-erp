@@ -82,6 +82,11 @@
                     </button>
                 </li>
                 <li class="nav-item">
+                    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabSites">
+                        <i class="fas fa-map-pin me-1"></i> Sites
+                    </button>
+                </li>
+                <li class="nav-item">
                     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabOpportunities">
                         <i class="fas fa-bullseye me-1"></i> Opportunities
                     </button>
@@ -176,6 +181,23 @@
                             <tr>
                                 <th>Type</th><th>Address</th><th>Country</th>
                                 <th>Postal</th><th>Default</th><th>Actions</th>
+                            </tr>
+                        </thead>
+                    </table>
+                </div>
+
+                {{-- ── SITES ─────────────────────────────────────────────── --}}
+                <div class="tab-pane fade" id="tabSites">
+                    <p class="text-muted small">Project/job locations for this customer - picked or added when building a Sales Quote.</p>
+                    <div class="d-flex justify-content-end mb-2">
+                        <button class="btn btn-primary btn-sm" id="btnAddSite">
+                            <i class="fas fa-plus me-1"></i> Add Site
+                        </button>
+                    </div>
+                    <table class="table table-bordered table-sm w-100" id="sitesTable">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Name</th><th>Location</th><th>State</th><th>Default</th><th>Actions</th>
                             </tr>
                         </thead>
                     </table>
@@ -366,6 +388,51 @@
     </div>
 </div>
 
+{{-- ===================== SITE MODAL ===================== --}}
+<div class="modal fade" id="siteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="siteModalLabel">Add Site</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="siteForm" novalidate>
+                    @csrf
+                    <input type="hidden" id="siteId">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Name</label>
+                            <input type="text" class="form-control" id="s_name" name="name" placeholder="e.g. Head Office, Warehouse 2">
+                        </div>
+                        <div class="col-7">
+                            <label class="form-label fw-semibold">Location <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="s_location" name="location" required>
+                        </div>
+                        <div class="col-5">
+                            <label class="form-label fw-semibold">State</label>
+                            <input type="text" class="form-control" id="s_state" name="state">
+                        </div>
+                        <div class="col-12 d-flex align-items-end">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="s_is_default"
+                                       name="is_default" value="1">
+                                <label class="form-check-label" for="s_is_default">Set as Default</label>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button class="btn btn-primary" id="btnSaveSite">
+                    <i class="fas fa-save me-1"></i> Save
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @endsection
 
 @push('scripts')
@@ -391,6 +458,12 @@ $(function () {
         addressUpdate:  (id) => '{{ route('admin.crm.customers.addresses.update',  [$customer->id, '__ID__']) }}'.replace('__ID__', id),
         addressDelete:  (id) => '{{ route('admin.crm.customers.addresses.destroy', [$customer->id, '__ID__']) }}'.replace('__ID__', id),
 
+        // ── Sites ───────────────────────────────────────────────────────
+        sitesDT:    '{{ route('admin.crm.customers.sites.datatable', $customer) }}',
+        sitesStore: '{{ route('admin.crm.customers.sites.store', $customer) }}',
+        siteUpdate: (id) => '{{ route('admin.crm.customers.sites.update',  [$customer->id, '__ID__']) }}'.replace('__ID__', id),
+        siteDelete: (id) => '{{ route('admin.crm.customers.sites.destroy', [$customer->id, '__ID__']) }}'.replace('__ID__', id),
+
         // ── Existing sub-datatables ──────────────────────────────────────
         opportunities: '{{ route('admin.customers.show.opportunities.datatable', $customer) }}',
         invoices:      '{{ route('admin.customers.show.invoices.datatable', $customer) }}',
@@ -403,6 +476,7 @@ $(function () {
 
     const contactModal = new bootstrap.Modal(document.getElementById('contactModal'));
     const addressModal = new bootstrap.Modal(document.getElementById('addressModal'));
+    const siteModal = new bootstrap.Modal(document.getElementById('siteModal'));
 
     // ── Helper ─────────────────────────────────────────────────────────────
     function ajaxSave(url, data, successCb) {
@@ -422,7 +496,7 @@ $(function () {
     }
 
     // ── Lazy-init DataTables on tab show ───────────────────────────────────
-    let contactsDT, addressesDT, oppDT, invDT, interDT, ticketDT;
+    let contactsDT, addressesDT, sitesDT, oppDT, invDT, interDT, ticketDT;
 
     document.getElementById('customerTabs').addEventListener('shown.bs.tab', function (e) {
         const target = e.target.getAttribute('data-bs-target');
@@ -454,6 +528,21 @@ $(function () {
                     { data: 'full_address',  orderable: false },
                     { data: 'country_name',  defaultContent: '-', orderable: false },
                     { data: 'postal_code',   defaultContent: '-' },
+                    { data: 'default_badge', orderable: false },
+                    { data: 'actions',       orderable: false, searchable: false },
+                ],
+            });
+        }
+
+        if (target === '#tabSites' && !sitesDT) {
+            sitesDT = $('#sitesTable').DataTable({
+                processing: true, serverSide: true,
+                responsive: true,
+                ajax: { url: URLS.sitesDT, dataSrc: 'data' },
+                columns: [
+                    { data: 'name',          defaultContent: '-' },
+                    { data: 'location' },
+                    { data: 'state',         defaultContent: '-' },
                     { data: 'default_badge', orderable: false },
                     { data: 'actions',       orderable: false, searchable: false },
                 ],
@@ -606,6 +695,46 @@ $(function () {
                 $.post(URLS.addressDelete(id), { _token:CSRF, _method:'DELETE' })
                     .done(() => addressesDT?.ajax.reload())
                     .fail(() => Swal.fire('Error','Could not delete address.','error'));
+            });
+    });
+
+    // ── SITES ──────────────────────────────────────────────────────────────
+
+    $('#btnAddSite').on('click', function () {
+        $('#siteForm')[0].reset();
+        $('#siteId').val('');
+        $('#siteModalLabel').text('Add Site');
+        siteModal.show();
+    });
+
+    $('#sitesTable').on('click', '.btn-edit-site', function () {
+        const r = $(this).data('record');
+        $('#siteId').val(r.id);
+        $('#s_name').val(r.name);
+        $('#s_location').val(r.location);
+        $('#s_state').val(r.state);
+        $('#s_is_default').prop('checked', !!r.is_default);
+        $('#siteModalLabel').text('Edit Site');
+        siteModal.show();
+    });
+
+    $('#btnSaveSite').on('click', function () {
+        const id   = $('#siteId').val();
+        const url  = id ? URLS.siteUpdate(id) : URLS.sitesStore;
+        const data = $('#siteForm').serialize() + (id ? '&_method=PUT' : '');
+        ajaxSave(url, data, () => { siteModal.hide(); sitesDT?.ajax.reload(); });
+    });
+
+    $('#sitesTable').on('click', '.btn-delete-site', function () {
+        const id = $(this).data('id');
+        Swal.fire({ title:'Delete site?', icon:'warning',
+                    showCancelButton:true, confirmButtonColor:'#e74a3b',
+                    confirmButtonText:'Delete' })
+            .then(r => {
+                if (!r.isConfirmed) return;
+                $.post(URLS.siteDelete(id), { _token:CSRF, _method:'DELETE' })
+                    .done(() => sitesDT?.ajax.reload())
+                    .fail(() => Swal.fire('Error','Could not delete site.','error'));
             });
     });
 });

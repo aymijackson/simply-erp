@@ -65,11 +65,19 @@
         <i class="fas fa-file-excel me-1"></i> Excel
       </a>
 
+      @can('sales.quote_templates.manage')
+        <button class="btn btn-outline-primary" id="btnSaveAsTemplate">
+          <i class="fas fa-copy me-1"></i> Save as Template
+        </button>
+      @endcan
+
       <a class="btn btn-outline-secondary" href="{{ route('admin.sales.quotes.index') }}">
         <i class="fas fa-arrow-left me-1"></i> Back
       </a>
     </div>
   </div>
+
+  @include('sales.quotes.partials.company-preview')
 
   <div class="row g-3">
     <div class="col-lg-4">
@@ -267,6 +275,23 @@ $('#btnConvert').on('click', function(){
     showCancelButton: true,
     confirmButtonText: 'Convert'
   }).then(r => { if (r.isConfirmed) postAction(`{{ url('admin/sales/quotes/'.$quote->id.'/convert') }}`, 'Converted.', true); });
+});
+
+$('#btnSaveAsTemplate').on('click', function(){
+  Swal.fire({
+    title: 'Save as a reusable template?',
+    input: 'text',
+    inputLabel: 'Template name',
+    inputPlaceholder: 'e.g. Standard Kitchen Repaint Package',
+    showCancelButton: true,
+    confirmButtonText: 'Save',
+    inputValidator: (value) => !value ? 'Name is required' : undefined,
+  }).then(r => {
+    if (!r.isConfirmed) return;
+    $.post(`{{ url('admin/sales/quotes/'.$quote->id.'/save-as-template') }}`, { name: r.value })
+      .done(res => Swal.fire('Saved', res.message || 'Saved as template.', 'success'))
+      .fail(xhr => Swal.fire('Error', xhr.responseJSON?.message || 'Failed', 'error'));
+  });
 });
 
 $('#btnCreateProject').on('click', function(){

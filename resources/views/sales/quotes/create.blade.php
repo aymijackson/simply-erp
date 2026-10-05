@@ -16,6 +16,8 @@
         </a>
     </div>
 
+    @include('sales.quotes.partials.company-preview')
+
     <form method="POST" action="{{ route('admin.sales.quotes.store') }}" id="quoteForm" enctype="multipart/form-data">
         @csrf
 
@@ -50,13 +52,12 @@
                     </div>
 
                     <div class="col-md-6">
-                        <label class="form-label mb-1">Site Location</label>
-                        <input type="text" name="site_location" class="form-control" value="{{ old('site_location') }}" placeholder="e.g. Etinan">
-                    </div>
-
-                    <div class="col-md-3">
-                        <label class="form-label mb-1">State</label>
-                        <input type="text" name="site_state" class="form-control" value="{{ old('site_state') }}" placeholder="e.g. Akwa Ibom">
+                        <label class="form-label mb-1">Customer Site</label>
+                        <select id="site_select" class="form-control" style="width:100%;">
+                            <option value="">-- pick a saved site, or type a new one below --</option>
+                        </select>
+                        <input type="hidden" name="customer_site_id" id="customer_site_id" value="{{ old('customer_site_id') }}">
+                        <div class="form-text">Select the customer first to see their saved sites.</div>
                     </div>
 
                     <div class="col-md-3">
@@ -65,10 +66,27 @@
                                value="{{ old('currency_code', 'NGN') }}" maxlength="3">
                     </div>
 
-                    <div class="col-md-9">
+                    <div class="col-md-3">
                         <label class="form-label mb-1">Reference (optional)</label>
                         <input type="text" name="reference" class="form-control"
                                value="{{ old('reference') }}" maxlength="100">
+                    </div>
+
+                    <div class="col-md-5">
+                        <label class="form-label mb-1">Site Location</label>
+                        <input type="text" name="site_location" id="site_location" class="form-control" value="{{ old('site_location') }}" placeholder="e.g. Etinan">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">State</label>
+                        <input type="text" name="site_state" id="site_state" class="form-control" value="{{ old('site_state') }}" placeholder="e.g. Akwa Ibom">
+                    </div>
+
+                    <div class="col-md-3 d-flex align-items-end">
+                        <div class="form-check form-switch mb-2">
+                            <input type="checkbox" class="form-check-input" id="save_new_site" name="save_new_site" value="1">
+                            <label class="form-check-label small" for="save_new_site">Save as a new site for this customer</label>
+                        </div>
                     </div>
 
                     <div class="col-md-3">
@@ -110,7 +128,13 @@
                     <i class="fas fa-list mr-1"></i> Quote Lines
                 </h6>
 
-                <div class="d-flex gap-2">
+                <div class="d-flex gap-2 align-items-center">
+                    <select id="template_select" class="form-control form-control-sm" style="width:260px;">
+                        <option value="">-- Load from Template --</option>
+                    </select>
+                    <button type="button" class="btn btn-sm btn-outline-info" id="loadTemplateBtn">
+                        <i class="fas fa-download mr-1"></i> Load
+                    </button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="addSectionBtn">
                         <i class="fas fa-layer-group mr-1"></i> Add Section
                     </button>
@@ -157,4 +181,53 @@
 
 @push('scripts')
 @include('sales.quotes.partials.line-builder-js')
+<script>
+$(function(){
+    $('#template_select').select2({
+        theme: 'bootstrap-5',
+        placeholder: '-- Load from Template --',
+        allowClear: true,
+        width: '100%',
+        ajax: {
+            url: "{{ route('admin.sales.quote-templates.select2') }}",
+            dataType: 'json',
+            delay: 250,
+            data: params => ({ q: params.term || '' }),
+            processResults: (data) => ({ results: data || [] })
+        }
+    });
+
+    $('#loadTemplateBtn').on('click', function(){
+        const id = $('#template_select').val();
+        if (!id) return;
+
+        const apply = () => {
+            $.get(`{{ url('admin/sales/quote-templates') }}/${id}/data`)
+                .done(data => {
+                    clearLinesAndSections();
+                    applySectionsAndLines(data);
+                    if (data.default_vat_rate !== null && data.default_vat_rate !== undefined) $('[name="vat_rate"]').val(data.default_vat_rate);
+                    if (data.default_delivery_installation_amount) $('[name="delivery_installation_amount"]').val(data.default_delivery_installation_amount);
+                    if (data.default_upfront_percent !== null && data.default_upfront_percent !== undefined) $('[name="upfront_percent"]').val(data.default_upfront_percent);
+                    if (data.default_lead_time) $('[name="lead_time"]').val(data.default_lead_time);
+                    if (data.default_other_comments) $('[name="other_comments"]').val(data.default_other_comments);
+                    Swal.fire({ icon:'success', title:'Template loaded', timer:1200, showConfirmButton:false });
+                })
+                .fail(() => Swal.fire('Error', 'Could not load template.', 'error'));
+        };
+
+        if ($('#linesBody tr').length) {
+            Swal.fire({
+                title: 'Replace current lines?',
+                text: 'Loading a template clears the lines/sections you\'ve already added.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Replace'
+            }).then(r => { if (r.isConfirmed) apply(); });
+        } else {
+            apply();
+        }
+    });
+});
+</script>
 @endpush

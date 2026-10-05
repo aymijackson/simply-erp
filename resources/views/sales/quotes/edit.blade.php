@@ -34,6 +34,8 @@
         <div class="alert alert-info">This quote is <strong>won</strong> — you're editing it as part of the review step.</div>
     @endif
 
+    @include('sales.quotes.partials.company-preview')
+
     <form method="POST" action="{{ route('admin.sales.quotes.update', $quote->id) }}" id="quoteForm" enctype="multipart/form-data">
         @csrf
         @method('PUT')
@@ -73,13 +75,11 @@
                     </div>
 
                     <div class="col-md-6">
-                        <label class="form-label mb-1">Site Location</label>
-                        <input type="text" name="site_location" class="form-control" value="{{ old('site_location', $quote->site_location) }}">
-                    </div>
-
-                    <div class="col-md-3">
-                        <label class="form-label mb-1">State</label>
-                        <input type="text" name="site_state" class="form-control" value="{{ old('site_state', $quote->site_state) }}">
+                        <label class="form-label mb-1">Customer Site</label>
+                        <select id="site_select" class="form-control" style="width:100%;">
+                            <option value="">-- pick a saved site, or type a new one below --</option>
+                        </select>
+                        <input type="hidden" name="customer_site_id" id="customer_site_id" value="{{ old('customer_site_id', $quote->customer_site_id) }}">
                     </div>
 
                     <div class="col-md-3">
@@ -88,10 +88,27 @@
                                value="{{ old('currency_code', $quote->currency_code) }}" maxlength="3">
                     </div>
 
-                    <div class="col-md-9">
+                    <div class="col-md-3">
                         <label class="form-label mb-1">Reference (optional)</label>
                         <input type="text" name="reference" class="form-control"
                                value="{{ old('reference', $quote->reference) }}" maxlength="100">
+                    </div>
+
+                    <div class="col-md-5">
+                        <label class="form-label mb-1">Site Location</label>
+                        <input type="text" name="site_location" id="site_location" class="form-control" value="{{ old('site_location', $quote->site_location) }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">State</label>
+                        <input type="text" name="site_state" id="site_state" class="form-control" value="{{ old('site_state', $quote->site_state) }}">
+                    </div>
+
+                    <div class="col-md-3 d-flex align-items-end">
+                        <div class="form-check form-switch mb-2">
+                            <input type="checkbox" class="form-check-input" id="save_new_site" name="save_new_site" value="1">
+                            <label class="form-check-label small" for="save_new_site">Save as a new site for this customer</label>
+                        </div>
                     </div>
 
                     <div class="col-md-3">

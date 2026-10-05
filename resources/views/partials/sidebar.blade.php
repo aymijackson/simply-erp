@@ -335,6 +335,11 @@
                     <i class="fas fa-book me-1"></i><span>Quote Catalog</span>
                 </a>
             @endcan
+            @can('sales.quote_templates.view')
+                <a class="collapse-item" href="{{ route('admin.sales.quote-templates.index') }}">
+                    <i class="fas fa-copy me-1"></i><span>Quote Templates</span>
+                </a>
+            @endcan
 
             @can('sales.pricing_rules.view')
                 <a class="collapse-item" href="{{ route('admin.sales.pricing-rules.index') }}">

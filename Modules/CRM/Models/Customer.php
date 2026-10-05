@@ -65,6 +65,11 @@ class Customer extends Model
         return $this->hasMany(CustomerAddress::class);
     }
 
+    public function sites()
+    {
+        return $this->hasMany(CustomerSite::class);
+    }
+
     public function defaultAddress()
     {
         return $this->hasOne(CustomerAddress::class)->where('is_default', true);

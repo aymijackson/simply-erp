@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\CRM\Models\Customer;
 use Modules\CRM\Models\CustomerContact;
 use Modules\CRM\Models\CustomerAddress;
+use Modules\CRM\Models\CustomerSite;
 use Modules\CRM\Models\Interaction;
 use Modules\CRM\Models\Opportunity;
 use Modules\CRM\Models\SupportTicket;
@@ -62,6 +63,19 @@ class CustomerController extends Controller
  
         $this->middleware('permission:crm.customers.addresses.delete',
             ['only' => ['destroyAddress']]);
+
+        // ── CRM: Sites ────────────────────────────────────────────────────
+        $this->middleware('permission:crm.customers.sites.view',
+            ['only' => ['sitesDatatable', 'sitesSelect2']]);
+
+        $this->middleware('permission:crm.customers.sites.create',
+            ['only' => ['storeSite']]);
+
+        $this->middleware('permission:crm.customers.sites.edit',
+            ['only' => ['updateSite']]);
+
+        $this->middleware('permission:crm.customers.sites.delete',
+            ['only' => ['destroySite']]);
     }
     
     // ─────────────────────────────────────────────────────────────────────────
@@ -458,6 +472,97 @@ class CustomerController extends Controller
         $address->delete();
 
         return response()->json(['message' => 'Address deleted.']);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // SITES (nested under customer) - project/job locations, not postal
+    // addresses; used by Sales Quotes to pick or add a quote's site.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public function sitesDatatable(Customer $customer)
+    {
+        $query = CustomerSite::where('customer_id', $customer->id);
+
+        return DataTables::of($query)
+            ->addColumn('default_badge', fn ($r) => $r->is_default
+                ? '<span class="badge bg-primary">Default</span>'
+                : '')
+            ->addColumn('actions', fn ($r) =>
+                '<button class="btn btn-xs btn-warning btn-edit-site"
+                    data-id="'.$r->id.'"
+                    data-record="'.e(json_encode($r->toArray())).'">
+                    <i class="fas fa-pencil-alt"></i></button>
+                 <button class="btn btn-xs btn-danger btn-delete-site" data-id="'.$r->id.'">
+                    <i class="fas fa-trash"></i></button>')
+            ->rawColumns(['default_badge', 'actions'])
+            ->make(true);
+    }
+
+    public function sitesSelect2(Customer $customer)
+    {
+        $sites = CustomerSite::where('customer_id', $customer->id)
+            ->orderByDesc('is_default')
+            ->orderBy('name')
+            ->get();
+
+        return response()->json($sites->map(fn ($s) => [
+            'id' => $s->id,
+            'text' => $s->label,
+            'location' => $s->location,
+            'state' => $s->state,
+        ]));
+    }
+
+    public function storeSite(Request $request, Customer $customer)
+    {
+        $validated = $request->validate([
+            'name'       => ['nullable', 'string', 'max:255'],
+            'location'   => ['required', 'string', 'max:255'],
+            'state'      => ['nullable', 'string', 'max:255'],
+            'is_default' => ['boolean'],
+        ]);
+
+        if (! empty($validated['is_default'])) {
+            CustomerSite::where('customer_id', $customer->id)->update(['is_default' => false]);
+        }
+
+        $site = $customer->sites()->create([
+            ...$validated,
+            'created_by' => auth()->id(),
+            'updated_by' => auth()->id(),
+        ]);
+
+        return response()->json(['message' => 'Site saved.', 'site' => $site]);
+    }
+
+    public function updateSite(Request $request, Customer $customer, CustomerSite $site)
+    {
+        abort_unless($site->customer_id == $customer->id, 403);
+
+        $validated = $request->validate([
+            'name'       => ['nullable', 'string', 'max:255'],
+            'location'   => ['required', 'string', 'max:255'],
+            'state'      => ['nullable', 'string', 'max:255'],
+            'is_default' => ['boolean'],
+        ]);
+
+        if (! empty($validated['is_default'])) {
+            CustomerSite::where('customer_id', $customer->id)
+                ->where('id', '!=', $site->id)
+                ->update(['is_default' => false]);
+        }
+
+        $site->update([...$validated, 'updated_by' => auth()->id()]);
+
+        return response()->json(['message' => 'Site updated.']);
+    }
+
+    public function destroySite(Customer $customer, CustomerSite $site)
+    {
+        abort_unless($site->customer_id === $customer->id, 403);
+        $site->delete();
+
+        return response()->json(['message' => 'Site deleted.']);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

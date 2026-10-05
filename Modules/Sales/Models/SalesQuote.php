@@ -15,6 +15,7 @@ class SalesQuote extends Model
     protected $fillable = [
         'company_id',
         'customer_id',
+        'customer_site_id',
         'site_location',
         'site_state',
         'quote_no',
@@ -71,6 +72,11 @@ class SalesQuote extends Model
     public function customer()
     {
         return $this->belongsTo(Customer::class, 'customer_id');
+    }
+
+    public function customerSite()
+    {
+        return $this->belongsTo(\Modules\CRM\Models\CustomerSite::class, 'customer_site_id');
     }
 
     public function lines()
