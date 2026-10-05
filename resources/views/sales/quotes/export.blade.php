@@ -38,13 +38,17 @@
 </tr>
 @endforeach
 @endforeach
-@if($itemTypeSummary->isNotEmpty())
-<tr><td colspan="7" align="center" style="font-weight:bold; font-size:14px;">ITEM TYPE BREAKDOWN</td></tr>
-@foreach($itemTypeSummary as $row)
+@if($itemSegmentationSummary->isNotEmpty())
+<tr><td colspan="7" align="center" style="font-weight:bold; font-size:14px;">ITEM SEGMENTATION SUMMARY</td></tr>
+<tr style="background-color:#444444; color:#ffffff; font-weight:bold;">
+    <td colspan="4">ITEM</td><td>UOM</td><td>TOTAL QTY</td><td>TOTAL AMOUNT</td>
+</tr>
+@foreach($itemSegmentationSummary as $row)
 <tr>
-    <td colspan="5" align="right" style="font-weight:bold; background-color:#f2f2f2;">{{ $row['label'] }} ({{ $row['count'] }} {{ \Illuminate\Support\Str::plural('line', $row['count']) }})</td>
+    <td colspan="4">{{ strtoupper($row['label']) }}{{ $row['lines'] > 1 ? ' ('.$row['lines'].' lines)' : '' }}</td>
+    <td align="center">{{ $row['uom'] ?? '' }}</td>
+    <td align="right">{{ number_format($row['qty'], 2) }}</td>
     <td align="right">{{ number_format($row['amount'], 2) }}</td>
-    <td></td>
 </tr>
 @endforeach
 <tr><td colspan="7"></td></tr>

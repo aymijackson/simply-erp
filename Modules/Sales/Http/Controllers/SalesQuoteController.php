@@ -624,7 +624,7 @@ class SalesQuoteController extends Controller
             'balanceAmount' => $balanceAmount,
             'amountInWords' => NumberToWords::currency($grandTotal, $quote->currency_code ?: 'NGN'),
             'preparedBy' => \App\Models\User::find($quote->created_by)?->name,
-            'itemTypeSummary' => $this->itemTypeSummary($quote->lines),
+            'itemSegmentationSummary' => $this->itemSegmentationSummary($quote->lines),
             // Excel-only: how many fixed header rows sales.quotes.export renders
             // before the items table body starts, so SalesQuoteExport::drawings()
             // can place each line's image on the right row. Keep in sync with
@@ -634,28 +634,48 @@ class SalesQuoteController extends Controller
     }
 
     /**
-     * Breaks the grand total down by how each line was entered - Inventory
-     * item (linked to a product variant), Catalog item, or a freeform/
-     * custom-typed description - printed just before the final cost
-     * summary on both the PDF and Excel exports. Categories with no lines
-     * are omitted. Uses line_total (post discount/tax) to match the
-     * amount actually shown in the items table's TOTAL AMOUNT column.
+     * Consolidates identical items that appear across multiple sections
+     * (e.g. "Spot Light" quoted under both Kitchen and Living Room) into
+     * one row with a combined qty and amount, printed just before the
+     * final cost summary. Grouped by product variant / catalog item /
+     * exact description text, in that preference order - whichever
+     * identifies the same real-world item most precisely. Uses line_total
+     * (post discount/tax) to match the amount shown in the items table's
+     * TOTAL AMOUNT column.
      */
-    protected function itemTypeSummary($lines): \Illuminate\Support\Collection
+    protected function itemSegmentationSummary($lines): \Illuminate\Support\Collection
     {
-        $buckets = [
-            'inventory' => ['label' => 'Inventory Items', 'count' => 0, 'amount' => 0.0],
-            'catalog'   => ['label' => 'Catalog Items', 'count' => 0, 'amount' => 0.0],
-            'freeform'  => ['label' => 'Freeform / Custom Items', 'count' => 0, 'amount' => 0.0],
-        ];
+        $groups = [];
 
         foreach ($lines as $line) {
-            $key = $line->product_variant_id ? 'inventory' : ($line->catalog_item_id ? 'catalog' : 'freeform');
-            $buckets[$key]['count']++;
-            $buckets[$key]['amount'] += (float) $line->line_total;
+            if ($line->product_variant_id) {
+                $key = 'variant-'.$line->product_variant_id;
+                $label = trim(($line->variant?->sku ?? '').($line->variant?->product?->product_name ? ' — '.$line->variant->product->product_name : ''));
+            } elseif ($line->catalog_item_id) {
+                $key = 'catalog-'.$line->catalog_item_id;
+                $label = $line->catalogItem?->description;
+            } else {
+                $desc = trim((string) $line->description);
+                $key = 'desc-'.mb_strtolower($desc);
+                $label = $desc;
+            }
+
+            if (! isset($groups[$key])) {
+                $groups[$key] = [
+                    'label' => $label ?: $line->display_description,
+                    'uom' => $line->uom,
+                    'qty' => 0.0,
+                    'amount' => 0.0,
+                    'lines' => 0,
+                ];
+            }
+
+            $groups[$key]['lines']++;
+            $groups[$key]['qty'] += (float) $line->qty;
+            $groups[$key]['amount'] += (float) $line->line_total;
         }
 
-        return collect($buckets)->filter(fn ($row) => $row['count'] > 0)->values();
+        return collect($groups)->sortByDesc('amount')->values();
     }
 
     /**

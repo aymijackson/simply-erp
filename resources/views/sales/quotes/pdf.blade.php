@@ -111,12 +111,27 @@
     </tbody>
 </table>
 
-@if($itemTypeSummary->isNotEmpty())
-<table class="totals-table" style="width:55%; margin-left:auto; margin-bottom:10px;">
-    <tr><td colspan="2" class="band center">ITEM TYPE BREAKDOWN</td></tr>
-    @foreach($itemTypeSummary as $row)
-        <tr><td class="totals-label">{{ $row['label'] }} ({{ $row['count'] }} {{ \Illuminate\Support\Str::plural('line', $row['count']) }})</td><td class="right">{{ number_format($row['amount'], 2) }}</td></tr>
-    @endforeach
+@if($itemSegmentationSummary->isNotEmpty())
+<div class="band center" style="padding:6px; margin-bottom:4px;">ITEM SEGMENTATION SUMMARY</div>
+<table class="items-table" style="margin-bottom:10px;">
+    <thead>
+        <tr>
+            <th>ITEM</th>
+            <th style="width:8%;">UOM</th>
+            <th class="right" style="width:12%;">TOTAL QTY</th>
+            <th class="right" style="width:18%;">TOTAL AMOUNT</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach($itemSegmentationSummary as $row)
+            <tr>
+                <td>{{ strtoupper($row['label']) }}@if($row['lines'] > 1) <span style="font-weight:normal; color:#666;">({{ $row['lines'] }} lines)</span>@endif</td>
+                <td class="center">{{ $row['uom'] ?: '—' }}</td>
+                <td class="right">{{ number_format($row['qty'], 2) }}</td>
+                <td class="right">{{ number_format($row['amount'], 2) }}</td>
+            </tr>
+        @endforeach
+    </tbody>
 </table>
 @endif
 

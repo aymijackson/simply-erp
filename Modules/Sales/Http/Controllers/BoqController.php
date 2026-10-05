@@ -359,32 +359,56 @@ class BoqController extends Controller
             'company' => pdf_company_branding(),
             'groups' => $groups,
             'grandTotal' => $grandTotal,
-            'itemTypeSummary' => $this->itemTypeSummary($boq->lines),
+            'itemSegmentationSummary' => $this->itemSegmentationSummary($boq->lines),
         ];
     }
 
     /**
-     * Breaks the grand total down by how each line was entered - Inventory
-     * item (linked to a product variant), Catalog item, or a freeform/
-     * custom-typed description - printed just before the final cost
-     * summary on both the PDF and Excel exports. Categories with no lines
-     * are omitted.
+     * Consolidates identical items that appear across multiple sections
+     * (e.g. "Spot Light" ordered under both Bill 1 and Bill 3) into one
+     * row with a combined qty and amount, printed just before the final
+     * cost summary. Grouped by product variant / catalog item / exact
+     * description text, in that preference order - whichever identifies
+     * the same real-world item most precisely. Lump-sum lines contribute
+     * to the amount but not the qty total (they have none); a row stays
+     * "—" for qty only if every line in that group was lump-sum.
      */
-    protected function itemTypeSummary($lines): \Illuminate\Support\Collection
+    protected function itemSegmentationSummary($lines): \Illuminate\Support\Collection
     {
-        $buckets = [
-            'inventory' => ['label' => 'Inventory Items', 'count' => 0, 'amount' => 0.0],
-            'catalog'   => ['label' => 'Catalog Items', 'count' => 0, 'amount' => 0.0],
-            'freeform'  => ['label' => 'Freeform / Custom Items', 'count' => 0, 'amount' => 0.0],
-        ];
+        $groups = [];
 
         foreach ($lines as $line) {
-            $key = $line->product_variant_id ? 'inventory' : ($line->catalog_item_id ? 'catalog' : 'freeform');
-            $buckets[$key]['count']++;
-            $buckets[$key]['amount'] += (float) $line->amount;
+            if ($line->product_variant_id) {
+                $key = 'variant-'.$line->product_variant_id;
+                $label = trim(($line->variant?->sku ?? '').($line->variant?->product?->product_name ? ' — '.$line->variant->product->product_name : ''));
+            } elseif ($line->catalog_item_id) {
+                $key = 'catalog-'.$line->catalog_item_id;
+                $label = $line->catalogItem?->description;
+            } else {
+                $desc = trim((string) $line->description);
+                $key = 'desc-'.mb_strtolower($desc);
+                $label = $desc;
+            }
+
+            if (! isset($groups[$key])) {
+                $groups[$key] = [
+                    'label' => $label ?: $line->display_description,
+                    'uom' => $line->uom,
+                    'qty' => null,
+                    'amount' => 0.0,
+                    'lines' => 0,
+                ];
+            }
+
+            $groups[$key]['lines']++;
+            $groups[$key]['amount'] += (float) $line->amount;
+
+            if (! $line->is_lump_sum && $line->qty !== null) {
+                $groups[$key]['qty'] = ($groups[$key]['qty'] ?? 0.0) + (float) $line->qty;
+            }
         }
 
-        return collect($buckets)->filter(fn ($row) => $row['count'] > 0)->values();
+        return collect($groups)->sortByDesc('amount')->values();
     }
 
     protected function saveSectionsAndLines(Boq $boq, array $data): void
