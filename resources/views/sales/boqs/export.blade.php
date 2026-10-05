@@ -28,6 +28,17 @@
 <tr><td colspan="6"></td></tr>
 @endforeach
 
+@if($itemTypeSummary->isNotEmpty())
+<tr><td colspan="6" align="center" style="font-weight:bold; font-size:14px;">ITEM TYPE BREAKDOWN</td></tr>
+@foreach($itemTypeSummary as $row)
+<tr>
+    <td colspan="5">{{ $row['label'] }} ({{ $row['count'] }} {{ \Illuminate\Support\Str::plural('line', $row['count']) }})</td>
+    <td align="right">{{ number_format($row['amount'], 2) }}</td>
+</tr>
+@endforeach
+<tr><td colspan="6"></td></tr>
+@endif
+
 <tr><td colspan="6" align="center" style="font-weight:bold; font-size:14px;">SUMMARY FOR SCOPE OF WORK FOR {{ strtoupper($boq->project_name) }}</td></tr>
 @foreach($groups as $group)
 <tr>

@@ -111,6 +111,15 @@
     </tbody>
 </table>
 
+@if($itemTypeSummary->isNotEmpty())
+<table class="totals-table" style="width:55%; margin-left:auto; margin-bottom:10px;">
+    <tr><td colspan="2" class="band center">ITEM TYPE BREAKDOWN</td></tr>
+    @foreach($itemTypeSummary as $row)
+        <tr><td class="totals-label">{{ $row['label'] }} ({{ $row['count'] }} {{ \Illuminate\Support\Str::plural('line', $row['count']) }})</td><td class="right">{{ number_format($row['amount'], 2) }}</td></tr>
+    @endforeach
+</table>
+@endif
+
 <table class="totals-table" style="width:55%; margin-left:auto; margin-bottom:10px;">
     <tr><td class="totals-label">TOTAL</td><td class="right">{{ number_format($goodsSubtotal, 2) }}</td></tr>
     <tr><td class="totals-label">VAT {{ number_format($vatRate, 2) }}%</td><td class="right">{{ number_format($vatAmount, 2) }}</td></tr>

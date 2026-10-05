@@ -90,6 +90,18 @@
 
 <div style="page-break-before: always;"></div>
 
+@if($itemTypeSummary->isNotEmpty())
+<div class="summary-title">ITEM TYPE BREAKDOWN</div>
+<table class="summary-table" style="margin-bottom:16px;">
+    @foreach($itemTypeSummary as $row)
+        <tr>
+            <td>{{ $row['label'] }} ({{ $row['count'] }} {{ \Illuminate\Support\Str::plural('line', $row['count']) }})</td>
+            <td class="right" style="width:160px;">&#8358; {{ number_format($row['amount'], 2) }}</td>
+        </tr>
+    @endforeach
+</table>
+@endif
+
 <div class="summary-title">SUMMARY FOR SCOPE OF WORK FOR {{ strtoupper($boq->project_name) }}</div>
 <table class="summary-table">
     @foreach($groups as $group)

@@ -359,7 +359,32 @@ class BoqController extends Controller
             'company' => pdf_company_branding(),
             'groups' => $groups,
             'grandTotal' => $grandTotal,
+            'itemTypeSummary' => $this->itemTypeSummary($boq->lines),
         ];
+    }
+
+    /**
+     * Breaks the grand total down by how each line was entered - Inventory
+     * item (linked to a product variant), Catalog item, or a freeform/
+     * custom-typed description - printed just before the final cost
+     * summary on both the PDF and Excel exports. Categories with no lines
+     * are omitted.
+     */
+    protected function itemTypeSummary($lines): \Illuminate\Support\Collection
+    {
+        $buckets = [
+            'inventory' => ['label' => 'Inventory Items', 'count' => 0, 'amount' => 0.0],
+            'catalog'   => ['label' => 'Catalog Items', 'count' => 0, 'amount' => 0.0],
+            'freeform'  => ['label' => 'Freeform / Custom Items', 'count' => 0, 'amount' => 0.0],
+        ];
+
+        foreach ($lines as $line) {
+            $key = $line->product_variant_id ? 'inventory' : ($line->catalog_item_id ? 'catalog' : 'freeform');
+            $buckets[$key]['count']++;
+            $buckets[$key]['amount'] += (float) $line->amount;
+        }
+
+        return collect($buckets)->filter(fn ($row) => $row['count'] > 0)->values();
     }
 
     protected function saveSectionsAndLines(Boq $boq, array $data): void

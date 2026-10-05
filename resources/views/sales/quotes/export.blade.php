@@ -38,6 +38,18 @@
 </tr>
 @endforeach
 @endforeach
+@if($itemTypeSummary->isNotEmpty())
+<tr><td colspan="7" align="center" style="font-weight:bold; font-size:14px;">ITEM TYPE BREAKDOWN</td></tr>
+@foreach($itemTypeSummary as $row)
+<tr>
+    <td colspan="5" align="right" style="font-weight:bold; background-color:#f2f2f2;">{{ $row['label'] }} ({{ $row['count'] }} {{ \Illuminate\Support\Str::plural('line', $row['count']) }})</td>
+    <td align="right">{{ number_format($row['amount'], 2) }}</td>
+    <td></td>
+</tr>
+@endforeach
+<tr><td colspan="7"></td></tr>
+@endif
+
 <tr><td colspan="5" align="right" style="font-weight:bold; background-color:#f2f2f2;">TOTAL</td><td align="right">{{ number_format($goodsSubtotal, 2) }}</td><td></td></tr>
 <tr><td colspan="5" align="right" style="font-weight:bold; background-color:#f2f2f2;">VAT {{ number_format($vatRate, 2) }}%</td><td align="right">{{ number_format($vatAmount, 2) }}</td><td></td></tr>
 <tr><td colspan="5" align="right" style="font-weight:bold; background-color:#f2f2f2;">DELIVERY / INSTALLATION</td><td align="right">{{ number_format($deliveryInstall, 2) }}</td><td></td></tr>
