@@ -1809,6 +1809,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             Route::get('lines/select2', [\Modules\Sales\Http\Controllers\BoqController::class, 'lineSourceSelect2'])
                 ->name('lines.select2')->middleware('permission:sales.boqs.view');
 
+            Route::get('projects/select2', [\Modules\Sales\Http\Controllers\BoqController::class, 'projectSelect2'])
+                ->name('lookups.projects')->middleware('permission:sales.boqs.view');
+
             Route::get('{boq}', [\Modules\Sales\Http\Controllers\BoqController::class, 'show'])
                 ->name('show')->middleware('permission:sales.boqs.view');
 

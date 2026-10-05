@@ -27,10 +27,10 @@
             <div class="card-body">
                 <div class="row g-3">
                     <div class="col-md-8">
-                        <label class="form-label mb-1">Project Name *</label>
-                        <input type="text" name="project_name" class="form-control" required
-                               value="{{ old('project_name') }}" placeholder="e.g. Oron Floating Bar/Restaurant">
-                        @error('project_name') <small class="text-danger d-block">{{ $message }}</small> @enderror
+                        <label class="form-label mb-1">Project *</label>
+                        <select class="form-control" id="project_id" name="project_id" style="width:100%;" required></select>
+                        <small class="text-muted">Pick an existing project, or type a new name to create one.</small>
+                        @error('project_id') <small class="text-danger d-block">{{ $message }}</small> @enderror
                     </div>
 
                     <div class="col-md-4">
@@ -117,5 +117,27 @@ $('#customer_id').select2({
         }
     }
 });
+
+$('#project_id').select2({
+    theme: 'bootstrap-5',
+    placeholder: 'Search projects or type a new name...',
+    allowClear: true,
+    width: '100%',
+    tags: true,
+    ajax: {
+        url: "{{ route('admin.sales.boqs.lookups.projects') }}",
+        dataType: 'json',
+        delay: 250,
+        data: params => ({ q: params.term || '' }),
+        processResults: (data) => (data && data.results ? data : { results: [] })
+    }
+});
+
+@if(old('project_id'))
+(function(){
+    const opt = new Option(@json(old('project_id')), @json(old('project_id')), true, true);
+    $('#project_id').append(opt).trigger('change');
+})();
+@endif
 </script>
 @endpush

@@ -42,9 +42,10 @@
             <div class="card-body">
                 <div class="row g-3">
                     <div class="col-md-8">
-                        <label class="form-label mb-1">Project Name *</label>
-                        <input type="text" name="project_name" class="form-control" required
-                               value="{{ old('project_name', $boq->project_name) }}">
+                        <label class="form-label mb-1">Project *</label>
+                        <select class="form-control" id="project_id" name="project_id" style="width:100%;" required></select>
+                        <small class="text-muted">Pick an existing project, or type a new name to create one.</small>
+                        @error('project_id') <small class="text-danger d-block">{{ $message }}</small> @enderror
                     </div>
 
                     <div class="col-md-4">
@@ -138,5 +139,29 @@ $('#customer_id').select2({
     $('#customer_id').append(opt).trigger('change');
 })();
 @endif
+
+$('#project_id').select2({
+    theme: 'bootstrap-5',
+    placeholder: 'Search projects or type a new name...',
+    allowClear: true,
+    width: '100%',
+    tags: true,
+    ajax: {
+        url: "{{ route('admin.sales.boqs.lookups.projects') }}",
+        dataType: 'json',
+        delay: 250,
+        data: params => ({ q: params.term || '' }),
+        processResults: (data) => (data && data.results ? data : { results: [] })
+    }
+});
+
+(function(){
+    const presetId = @json(old('project_id', $boq->project_id));
+    const presetLabel = @json(old('project_id') ? old('project_id') : ($boq->project_name ?: null));
+    if (presetId || presetLabel) {
+        const opt = new Option(presetLabel || presetId, presetId || presetLabel, true, true);
+        $('#project_id').append(opt).trigger('change');
+    }
+})();
 </script>
 @endpush

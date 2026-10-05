@@ -14,6 +14,7 @@ class Boq extends Model
         'company_id',
         'customer_id',
         'customer_site_id',
+        'project_id',
         'boq_no',
         'project_name',
         'boq_date',
@@ -35,6 +36,11 @@ class Boq extends Model
     public function customerSite()
     {
         return $this->belongsTo(CustomerSite::class, 'customer_site_id');
+    }
+
+    public function project()
+    {
+        return $this->belongsTo(\Modules\Projects\Models\Project::class, 'project_id');
     }
 
     public function sections()

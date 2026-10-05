@@ -9,6 +9,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Inventory\Models\Product\ProductVariant;
+use Modules\Projects\Models\Project;
 use Modules\Sales\Exports\BoqExport;
 use Modules\Sales\Models\Boq;
 use Modules\Sales\Models\SalesQuoteCatalogItem;
@@ -55,14 +56,19 @@ class BoqController extends Controller
     {
         $data = $this->validateBoq($request);
         $companyId = $this->companyId($request);
+        $rawProject = $request->input('project_id');
 
-        $boq = DB::transaction(function () use ($data, $companyId) {
+        $boq = DB::transaction(function () use ($data, $companyId, $rawProject) {
+            $project = $this->resolveProject($rawProject, $companyId);
+
             $hdr = Boq::create(array_merge($data['header'], [
-                'company_id' => $companyId,
-                'boq_no'     => $this->nextBoqNo($companyId),
-                'status'     => 'draft',
-                'created_by' => auth()->id(),
-                'updated_by' => auth()->id(),
+                'company_id'   => $companyId,
+                'project_id'   => $project->id,
+                'project_name' => $project->project_name,
+                'boq_no'       => $this->nextBoqNo($companyId),
+                'status'       => 'draft',
+                'created_by'   => auth()->id(),
+                'updated_by'   => auth()->id(),
             ]));
 
             $this->saveSectionsAndLines($hdr, $data);
@@ -134,9 +140,17 @@ class BoqController extends Controller
         }
 
         $data = $this->validateBoq($request);
+        $companyId = $this->companyId($request);
+        $rawProject = $request->input('project_id');
 
-        DB::transaction(function () use ($data, $boq) {
-            $boq->update(array_merge($data['header'], ['updated_by' => auth()->id()]));
+        DB::transaction(function () use ($data, $boq, $companyId, $rawProject) {
+            $project = $this->resolveProject($rawProject, $companyId);
+
+            $boq->update(array_merge($data['header'], [
+                'project_id'   => $project->id,
+                'project_name' => $project->project_name,
+                'updated_by'   => auth()->id(),
+            ]));
             $boq->lines()->delete();
             $boq->sections()->delete();
             $this->saveSectionsAndLines($boq, $data);
@@ -250,7 +264,62 @@ class BoqController extends Controller
         return response()->json($catalog->concat($variants)->values());
     }
 
+    public function projectSelect2(Request $request)
+    {
+        $companyId = $this->companyId($request);
+        $q = trim((string) $request->get('q', ''));
+
+        $rows = Project::query()
+            ->where('company_id', $companyId)
+            ->when($q !== '', fn ($query) => $query->where('project_name', 'like', "%{$q}%"))
+            ->orderBy('project_name')
+            ->limit(30)
+            ->get()
+            ->map(fn ($p) => ['id' => $p->id, 'text' => $p->project_name]);
+
+        return response()->json(['results' => $rows]);
+    }
+
     /** ---------------- Helpers ---------------- */
+
+    /**
+     * The "project_id" field is a select2 tag: picking an existing option
+     * posts its real numeric id, typing a new name (no match) posts that
+     * name as plain text instead - select2's standard tags+ajax behaviour.
+     * Resolves to the matching Project, or creates one on the fly (also
+     * guards against recreating a duplicate if the typed text happens to
+     * exactly match an existing project's name).
+     */
+    protected function resolveProject(?string $raw, int $companyId): Project
+    {
+        $raw = trim((string) $raw);
+
+        if (ctype_digit($raw)) {
+            $existing = Project::where('company_id', $companyId)->find((int) $raw);
+            if ($existing) {
+                return $existing;
+            }
+        }
+
+        $existing = Project::where('company_id', $companyId)->where('project_name', $raw)->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $nextId = (Project::max('id') ?? 0) + 1;
+
+        return Project::create([
+            'company_id'   => $companyId,
+            'project_code' => 'PRJ-'.now()->format('Ymd').'-'.str_pad((string) $nextId, 4, '0', STR_PAD_LEFT),
+            'project_name' => $raw !== '' ? $raw : 'Untitled Project',
+            'status'       => 'draft',
+            'priority'     => 'medium',
+            'budget'       => 0,
+            'actual_cost'  => 0,
+            'created_by'   => auth()->id(),
+            'updated_by'   => auth()->id(),
+        ]);
+    }
 
     /**
      * One unified list of groups - every real BoqSection, plus (only if
@@ -322,7 +391,7 @@ class BoqController extends Controller
         $v = $request->validate([
             'customer_id'      => ['nullable', 'integer'],
             'customer_site_id' => ['nullable', 'integer', 'exists:customer_sites,id'],
-            'project_name' => ['required', 'string', 'max:255'],
+            'project_id'   => ['required', 'string', 'max:255'],
             'boq_date'     => ['required', 'date'],
             'notes'        => ['nullable', 'string'],
 
@@ -366,7 +435,6 @@ class BoqController extends Controller
         $header = [
             'customer_id'      => $v['customer_id'] ?? null,
             'customer_site_id' => $v['customer_site_id'] ?? null,
-            'project_name'     => $v['project_name'],
             'boq_date'         => $v['boq_date'],
             'notes'            => $v['notes'] ?? null,
         ];

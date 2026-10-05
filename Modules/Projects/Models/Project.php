@@ -50,6 +50,11 @@ class Project extends Model
         return $this->belongsTo(\Modules\Sales\Models\SalesQuote::class, 'sales_quote_id');
     }
 
+    public function boqs()
+    {
+        return $this->hasMany(\Modules\Sales\Models\Boq::class, 'project_id');
+    }
+
     public function location()
     {
         return $this->belongsTo(\App\Models\Location::class, 'location_id');
