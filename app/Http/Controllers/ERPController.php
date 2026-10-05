@@ -487,11 +487,11 @@ class ERPController extends Controller
             ->where('location_type_id', $locationType->id);
 
         return DataTables::of($locations)
-            ->addColumn('type', fn($l) => '<a href="'.route('admin.locations.show', $l->id).'">'.ucfirst($l->type->name).'</a>')
-            ->addColumn('city', fn($l) => $l->city ?? '-')
-            ->addColumn('company', fn($l) => $l->company ?? '-')
-            ->addColumn('coordinates', fn($l) => "{$l->latitude}, {$l->longitude}")
-            ->addColumn('actions', fn($l) => view('locations.actions', compact('l'))->render())
+            ->addColumn('type', fn($location) => '<a href="'.route('admin.locations.show', $location->id).'">'.ucfirst($location->type->name).'</a>')
+            ->addColumn('city', fn($location) => $location->city ?? '-')
+            ->addColumn('company', fn($location) => $location->company ?? '-')
+            ->addColumn('coordinates', fn($location) => "{$location->latitude}, {$location->longitude}")
+            ->addColumn('actions', fn($location) => view('locations.actions', compact('location'))->render())
             ->rawColumns(['type', 'actions'])
             ->make(true);
     }
