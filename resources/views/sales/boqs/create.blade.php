@@ -1,0 +1,121 @@
+@extends('layouts.master')
+
+@section('title', 'New Bill of Quantities')
+
+@section('content')
+<div class="container-fluid">
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h1 class="h3 text-primary mb-0">New Bill of Quantities</h1>
+            <p class="text-muted mb-0">Sales / Bills of Quantities</p>
+        </div>
+        <a href="{{ route('admin.sales.boqs.index') }}" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left mr-1"></i> Back
+        </a>
+    </div>
+
+    @include('sales.quotes.partials.company-preview')
+
+    <form method="POST" action="{{ route('admin.sales.boqs.store') }}" id="boqForm">
+        @csrf
+
+        <div class="card shadow mb-3">
+            <div class="card-header bg-white">
+                <h6 class="mb-0 text-primary"><i class="fas fa-file-signature mr-1"></i> BoQ Details</h6>
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <label class="form-label mb-1">Project Name *</label>
+                        <input type="text" name="project_name" class="form-control" required
+                               value="{{ old('project_name') }}" placeholder="e.g. Oron Floating Bar/Restaurant">
+                        @error('project_name') <small class="text-danger d-block">{{ $message }}</small> @enderror
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">BoQ Date</label>
+                        <input type="date" name="boq_date" class="form-control" value="{{ old('boq_date', date('Y-m-d')) }}" required>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label mb-1">Customer (optional)</label>
+                        <select class="form-control" id="customer_id" name="customer_id" style="width:100%;">
+                            <option value="">-- none yet / tendering --</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-12">
+                        <label class="form-label mb-1">Notes (optional, internal)</label>
+                        <textarea name="notes" class="form-control" rows="2">{{ old('notes') }}</textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 text-primary"><i class="fas fa-list mr-1"></i> Bills (Sections) &amp; Line Items</h6>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="addSectionBtn">
+                        <i class="fas fa-layer-group mr-1"></i> Add Bill / Section
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="addLineBtn">
+                        <i class="fas fa-plus mr-1"></i> Add Line
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-body">
+                <p class="text-muted small">Pick an item from the Quote Catalog / Inventory, or type a one-off description. Tick "Lump Sum" for a flat-amount line (e.g. UoM "sum") instead of qty &times; unit price. "Add Bill / Section" starts a new numbered bill (e.g. "BILL NR. 1: CHAIRS") - lines added after it belong to that bill until another is added.</p>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover" id="linesTable" style="min-width:1200px;">
+                        <thead class="bg-light">
+                            <tr>
+                                <th style="min-width:260px;">Item</th>
+                                <th style="min-width:220px;">Description</th>
+                                <th style="min-width:90px;">UoM</th>
+                                <th style="min-width:70px;" class="text-center">Lump Sum</th>
+                                <th style="min-width:220px;">Qty / Unit Price</th>
+                                <th style="min-width:140px;">Amount</th>
+                                <th class="text-center" style="min-width:70px;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="linesBody"></tbody>
+                    </table>
+                </div>
+                @error('lines') <small class="text-danger d-block">{{ $message }}</small> @enderror
+            </div>
+
+            <div class="card-footer bg-white d-flex justify-content-end">
+                <button class="btn btn-primary" type="submit">
+                    <i class="fas fa-save mr-1"></i> Save Draft
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+@endsection
+
+@push('scripts')
+@include('sales.boqs.partials.line-builder-js')
+<script>
+$('#customer_id').select2({
+    theme: 'bootstrap-5',
+    placeholder: '-- none yet / tendering --',
+    allowClear: true,
+    width: '100%',
+    ajax: {
+        url: "{{ route('admin.customers.select2') }}",
+        dataType: 'json',
+        delay: 250,
+        data: params => ({ q: params.term || '', page: params.page || 1 }),
+        processResults: (data) => {
+            if (Array.isArray(data)) return { results: data };
+            if (data.results) return data;
+            return { results: [] };
+        }
+    }
+});
+</script>
+@endpush

@@ -1,0 +1,142 @@
+@extends('layouts.master')
+
+@section('title', 'Edit Bill of Quantities')
+
+@section('content')
+<div class="container-fluid">
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h1 class="h3 text-primary mb-0">Edit Bill of Quantities</h1>
+            <p class="text-muted mb-0">Sales / Bills of Quantities</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ route('admin.sales.boqs.show', $boq->id) }}" class="btn btn-outline-primary">
+                <i class="fas fa-eye mr-1"></i> View
+            </a>
+            <a href="{{ route('admin.sales.boqs.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left mr-1"></i> Back
+            </a>
+        </div>
+    </div>
+
+    @if ($errors->any())
+        <div class="alert alert-danger shadow-sm">
+            <strong>Please fix the following errors:</strong>
+            <ul class="mb-0 mt-2">
+                @foreach ($errors->all() as $error) <li>{{ $error }}</li> @endforeach
+            </ul>
+        </div>
+    @endif
+
+    @include('sales.quotes.partials.company-preview')
+
+    <form method="POST" action="{{ route('admin.sales.boqs.update', $boq->id) }}" id="boqForm">
+        @csrf
+        @method('PUT')
+
+        <div class="card shadow mb-3">
+            <div class="card-header bg-white">
+                <h6 class="mb-0 text-primary"><i class="fas fa-file-signature mr-1"></i> BoQ Details</h6>
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <label class="form-label mb-1">Project Name *</label>
+                        <input type="text" name="project_name" class="form-control" required
+                               value="{{ old('project_name', $boq->project_name) }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">BoQ Date</label>
+                        <input type="date" name="boq_date" class="form-control" value="{{ old('boq_date', optional($boq->boq_date)->format('Y-m-d')) }}" required>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label mb-1">Customer (optional)</label>
+                        <select class="form-control" id="customer_id" name="customer_id" style="width:100%;"></select>
+                    </div>
+
+                    <div class="col-md-12">
+                        <label class="form-label mb-1">Notes (optional, internal)</label>
+                        <textarea name="notes" class="form-control" rows="2">{{ old('notes', $boq->notes) }}</textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 text-primary"><i class="fas fa-list mr-1"></i> Bills (Sections) &amp; Line Items</h6>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="addSectionBtn">
+                        <i class="fas fa-layer-group mr-1"></i> Add Bill / Section
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="addLineBtn">
+                        <i class="fas fa-plus mr-1"></i> Add Line
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover" id="linesTable" style="min-width:1200px;">
+                        <thead class="bg-light">
+                            <tr>
+                                <th style="min-width:260px;">Item</th>
+                                <th style="min-width:220px;">Description</th>
+                                <th style="min-width:90px;">UoM</th>
+                                <th style="min-width:70px;" class="text-center">Lump Sum</th>
+                                <th style="min-width:220px;">Qty / Unit Price</th>
+                                <th style="min-width:140px;">Amount</th>
+                                <th class="text-center" style="min-width:70px;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="linesBody"></tbody>
+                    </table>
+                </div>
+                @error('lines') <small class="text-danger d-block">{{ $message }}</small> @enderror
+            </div>
+
+            <div class="card-footer bg-white d-flex justify-content-end">
+                <button class="btn btn-primary" type="submit">
+                    <i class="fas fa-save mr-1"></i> Update BoQ
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+@endsection
+
+@push('scripts')
+<script>
+window.BOQ_PREFILL = @json($boqPrefill);
+</script>
+@include('sales.boqs.partials.line-builder-js')
+<script>
+$('#customer_id').select2({
+    theme: 'bootstrap-5',
+    placeholder: '-- none yet / tendering --',
+    allowClear: true,
+    width: '100%',
+    ajax: {
+        url: "{{ route('admin.customers.select2') }}",
+        dataType: 'json',
+        delay: 250,
+        data: params => ({ q: params.term || '', page: params.page || 1 }),
+        processResults: (data) => {
+            if (Array.isArray(data)) return { results: data };
+            if (data.results) return data;
+            return { results: [] };
+        }
+    }
+});
+
+@if($boq->customer_id)
+(function(){
+    const opt = new Option(@json($boq->customer->name ?? ('Customer #'.$boq->customer_id)), {{ $boq->customer_id }}, true, true);
+    $('#customer_id').append(opt).trigger('change');
+})();
+@endif
+</script>
+@endpush

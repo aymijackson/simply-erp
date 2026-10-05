@@ -796,8 +796,17 @@ class SalesQuoteController extends Controller
             'other_comments'               => $v['other_comments'] ?? null,
         ];
 
+        // Laravel's validator does not guarantee preserving the original
+        // array key order for wildcard rules (sections.*.title etc.) - its
+        // internal data reconstruction can return e.g. key 1 before key 0.
+        // ksort() restores true submission order before this gets rebuilt
+        // into a plain 0,1,2... list that saveSectionsAndLines() maps
+        // lines[].section_index against by position.
+        $rawSections = $v['sections'] ?? [];
+        ksort($rawSections);
+
         $sections = [];
-        foreach ($v['sections'] ?? [] as $i => $s) {
+        foreach ($rawSections as $i => $s) {
             $sections[] = [
                 'code'       => $s['code'] ?? null,
                 'title'      => $s['title'],

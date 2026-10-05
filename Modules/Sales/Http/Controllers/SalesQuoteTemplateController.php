@@ -205,8 +205,14 @@ class SalesQuoteTemplateController extends Controller
             'default_other_comments'               => $v['default_other_comments'] ?? null,
         ];
 
+        // See SalesQuoteController::validateQuote() for why ksort() is
+        // needed here - Laravel's validator doesn't guarantee preserving
+        // original array key order for wildcard rules.
+        $rawSections = $v['sections'] ?? [];
+        ksort($rawSections);
+
         $sections = [];
-        foreach ($v['sections'] ?? [] as $i => $s) {
+        foreach ($rawSections as $i => $s) {
             $sections[] = ['code' => $s['code'] ?? null, 'title' => $s['title'], 'sort_order' => $i];
         }
 

@@ -42,6 +42,7 @@ if (! function_exists('pdf_company_branding')) {
             'phone'                => $company->phone ?? config('app.company_phone'),
             'email'                => $company->email ?? config('app.company_email'),
             'logo_data_uri'        => $company?->logo_data_uri,
+            'logo_path'            => $company->logo_path ?? null,
             'website'              => $company->website ?? null,
             'rc_number'            => $company->rc_number ?? null,
             'tagline'              => $company->tagline ?? null,

@@ -1790,6 +1790,46 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                 ->name('destroy')->middleware('permission:sales.quote_catalog.manage');
         });
 
+        // Bills of Quantities - a standalone costing document type, distinct
+        // from Sales Quotes, for more elaborate projects
+        Route::prefix('boqs')->name('boqs.')->group(function () {
+            Route::get('/', [\Modules\Sales\Http\Controllers\BoqController::class, 'index'])
+                ->name('index')->middleware('permission:sales.boqs.view');
+
+            Route::get('create', [\Modules\Sales\Http\Controllers\BoqController::class, 'create'])
+                ->name('create')->middleware('permission:sales.boqs.create');
+
+            Route::post('/', [\Modules\Sales\Http\Controllers\BoqController::class, 'store'])
+                ->name('store')->middleware('permission:sales.boqs.create');
+
+            Route::get('datatable', [\Modules\Sales\Http\Controllers\BoqController::class, 'datatable'])
+                ->name('datatable')->middleware('permission:sales.boqs.view');
+
+            Route::get('lines/select2', [\Modules\Sales\Http\Controllers\BoqController::class, 'lineSourceSelect2'])
+                ->name('lines.select2')->middleware('permission:sales.boqs.view');
+
+            Route::get('{boq}', [\Modules\Sales\Http\Controllers\BoqController::class, 'show'])
+                ->name('show')->middleware('permission:sales.boqs.view');
+
+            Route::get('{boq}/edit', [\Modules\Sales\Http\Controllers\BoqController::class, 'edit'])
+                ->name('edit')->middleware('permission:sales.boqs.edit');
+
+            Route::put('{boq}', [\Modules\Sales\Http\Controllers\BoqController::class, 'update'])
+                ->name('update')->middleware('permission:sales.boqs.edit');
+
+            Route::delete('{boq}', [\Modules\Sales\Http\Controllers\BoqController::class, 'destroy'])
+                ->name('destroy')->middleware('permission:sales.boqs.delete');
+
+            Route::post('{boq}/issue', [\Modules\Sales\Http\Controllers\BoqController::class, 'issue'])
+                ->name('issue')->middleware('permission:sales.boqs.edit');
+
+            Route::get('{boq}/pdf', [\Modules\Sales\Http\Controllers\BoqController::class, 'pdf'])
+                ->name('pdf')->middleware('permission:sales.boqs.export');
+
+            Route::get('{boq}/excel', [\Modules\Sales\Http\Controllers\BoqController::class, 'excel'])
+                ->name('excel')->middleware('permission:sales.boqs.export');
+        });
+
         Route::prefix('payments')->name('payments.')->group(function () {
 
             // Payments

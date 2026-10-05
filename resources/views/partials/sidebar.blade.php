@@ -340,6 +340,11 @@
                     <i class="fas fa-copy me-1"></i><span>Quote Templates</span>
                 </a>
             @endcan
+            @can('sales.boqs.view')
+                <a class="collapse-item" href="{{ route('admin.sales.boqs.index') }}">
+                    <i class="fas fa-ruler-combined me-1"></i><span>Bills of Quantities</span>
+                </a>
+            @endcan
 
             @can('sales.pricing_rules.view')
                 <a class="collapse-item" href="{{ route('admin.sales.pricing-rules.index') }}">
