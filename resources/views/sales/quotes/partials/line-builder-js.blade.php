@@ -358,7 +358,6 @@ $(document).ready(function(){
     new Sortable(document.getElementById('linesBody'), {
         animation: 150,
         handle: '.line-drag-handle',
-        filter: '.section-row',
         onEnd: reindexRows
     });
 
