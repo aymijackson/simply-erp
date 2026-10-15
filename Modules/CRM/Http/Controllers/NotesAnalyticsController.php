@@ -6,6 +6,9 @@ use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Modules\CRM\Models\Note;
+use Modules\CRM\Models\Customer;
+use Modules\CRM\Models\Lead;
+use Modules\CRM\Models\Opportunity;
 
 class NotesAnalyticsController extends BaseController
 {
@@ -16,6 +19,14 @@ class NotesAnalyticsController extends BaseController
 
     private function applyFilters($q, Request $r): void
     {
+        $q->whereHasMorph('notable', [Customer::class, Lead::class, Opportunity::class], function ($mq, $type) {
+            if ($type === Opportunity::class) {
+                $mq->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()));
+            } else {
+                $mq->whereIn('company_id', current_company_ids());
+            }
+        });
+
         if ($r->filled('author_id')) $q->where('author_id', $r->author_id);
 
         if ($r->filled('notable_type')) $q->where('notable_type', $r->notable_type);

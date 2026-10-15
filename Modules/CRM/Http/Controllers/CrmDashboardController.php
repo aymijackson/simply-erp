@@ -34,6 +34,45 @@ class CrmDashboardController extends BaseController
         return $q;
     }
 
+    /**
+     * Scope a raw query-builder query to the user's visible companies, via whichever
+     * company-bearing column/relation each table actually carries.
+     */
+    private function scopeCompany($q, string $table)
+    {
+        $companyIds = current_company_ids();
+
+        switch ($table) {
+            case 'customers':
+            case 'leads':
+                $q->whereIn('company_id', $companyIds);
+                break;
+            case 'opportunities':
+            case 'support_tickets':
+                $q->whereIn('customer_id', function ($sub) use ($companyIds) {
+                    $sub->from('customers')->select('id')->whereIn('company_id', $companyIds);
+                });
+                break;
+            case 'activities':
+                $q->whereIn('owner_id', function ($sub) use ($companyIds) {
+                    $sub->from('employees')->select('id')->whereIn('company_id', $companyIds);
+                });
+                break;
+            case 'interactions':
+                $q->whereIn('employee_id', function ($sub) use ($companyIds) {
+                    $sub->from('employees')->select('id')->whereIn('company_id', $companyIds);
+                });
+                break;
+            case 'notes':
+                $q->whereIn('author_id', function ($sub) use ($companyIds) {
+                    $sub->from('employees')->select('id')->whereIn('company_id', $companyIds);
+                });
+                break;
+        }
+
+        return $q;
+    }
+
     public function summary(Request $request)
     {
         $tables = [
@@ -59,38 +98,39 @@ class CrmDashboardController extends BaseController
         ];
 
         if ($tables['customers']) {
-            $q = DB::table('customers');
+            $q = $this->scopeCompany(DB::table('customers'), 'customers');
             $counts['customers'] = (int) $this->applyDate($q, $df)->count();
         }
         if ($tables['leads']) {
-            $q = DB::table('leads');
+            $q = $this->scopeCompany(DB::table('leads'), 'leads');
             $counts['leads'] = (int) $this->applyDate($q, $df)->count();
         }
         if ($tables['opportunities']) {
-            $q = DB::table('opportunities');
+            $q = $this->scopeCompany(DB::table('opportunities'), 'opportunities');
             $counts['opportunities'] = (int) $this->applyDate($q, $df)->count();
         }
         if ($tables['activities']) {
-            $q = DB::table('activities');
+            $q = $this->scopeCompany(DB::table('activities'), 'activities');
             $counts['activities'] = (int) $this->applyDate($q, $df)->count();
         }
         if ($tables['interactions']) {
-            $q = DB::table('interactions');
+            $q = $this->scopeCompany(DB::table('interactions'), 'interactions');
             $counts['interactions'] = (int) $this->applyDate($q, $df)->count();
         }
         if ($tables['notes']) {
-            $q = DB::table('notes');
+            $q = $this->scopeCompany(DB::table('notes'), 'notes');
             $counts['notes'] = (int) $this->applyDate($q, $df)->count();
         }
         if ($tables['support_tickets']) {
-            $q = DB::table('support_tickets');
+            $q = $this->scopeCompany(DB::table('support_tickets'), 'support_tickets');
             $counts['tickets'] = (int) $this->applyDate($q, $df)->count();
         }
 
         // Ticket health (if present)
         $ticketByStatus = [];
         if ($tables['support_tickets'] && $this->has('support_tickets')) {
-            $tq = DB::table('support_tickets')->select('status', DB::raw('COUNT(*) c'))->groupBy('status');
+            $tq = $this->scopeCompany(DB::table('support_tickets'), 'support_tickets')
+                ->select('status', DB::raw('COUNT(*) c'))->groupBy('status');
             $this->applyDate($tq, $df);
             $ticketByStatus = $tq->pluck('c','status')->toArray();
         }
@@ -98,7 +138,7 @@ class CrmDashboardController extends BaseController
         // Opportunity pipeline (count & value by stage)
         $oppByStage = [];
         if ($tables['opportunities']) {
-            $oq = DB::table('opportunities')
+            $oq = $this->scopeCompany(DB::table('opportunities'), 'opportunities')
                 ->select('stage', DB::raw('COUNT(*) c'), DB::raw('COALESCE(SUM(value),0) v'))
                 ->groupBy('stage');
             $this->applyDate($oq, $df);
@@ -138,7 +178,7 @@ class CrmDashboardController extends BaseController
 
         // Trend helper
         $trend = function(string $table) use ($df) {
-            $q = DB::table($table)
+            $q = $this->scopeCompany(DB::table($table), $table)
                 ->select(DB::raw("DATE(created_at) d"), DB::raw("COUNT(*) c"))
                 ->groupBy('d')->orderBy('d');
             $this->applyDate($q, $df);
@@ -154,7 +194,7 @@ class CrmDashboardController extends BaseController
         // Top customers by engagement (notes+interactions+activities+opps+tickets)
         $topCustomers = [];
         if ($tables['customers']) {
-            $base = DB::table('customers')->select([
+            $base = $this->scopeCompany(DB::table('customers'), 'customers')->select([
                 'customers.id','customers.name','customers.email','customers.phone',
                 DB::raw('0 as notes_count'),
                 DB::raw('0 as interactions_count'),

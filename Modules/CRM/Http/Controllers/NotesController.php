@@ -5,6 +5,9 @@ namespace Modules\CRM\Http\Controllers;
 use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Modules\CRM\Models\Note;
+use Modules\CRM\Models\Customer;
+use Modules\CRM\Models\Lead;
+use Modules\CRM\Models\Opportunity;
 use Modules\HRM\Models\Employee;
 use Yajra\DataTables\Facades\DataTables;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +18,30 @@ class NotesController extends BaseController
     {
         $employees = Employee::select('id','first_name','last_name')->orderBy('first_name')->get();
         return view('crm.notes.index', compact('employees'));
+    }
+
+    private function notableCompanyId($notable): ?int
+    {
+        return $notable instanceof Opportunity
+            ? $notable->customer?->company_id
+            : $notable?->company_id;
+    }
+
+    protected function authorizeCompany(Note $note): void
+    {
+        $notable = $note->notable;
+        abort_unless($notable && in_array((int) $this->notableCompanyId($notable), current_company_ids(), true), 404);
+    }
+
+    private function scopeNotableQuery($query): void
+    {
+        $query->whereHasMorph('notable', [Customer::class, Lead::class, Opportunity::class], function ($q, $type) {
+            if ($type === Opportunity::class) {
+                $q->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()));
+            } else {
+                $q->whereIn('company_id', current_company_ids());
+            }
+        });
     }
 
     /**
@@ -38,6 +65,7 @@ class NotesController extends BaseController
 
         case 'Modules\\CRM\\Models\\Lead':
             $query->select('id', DB::raw("CONCAT(lead_name, IFNULL(CONCAT(' - ', email), '')) AS text"))
+                ->whereIn('company_id', current_company_ids())
                 ->when($q !== '', function ($qq) use ($q) {
                     $qq->where('lead_name', 'like', "%{$q}%")
                        ->orWhere('email', 'like', "%{$q}%")
@@ -47,6 +75,7 @@ class NotesController extends BaseController
 
         case 'Modules\\CRM\\Models\\Opportunity':
             $query->select('id', DB::raw("CONCAT(title, ' (', FORMAT(value,2), ')') AS text"))
+                ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
                 ->when($q !== '', function ($qq) use ($q) {
                     $qq->where('title', 'like', "%{$q}%");
                 });
@@ -64,6 +93,8 @@ class NotesController extends BaseController
     $query = Note::query()
         ->with(['notable', 'author'])
         ->select('notes.*');
+
+    $this->scopeNotableQuery($query);
 
     // Filters
     if ($request->filled('notable_type')) {
@@ -150,9 +181,11 @@ class NotesController extends BaseController
             'notable_id'   => 'required|integer',
         ]);
 
-        // ensure notable exists
+        // ensure notable exists and is within an accessible company
         $model = $data['notable_type'];
-        abort_unless((new $model)->whereKey($data['notable_id'])->exists(), 422, 'Selected record not found.');
+        $notable = (new $model)->whereKey($data['notable_id'])->first();
+        abort_unless($notable, 422, 'Selected record not found.');
+        abort_unless(in_array((int) $this->notableCompanyId($notable), current_company_ids(), true), 422, 'Selected record not found.');
 
         $note = Note::create($data);
 
@@ -177,6 +210,8 @@ class NotesController extends BaseController
 {
     $note = Note::findOrFail($id);
 
+    $this->authorizeCompany($note);
+
     $data = $request->validate([
         'subject'      => 'required|string|max:255',
         'content'      => 'required|string',
@@ -185,9 +220,11 @@ class NotesController extends BaseController
         'notable_id'   => 'required|integer',
     ]);
 
-    // ensure notable exists
+    // ensure notable exists and is within an accessible company
     $model = $data['notable_type'];
-    abort_unless((new $model)->whereKey($data['notable_id'])->exists(), 422, 'Selected record not found.');
+    $notable = (new $model)->whereKey($data['notable_id'])->first();
+    abort_unless($notable, 422, 'Selected record not found.');
+    abort_unless(in_array((int) $this->notableCompanyId($notable), current_company_ids(), true), 422, 'Selected record not found.');
 
     $before = $note->only(['subject','content','author_id','notable_type','notable_id']);
 
@@ -210,6 +247,8 @@ class NotesController extends BaseController
 
     public function destroy(Note $note)
     {
+        $this->authorizeCompany($note);
+
         $snapshot = [
             'id' => $note->id,
             'subject' => $note->subject,
@@ -238,15 +277,19 @@ class NotesController extends BaseController
             'ids.*' => 'integer|exists:notes,id',
         ]);
 
-        $count = Note::whereIn('id', $data['ids'])->count();
-        Note::whereIn('id', $data['ids'])->delete();
+        $scoped = Note::whereIn('id', $data['ids']);
+        $this->scopeNotableQuery($scoped);
+        $ids = $scoped->pluck('id');
+
+        $count = $ids->count();
+        Note::whereIn('id', $ids)->delete();
 
         $this->audit(
             module: 'crm',
             action: 'notes.bulk_deleted',
             description: "Bulk deleted {$count} note(s).",
             subject: null,
-            meta: ['ids' => $data['ids'], 'count' => $count]
+            meta: ['ids' => $ids->all(), 'count' => $count]
         );
 
         return response()->json(['message' => 'Selected notes deleted successfully.']);

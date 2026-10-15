@@ -16,6 +16,8 @@ class ActivityAnalyticsController extends BaseController
 
     private function applyFilters($q, Request $r): void
     {
+        $q->whereHas('owner', fn ($o) => $o->whereIn('company_id', current_company_ids()));
+
         if ($r->filled('owner_id'))       $q->where('owner_id', $r->owner_id);
         if ($r->filled('status'))         $q->where('status', $r->status);
         if ($r->filled('activity_type'))  $q->where('activity_type', $r->activity_type);

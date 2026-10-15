@@ -24,8 +24,15 @@ class SupportTicketsController extends BaseController
         return view('crm.support-tickets.index', compact('employees'));
     }
 
+    protected function authorizeCompany(SupportTicket $ticket): void
+    {
+        abort_unless(in_array((int) $ticket->customer?->company_id, current_company_ids(), true), 404);
+    }
+
     public function show(SupportTicket $ticket)
     {
+        $this->authorizeCompany($ticket);
+
         $ticket->load(['customer','assignee','creator','comments.author','attachments.uploader']);
 
         $employees = Employee::select('id','first_name','last_name')
@@ -39,7 +46,8 @@ class SupportTicketsController extends BaseController
     {
         $query = SupportTicket::query()
             ->with(['customer','assignee'])
-            ->select('support_tickets.*');
+            ->select('support_tickets.*')
+            ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()));
 
         if ($request->filled('status')) $query->where('status', $request->status);
         if ($request->filled('priority')) $query->where('priority', $request->priority);
@@ -105,7 +113,7 @@ class SupportTicketsController extends BaseController
             'priority'    => 'required|in:low,medium,high,urgent',
             'channel'     => 'nullable|in:web,email,phone,whatsapp,other',
             'category'    => 'nullable|in:billing,technical,account,other',
-            'customer_id' => 'required|exists:customers,id',
+            'customer_id' => ['required', \Illuminate\Validation\Rule::exists('customers','id')->whereIn('company_id', user_company_ids())],
             'assigned_to' => 'nullable|exists:employees,id',
         ]);
 
@@ -129,6 +137,8 @@ class SupportTicketsController extends BaseController
 
     public function update(Request $request, SupportTicket $ticket)
     {
+        $this->authorizeCompany($ticket);
+
         $data = $request->validate([
             'subject'     => 'required|string|max:255',
             'description' => 'required|string',
@@ -136,7 +146,7 @@ class SupportTicketsController extends BaseController
             'priority'    => 'required|in:low,medium,high,urgent',
             'channel'     => 'nullable|in:web,email,phone,whatsapp,other',
             'category'    => 'nullable|in:billing,technical,sales,other',
-            'customer_id' => 'required|exists:customers,id',
+            'customer_id' => ['required', \Illuminate\Validation\Rule::exists('customers','id')->whereIn('company_id', user_company_ids())],
             'assigned_to' => 'nullable|exists:employees,id',
         ]);
 
@@ -157,6 +167,8 @@ class SupportTicketsController extends BaseController
 
     public function destroy(SupportTicket $ticket)
     {
+        $this->authorizeCompany($ticket);
+
         $snapshot = $ticket->only(['id','ticket_no','subject','status','priority','customer_id','assigned_to']);
         $ticket->delete();
 
@@ -178,15 +190,19 @@ class SupportTicketsController extends BaseController
             'ids.*' => 'integer|exists:support_tickets,id',
         ]);
 
-        $count = SupportTicket::whereIn('id', $data['ids'])->count();
-        SupportTicket::whereIn('id', $data['ids'])->delete();
+        $ids = SupportTicket::whereIn('id', $data['ids'])
+            ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
+            ->pluck('id');
+
+        $count = $ids->count();
+        SupportTicket::whereIn('id', $ids)->delete();
 
         $this->audit(
             module: 'crm',
             action: 'support_tickets.bulk_deleted',
             description: "Bulk deleted {$count} ticket(s).",
             subject: null,
-            meta: ['ids' => $data['ids'], 'count' => $count]
+            meta: ['ids' => $ids->all(), 'count' => $count]
         );
 
         return response()->json(['message' => 'Selected tickets deleted successfully.']);
@@ -194,6 +210,8 @@ class SupportTicketsController extends BaseController
 
     public function addComment(Request $request, SupportTicket $ticket)
     {
+        $this->authorizeCompany($ticket);
+
         $data = $request->validate([
             'message' => 'required|string',
             'author_id' => 'required|exists:employees,id',
@@ -214,6 +232,8 @@ class SupportTicketsController extends BaseController
 
     public function addAttachment(Request $request, SupportTicket $ticket)
     {
+        $this->authorizeCompany($ticket);
+
         $data = $request->validate([
             'file' => 'required|file|max:5120', // 5MB
             'uploaded_by' => 'required|exists:employees,id',
@@ -244,6 +264,8 @@ class SupportTicketsController extends BaseController
 
     public function deleteAttachment(SupportTicket $ticket, SupportTicketAttachment $attachment)
     {
+        $this->authorizeCompany($ticket);
+
         abort_unless($attachment->ticket_id === $ticket->id, 404);
 
         if ($attachment->file_path) {
@@ -464,6 +486,8 @@ class SupportTicketsController extends BaseController
     // ---------------------------
     private function applyAnalyticsFilters($query, Request $request): void
     {
+        $query->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()));
+
         if ($request->filled('status')) $query->where('status', $request->status);
         if ($request->filled('priority')) $query->where('priority', $request->priority);
         if ($request->filled('assigned_to')) $query->where('assigned_to', $request->assigned_to);

@@ -6,6 +6,9 @@ use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Modules\CRM\Models\Interaction;
+use Modules\CRM\Models\Customer;
+use Modules\CRM\Models\Lead;
+use Modules\CRM\Models\Opportunity;
 use Modules\HRM\Models\Employee;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -18,6 +21,30 @@ class InteractionsController extends BaseController
             ->get();
 
         return view('crm.interactions.index', compact('employees'));
+    }
+
+    private function interactableCompanyId($interactable): ?int
+    {
+        return $interactable instanceof Opportunity
+            ? $interactable->customer?->company_id
+            : $interactable?->company_id;
+    }
+
+    protected function authorizeCompany(Interaction $interaction): void
+    {
+        $interactable = $interaction->interactable;
+        abort_unless($interactable && in_array((int) $this->interactableCompanyId($interactable), current_company_ids(), true), 404);
+    }
+
+    private function scopeInteractableQuery($query): void
+    {
+        $query->whereHasMorph('interactable', [Customer::class, Lead::class, Opportunity::class], function ($q, $type) {
+            if ($type === Opportunity::class) {
+                $q->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()));
+            } else {
+                $q->whereIn('company_id', current_company_ids());
+            }
+        });
     }
 
     /**
@@ -43,6 +70,7 @@ class InteractionsController extends BaseController
 
             case 'Modules\\CRM\\Models\\Lead':
                 $query->select('id', DB::raw("CONCAT(lead_name, IFNULL(CONCAT(' - ', email), '')) AS text"))
+                    ->whereIn('company_id', current_company_ids())
                     ->when($q !== '', function ($qq) use ($q) {
                         $qq->where('lead_name', 'like', "%{$q}%")
                            ->orWhere('email', 'like', "%{$q}%")
@@ -52,6 +80,7 @@ class InteractionsController extends BaseController
 
             case 'Modules\\CRM\\Models\\Opportunity':
                 $query->select('id', DB::raw("CONCAT(title, ' (', FORMAT(value,2), ')') AS text"))
+                    ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
                     ->when($q !== '', function ($qq) use ($q) {
                         $qq->where('title', 'like', "%{$q}%");
                     });
@@ -66,6 +95,8 @@ class InteractionsController extends BaseController
         $query = Interaction::query()
             ->with(['interactable', 'employee'])
             ->select('interactions.*');
+
+        $this->scopeInteractableQuery($query);
 
         // Filters
         if ($request->filled('interactable_type')) {
@@ -165,9 +196,11 @@ class InteractionsController extends BaseController
             'interactable_id'    => 'required|integer',
         ]);
 
-        // ensure interactable exists
+        // ensure interactable exists and is within an accessible company
         $model = $data['interactable_type'];
-        abort_unless((new $model)->whereKey($data['interactable_id'])->exists(), 422, 'Selected record not found.');
+        $interactable = (new $model)->whereKey($data['interactable_id'])->first();
+        abort_unless($interactable, 422, 'Selected record not found.');
+        abort_unless(in_array((int) $this->interactableCompanyId($interactable), current_company_ids(), true), 422, 'Selected record not found.');
 
         $interaction = Interaction::create($data);
 
@@ -191,6 +224,8 @@ class InteractionsController extends BaseController
 
     public function update(Request $request, Interaction $interaction)
     {
+        $this->authorizeCompany($interaction);
+
         $data = $request->validate([
             'subject'            => 'required|string|max:255',
             'details'            => 'nullable|string',
@@ -202,7 +237,9 @@ class InteractionsController extends BaseController
         ]);
 
         $model = $data['interactable_type'];
-        abort_unless((new $model)->whereKey($data['interactable_id'])->exists(), 422, 'Selected record not found.');
+        $interactable = (new $model)->whereKey($data['interactable_id'])->first();
+        abort_unless($interactable, 422, 'Selected record not found.');
+        abort_unless(in_array((int) $this->interactableCompanyId($interactable), current_company_ids(), true), 422, 'Selected record not found.');
 
         $before = $interaction->only([
             'subject','details','interaction_type','interaction_date','employee_id','interactable_type','interactable_id'
@@ -227,6 +264,8 @@ class InteractionsController extends BaseController
 
     public function destroy(Interaction $interaction)
     {
+        $this->authorizeCompany($interaction);
+
         $snapshot = $interaction->only([
             'id','subject','interaction_type','interaction_date','employee_id','interactable_type','interactable_id'
         ]);
@@ -251,15 +290,19 @@ class InteractionsController extends BaseController
             'ids.*' => 'integer|exists:interactions,id',
         ]);
 
-        $count = Interaction::whereIn('id', $data['ids'])->count();
-        Interaction::whereIn('id', $data['ids'])->delete();
+        $scoped = Interaction::whereIn('id', $data['ids']);
+        $this->scopeInteractableQuery($scoped);
+        $ids = $scoped->pluck('id');
+
+        $count = $ids->count();
+        Interaction::whereIn('id', $ids)->delete();
 
         $this->audit(
             module: 'crm',
             action: 'interactions.bulk_deleted',
             description: "Bulk deleted {$count} interaction(s).",
             subject: null,
-            meta: ['ids' => $data['ids'], 'count' => $count]
+            meta: ['ids' => $ids->all(), 'count' => $count]
         );
 
         return response()->json(['message' => 'Selected interactions deleted successfully.']);

@@ -20,6 +20,11 @@ class ActivityController extends Controller
         return view('crm.activities.index', compact('employees'));
     }
 
+    protected function authorizeCompany(Activity $activity): void
+    {
+        abort_unless(in_array((int) $activity->owner?->company_id, current_company_ids(), true), 404);
+    }
+
     public function datatable(Request $request)
     {
         $q = Activity::query()
@@ -28,6 +33,7 @@ class ActivityController extends Controller
                 'creator:id,name',
                 'updater:id,name',
             ])
+            ->whereHas('owner', fn ($o) => $o->whereIn('company_id', current_company_ids()))
             ->select('activities.*')
             ->latest('activities.id');
 
@@ -93,7 +99,7 @@ class ActivityController extends Controller
             'activity_type' => ['required', Rule::in(['call','meeting','email','task'])],
             'due_date'      => ['required','date'],
             'status'        => ['required', Rule::in(['pending','completed','overdue'])],
-            'owner_id'      => ['required','exists:employees,id'],
+            'owner_id'      => ['required', Rule::exists('employees','id')->whereIn('company_id', user_company_ids())],
             'related_type'  => ['nullable','string'],
             'related_id'    => ['nullable','integer'],
         ]);
@@ -122,13 +128,15 @@ class ActivityController extends Controller
 
     public function update(Request $request, Activity $activity)
     {
+        $this->authorizeCompany($activity);
+
         $data = $request->validate([
             'subject'       => ['required','string','max:255'],
             'description'   => ['nullable','string'],
             'activity_type' => ['required', Rule::in(['call','meeting','email','task'])],
             'due_date'      => ['required','date'],
             'status'        => ['required', Rule::in(['pending','completed','overdue'])],
-            'owner_id'      => ['required','exists:employees,id'],
+            'owner_id'      => ['required', Rule::exists('employees','id')->whereIn('company_id', user_company_ids())],
             'related_type'  => ['nullable','string'],
             'related_id'    => ['nullable','integer'],
         ]);
@@ -161,6 +169,8 @@ class ActivityController extends Controller
 
     public function destroy(Activity $activity)
     {
+        $this->authorizeCompany($activity);
+
         $meta = $activity->only([
             'id','subject','activity_type','status','due_date','owner_id','related_type','related_id','created_by','updated_by'
         ]);
@@ -184,9 +194,13 @@ class ActivityController extends Controller
             'ids.*' => ['integer','exists:activities,id'],
         ]);
 
-        $rows = Activity::whereIn('id', $data['ids'])->get(['id','subject','status','activity_type','due_date']);
+        $ids = Activity::whereIn('id', $data['ids'])
+            ->whereHas('owner', fn ($o) => $o->whereIn('company_id', current_company_ids()))
+            ->pluck('id');
 
-        Activity::whereIn('id', $data['ids'])->delete();
+        $rows = Activity::whereIn('id', $ids)->get(['id','subject','status','activity_type','due_date']);
+
+        Activity::whereIn('id', $ids)->delete();
 
         $this->audit(
             action: 'bulk_deleted',

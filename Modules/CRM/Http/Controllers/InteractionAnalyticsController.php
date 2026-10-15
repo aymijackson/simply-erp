@@ -6,6 +6,9 @@ use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Modules\CRM\Models\Interaction;
+use Modules\CRM\Models\Customer;
+use Modules\CRM\Models\Lead;
+use Modules\CRM\Models\Opportunity;
 
 class InteractionAnalyticsController extends BaseController
 {
@@ -16,6 +19,14 @@ class InteractionAnalyticsController extends BaseController
 
     private function applyFilters($q, Request $r): void
     {
+        $q->whereHasMorph('interactable', [Customer::class, Lead::class, Opportunity::class], function ($mq, $type) {
+            if ($type === Opportunity::class) {
+                $mq->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()));
+            } else {
+                $mq->whereIn('company_id', current_company_ids());
+            }
+        });
+
         if ($r->filled('employee_id')) $q->where('employee_id', $r->employee_id);
         if ($r->filled('interaction_type')) $q->where('interaction_type', $r->interaction_type);
 
