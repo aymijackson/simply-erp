@@ -30,6 +30,7 @@ class User extends Authenticatable
         'theme_mode',
         'theme_accent',
         'theme_sidebar',
+        'company_id',
     ];
 
     /**
@@ -64,7 +65,18 @@ class User extends Authenticatable
     {
         return $this->belongsTo(\App\Models\Company::class, 'company_id');
     }
-    
+
+    /**
+     * Companies this user has been granted visibility into, BEYOND their
+     * home company (company_id) - see user_company_ids() in
+     * app/Support/helpers.php for the full combined visibility set.
+     */
+    public function companies()
+    {
+        return $this->belongsToMany(\App\Models\Company::class)->withPivot('is_default')->withTimestamps();
+    }
+
+
     public function auditLogs()
     {
         return $this->hasMany(AuditLog::class);

@@ -45,6 +45,11 @@ class Project extends Model
         return $this->belongsTo(Customer::class, 'client_id');
     }
 
+    public function company()
+    {
+        return $this->belongsTo(\App\Models\Company::class, 'company_id');
+    }
+
     public function salesQuote()
     {
         return $this->belongsTo(\Modules\Sales\Models\SalesQuote::class, 'sales_quote_id');

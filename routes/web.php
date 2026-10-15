@@ -209,6 +209,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
 
     Route::get('search', [\App\Http\Controllers\GlobalSearchController::class, 'search'])->name('search');
 
+    Route::put('company-context', [\App\Http\Controllers\CompanyContextController::class, 'switch'])
+        ->name('company-context.switch');
+
     Route::get('companies/search', [LocationController::class, 'getCompanies'])->name('companies.search');
     Route::get('countries/search', [LocationController::class, 'searchCountries'])->name('countries.search');
     Route::get('states/search', [LocationController::class, 'searchStates'])->name('states.search');

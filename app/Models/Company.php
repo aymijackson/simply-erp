@@ -60,10 +60,27 @@ class Company extends Model
     {
         return $this->hasOne(\Modules\Finance\Models\AccountMapping::class, 'company_id', 'id');
     }
-    
+
     public function financeAccounts()
     {
         return $this->hasMany(\Modules\Finance\Models\FinanceAccount::class, 'company_id', 'id');
+    }
+
+    /**
+     * Users whose home company (company_id) is this company.
+     */
+    public function homeUsers()
+    {
+        return $this->hasMany(User::class, 'company_id');
+    }
+
+    /**
+     * Users granted additional visibility into this company (beyond
+     * their home company) via the company_user pivot.
+     */
+    public function users()
+    {
+        return $this->belongsToMany(User::class)->withPivot('is_default')->withTimestamps();
     }
 
 }

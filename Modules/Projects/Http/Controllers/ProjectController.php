@@ -18,11 +18,9 @@ class ProjectController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $query = Project::query()
-            ->with(['client:id,name', 'projectManager:id,name', 'location:id,name'])
-            ->where('company_id', $companyId)
+            ->with(['client:id,name', 'projectManager:id,name', 'location:id,name', 'company:id,name'])
+            ->whereIn('company_id', current_company_ids())
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
             ->when($request->filled('priority'), fn($q) => $q->where('priority', $request->priority))
             ->when($request->filled('date_from'), fn($q) => $q->whereDate('start_date', '>=', $request->date_from))
@@ -71,6 +69,8 @@ class ProjectController extends Controller
                 'id'                 => $row->id,
                 'project_code'       => $row->project_code,
                 'project_name'       => $row->project_name,
+                'company_id'         => $row->company_id,
+                'company_label'      => $row->company->name ?? null,
                 'client_id'          => $row->client_id,
                 'client_label'       => $row->client->name ?? null,
                 'location_id'        => $row->location_id,
@@ -96,6 +96,7 @@ class ProjectController extends Controller
                 'id'             => $row->id,
                 'project_code'   => e($row->project_code),
                 'project_name'   => e($row->project_name),
+                'company'        => e($row->company->name ?? '—'),
                 'client'         => e($row->client->name ?? '—'),
                 'location'       => e($row->location->name ?? '—'),
                 'project_manager'=> e($row->projectManager->name ?? '—'),
@@ -119,13 +120,11 @@ class ProjectController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $data = $this->validateProject($request);
 
         $project = Project::create([
-            'company_id'         => $companyId,
-            'project_code'       => $data['project_code'] ?: $this->generateProjectCode(),
+            'company_id'         => $data['company_id'] ?? current_company_id(),
+            'project_code'       => ($data['project_code'] ?? null) ?: $this->generateProjectCode(),
             'project_name'       => $data['project_name'],
             'client_id'          => $data['client_id'] ?? null,
             'location_id'        => $data['location_id'] ?? null,
@@ -150,13 +149,12 @@ class ProjectController extends Controller
 
     public function update(Request $request, $id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
-        $project = Project::where('company_id', $companyId)->findOrFail($id);
+        $project = Project::whereIn('company_id', current_company_ids())->findOrFail($id);
 
         $data = $this->validateProject($request, $project->id);
 
         $project->update([
+            'company_id'         => $data['company_id'] ?? $project->company_id,
             'project_code'       => $data['project_code'] ?? $project->project_code,
             'project_name'       => $data['project_name'],
             'client_id'          => $data['client_id'] ?? null,
@@ -180,9 +178,7 @@ class ProjectController extends Controller
 
     public function destroy($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
-        $project = Project::where('company_id', $companyId)->findOrFail($id);
+        $project = Project::whereIn('company_id', current_company_ids())->findOrFail($id);
         $project->delete();
 
         return response()->json([
@@ -226,11 +222,10 @@ class ProjectController extends Controller
 
     public function lookupLocations(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
 
         $rows = \App\Models\Location::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
             ->orderBy('name')
             ->limit(30)
@@ -248,6 +243,7 @@ class ProjectController extends Controller
         return Validator::make($request->all(), [
             'project_code'       => ['nullable', 'string', 'max:50', 'unique:projects,project_code,' . ($id ?: 'NULL') . ',id,deleted_at,NULL'],
             'project_name'       => ['required', 'string', 'max:255'],
+            'company_id'         => ['nullable', 'integer', \Illuminate\Validation\Rule::in(user_company_ids())],
             'client_id'          => ['nullable', 'integer', 'exists:customers,id'],
             'location_id'        => ['nullable', 'integer', 'exists:locations,id'],
             'project_manager_id' => ['nullable', 'integer', 'exists:users,id'],

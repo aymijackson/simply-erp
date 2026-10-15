@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Module;
+use App\Models\Company;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -18,8 +19,9 @@ class UserController extends Controller
         $roles       = Role::query()->select('id','name')->orderBy('name')->get();
         $permissions = Permission::query()->select('id','name')->orderBy('name')->get();
         $modules     = Module::query()->select('id','name')->orderBy('name')->get();
+        $companies   = Company::query()->select('id','name')->orderBy('name')->get();
 
-        return view('users.index', compact('roles','permissions','modules'));
+        return view('users.index', compact('roles','permissions','modules','companies'));
     }
 
     public function select2(Request $request)
@@ -165,45 +167,52 @@ class UserController extends Controller
             'name'        => ['required','string','max:255'],
             'email'       => ['required','email','max:255', Rule::unique('users','email')],
             'password'    => ['required','string','min:6','confirmed'],
-    
+
             'roles'       => ['nullable','array'],
             'roles.*'     => ['integer', Rule::exists('roles','id')],
-    
+
             'permissions'   => ['nullable','array'],
             'permissions.*' => ['integer', Rule::exists('permissions','id')],
-    
+
             'modules'     => ['nullable','array'],
             'modules.*'   => ['integer', Rule::exists('modules','id')],
-    
+
+            'company_id'  => ['nullable','integer', Rule::exists('companies','id')],
+            'companies'     => ['nullable','array'],
+            'companies.*'   => ['integer', Rule::exists('companies','id')],
+
             'can_access_erp'   => ['nullable','boolean'],
             'can_access_admin' => ['nullable','boolean'],
         ]);
-    
+
         $data['can_access_erp']   = $request->boolean('can_access_erp');
         $data['can_access_admin'] = $request->boolean('can_access_admin');
-    
+
         $user = User::create([
             'name'             => $data['name'],
             'email'            => $data['email'],
             'password'         => Hash::make($data['password']),
             'can_access_erp'   => $data['can_access_erp'],
             'can_access_admin' => $data['can_access_admin'],
+            'company_id'       => $data['company_id'] ?? null,
         ]);
-    
+
         $roleIds   = $request->input('roles', []);
         $permIds   = $request->input('permissions', []);
         $moduleIds = $request->input('modules', []);
-    
+        $companyIds = $request->input('companies', []);
+
         $roleNames = Role::whereIn('id', $roleIds)->pluck('name')->all();
         $permNames = Permission::whereIn('id', $permIds)->pluck('name')->all();
-    
+
         $user->syncRoles($roleNames);
         $user->syncPermissions($permNames);
         $user->modules()->sync($moduleIds);
-    
+        $user->companies()->sync($companyIds);
+
         // (optional) load for audit snapshot
-        $user->load(['modules:id,name']);
-    
+        $user->load(['modules:id,name', 'companies:id,name']);
+
         // audit: created
         $this->audit(
             action: 'created',
@@ -218,29 +227,32 @@ class UserController extends Controller
                 'roles'            => $roleNames,
                 'permissions'      => $permNames,
                 'modules'          => $user->modules->pluck('name')->sort()->values()->all(),
+                'home_company_id'  => $user->company_id,
+                'companies'        => $user->companies->pluck('name')->sort()->values()->all(),
             ]
         );
-    
+
         return response()->json(['message' => 'User created successfully!']);
     }
 
     
     public function edit($id)
     {
-        $user = User::with(['roles:id','permissions:id','modules:id'])->findOrFail($id);
-    
+        $user = User::with(['roles:id','permissions:id','modules:id','companies:id'])->findOrFail($id);
+
         return response()->json([
-            'user' => $user->only('id','name','email','can_access_erp','can_access_admin'),
+            'user' => $user->only('id','name','email','can_access_erp','can_access_admin','company_id'),
             'userRoleIds'   => $user->roles->pluck('id')->values(),
             'userPermIds'   => $user->permissions->pluck('id')->values(),
             'userModuleIds' => $user->modules->pluck('id')->values(),
+            'userCompanyIds' => $user->companies->pluck('id')->values(),
         ]);
     }
     
     public function update(Request $request, $id)
     {
-        $user = User::with(['roles:id,name', 'permissions:id,name', 'modules:id,name'])->findOrFail($id);
-    
+        $user = User::with(['roles:id,name', 'permissions:id,name', 'modules:id,name', 'companies:id,name'])->findOrFail($id);
+
         // BEFORE snapshot
         $before = [
             'id'               => $user->id,
@@ -251,58 +263,69 @@ class UserController extends Controller
             'roles'            => $user->roles->pluck('name')->sort()->values()->all(),
             'permissions'      => $user->permissions->pluck('name')->sort()->values()->all(),
             'modules'          => $user->modules->pluck('name')->sort()->values()->all(),
+            'home_company_id'  => $user->company_id,
+            'companies'        => $user->companies->pluck('name')->sort()->values()->all(),
         ];
-    
+
         $data = $request->validate([
             'name'        => ['required','string','max:255'],
             'email'       => ['required','email','max:255', Rule::unique('users','email')->ignore($user->id)],
-    
+
             'roles'       => ['nullable','array'],
             'roles.*'     => ['integer', Rule::exists('roles','id')],
-    
+
             'permissions'   => ['nullable','array'],
             'permissions.*' => ['integer', Rule::exists('permissions','id')],
-    
+
             'modules'     => ['nullable','array'],
             'modules.*'   => ['integer', Rule::exists('modules','id')],
-    
+
+            'company_id'  => ['nullable','integer', Rule::exists('companies','id')],
+            'companies'     => ['nullable','array'],
+            'companies.*'   => ['integer', Rule::exists('companies','id')],
+
             'can_access_erp'   => ['nullable','boolean'],
             'can_access_admin' => ['nullable','boolean'],
         ]);
-    
+
         // normalize booleans
         $data['can_access_erp']   = $request->boolean('can_access_erp');
         $data['can_access_admin'] = $request->boolean('can_access_admin');
-    
+
         // update core fields
         $user->update([
             'name'             => $data['name'],
             'email'            => $data['email'],
             'can_access_erp'   => $data['can_access_erp'],
             'can_access_admin' => $data['can_access_admin'],
+            'company_id'       => $data['company_id'] ?? null,
         ]);
-    
+
         // sync relationships
         $roleIds   = $request->input('roles', []);
         $permIds   = $request->input('permissions', []);
         $moduleIds = $request->input('modules', []);
-    
+        $companyIds = $request->input('companies', []);
+
         $roleNames = Role::whereIn('id', $roleIds)->pluck('name')->all();
         $permNames = Permission::whereIn('id', $permIds)->pluck('name')->all();
-    
+
         $user->syncRoles($roleNames);
         $user->syncPermissions($permNames);
         $user->modules()->sync($moduleIds);
-    
+        $user->companies()->sync($companyIds);
+
         // AFTER snapshot
-        $user->load(['roles:id,name', 'permissions:id,name', 'modules:id,name']);
-    
+        $user->load(['roles:id,name', 'permissions:id,name', 'modules:id,name', 'companies:id,name']);
+
         $after = [
             'id'               => $user->id,
             'name'             => $user->name,
             'email'            => $user->email,
             'can_access_erp'   => (bool) $user->can_access_erp,
             'can_access_admin' => (bool) $user->can_access_admin,
+            'home_company_id'  => $user->company_id,
+            'companies'        => $user->companies->pluck('name')->sort()->values()->all(),
             'roles'            => $user->roles->pluck('name')->sort()->values()->all(),
             'permissions'      => $user->permissions->pluck('name')->sort()->values()->all(),
             'modules'          => $user->modules->pluck('name')->sort()->values()->all(),
@@ -311,12 +334,12 @@ class UserController extends Controller
         // DIFF (what changed)
         $changes = [];
     
-        foreach (['name','email','can_access_erp','can_access_admin'] as $k) {
+        foreach (['name','email','can_access_erp','can_access_admin','home_company_id'] as $k) {
             if (($before[$k] ?? null) !== ($after[$k] ?? null)) {
                 $changes[$k] = ['from' => $before[$k] ?? null, 'to' => $after[$k] ?? null];
             }
         }
-    
+
         $changes['roles'] = [
             'added'   => array_values(array_diff($after['roles'], $before['roles'])),
             'removed' => array_values(array_diff($before['roles'], $after['roles'])),
@@ -329,16 +352,22 @@ class UserController extends Controller
             'added'   => array_values(array_diff($after['modules'], $before['modules'])),
             'removed' => array_values(array_diff($before['modules'], $after['modules'])),
         ];
-    
+        $changes['companies'] = [
+            'added'   => array_values(array_diff($after['companies'], $before['companies'])),
+            'removed' => array_values(array_diff($before['companies'], $after['companies'])),
+        ];
+
         // (Optional) if nothing changed, keep it clean
         $hasAnyChange =
             count($changes) > 0 &&
             (
                 isset($changes['name']) || isset($changes['email']) ||
                 isset($changes['can_access_erp']) || isset($changes['can_access_admin']) ||
+                isset($changes['home_company_id']) ||
                 !empty($changes['roles']['added']) || !empty($changes['roles']['removed']) ||
                 !empty($changes['permissions']['added']) || !empty($changes['permissions']['removed']) ||
-                !empty($changes['modules']['added']) || !empty($changes['modules']['removed'])
+                !empty($changes['modules']['added']) || !empty($changes['modules']['removed']) ||
+                !empty($changes['companies']['added']) || !empty($changes['companies']['removed'])
             );
     
         $this->audit(

@@ -47,17 +47,29 @@
                             </select>
                         </div>
 
-                        <div class="col-md-4">
+                        @php $projectCompanies = \App\Models\Company::whereIn('id', user_company_ids())->orderBy('name')->get(['id', 'name']); @endphp
+                        @if($projectCompanies->count() > 1)
+                        <div class="col-md-3">
+                            <label class="text-muted small">Company</label>
+                            <select class="form-control" id="company_id" name="company_id">
+                                @foreach($projectCompanies as $pc)
+                                    <option value="{{ $pc->id }}">{{ $pc->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        @endif
+
+                        <div class="{{ $projectCompanies->count() > 1 ? 'col-md-3' : 'col-md-4' }}">
                             <label class="text-muted small">Client</label>
                             <select class="form-control" id="client_id" name="client_id" style="width:100%"></select>
                         </div>
 
-                        <div class="col-md-4">
+                        <div class="{{ $projectCompanies->count() > 1 ? 'col-md-3' : 'col-md-4' }}">
                             <label class="text-muted small">Location</label>
                             <select class="form-control" id="location_id" name="location_id" style="width:100%"></select>
                         </div>
 
-                        <div class="col-md-4">
+                        <div class="{{ $projectCompanies->count() > 1 ? 'col-md-3' : 'col-md-4' }}">
                             <label class="text-muted small">Project Manager</label>
                             <select class="form-control" id="project_manager_id" name="project_manager_id" style="width:100%"></select>
                         </div>

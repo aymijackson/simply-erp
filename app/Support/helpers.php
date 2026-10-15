@@ -53,6 +53,71 @@ if (! function_exists('pdf_company_branding')) {
     }
 }
 
+if (! function_exists('user_company_ids')) {
+    /**
+     * Full set of company IDs a user is allowed to see: their home
+     * company (users.company_id) plus any companies granted via the
+     * company_user pivot. Assigning additional companies only ever adds
+     * access - the home company is always included.
+     */
+    function user_company_ids(?\App\Models\User $user = null): array
+    {
+        $user = $user ?: auth()->user();
+        if (! $user) {
+            return [];
+        }
+
+        $ids = $user->companies()->pluck('companies.id')->all();
+        if ($user->company_id) {
+            $ids[] = $user->company_id;
+        }
+
+        return array_values(array_unique($ids));
+    }
+}
+
+if (! function_exists('current_company_ids')) {
+    /**
+     * Company IDs the CURRENT request should scope data to: the single
+     * company picked via the topbar switcher (session('current_company_id')),
+     * or - when no selection is active ("All Companies") - every company the
+     * user has visibility into. This is the replacement for the old
+     * `auth()->user()->company_id ?? 1` pattern in list/query scoping:
+     * `->whereIn('company_id', current_company_ids())`.
+     */
+    function current_company_ids(): array
+    {
+        $allowed = user_company_ids();
+        $selected = session('current_company_id');
+
+        if ($selected && in_array((int) $selected, $allowed, true)) {
+            return [(int) $selected];
+        }
+
+        return $allowed;
+    }
+}
+
+if (! function_exists('current_company_id')) {
+    /**
+     * Single company ID to write a NEW record into: the session-selected
+     * company if one is active, else the user's home company. Replacement
+     * for the old `auth()->user()->company_id ?? 1` pattern in store()
+     * actions that need exactly one company to assign.
+     */
+    function current_company_id(): ?int
+    {
+        $selected = session('current_company_id');
+        $user = auth()->user();
+
+        if ($selected && in_array((int) $selected, user_company_ids(), true)) {
+            return (int) $selected;
+        }
+
+        return $user->company_id ?? null;
+    }
+}
+
 if (! function_exists('audit_log')) {
     function audit_log(string $module, string $action, ?string $description = null, ?Model $subject = null, array $meta = []): ?AuditLog
     {

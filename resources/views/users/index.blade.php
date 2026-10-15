@@ -229,6 +229,10 @@ $(function () {
     $edit.find('input[name="modules[]"]').prop('checked', false);
     (data.userModuleIds || []).forEach(mid => $edit.find(`#editModule_${mid}`).prop('checked', true));
 
+    $('#editCompanyId').val(data.user.company_id || '');
+    $edit.find('input[name="companies[]"]').prop('checked', false);
+    (data.userCompanyIds || []).forEach(cid => $edit.find(`#editCompany_${cid}`).prop('checked', true));
+
     resetToFirstTab('editUserModal');
 
     if (window.__updateUserModalCounts) window.__updateUserModalCounts('edit');
@@ -320,6 +324,7 @@ $(function () {
       const rolesChecked = document.querySelectorAll(`input.role-check[data-filter-item="${context}"]:checked`).length;
       const permsChecked = document.querySelectorAll(`input.perm-check[data-filter-item="${context}"]:checked`).length;
       const modulesChecked = document.querySelectorAll(`input.module-check[data-filter-item="${context}"]:checked`).length;
+      const companiesChecked = document.querySelectorAll(`#${context}UserModal input.company-check:checked`).length;
 
       const rMeta = document.getElementById(`${context}RolesMeta`);
       const pMeta = document.getElementById(`${context}PermsMeta`);
@@ -328,6 +333,7 @@ $(function () {
       const rBadge = document.getElementById(`${context}RolesCountBadge`);
       const pBadge = document.getElementById(`${context}PermsCountBadge`);
       const mBadge = document.getElementById(`${context}ModulesCountBadge`);
+      const cBadge = document.getElementById(`${context}CompaniesCountBadge`);
 
       if (rMeta) rMeta.textContent = `${rolesChecked} selected`;
       if (pMeta) pMeta.textContent = `${permsChecked} selected`;
@@ -336,6 +342,7 @@ $(function () {
       if (rBadge) rBadge.textContent = rolesChecked;
       if (pBadge) pBadge.textContent = permsChecked;
       if (mBadge) mBadge.textContent = modulesChecked;
+      if (cBadge) cBadge.textContent = companiesChecked;
 
       updateGroupBadges(context);
     }
@@ -446,6 +453,10 @@ $(function () {
       if (e.target.matches('input.role-check, input.perm-check, input.module-check')) {
         const ctx = e.target.getAttribute('data-filter-item');
         if (ctx) updateCounts(ctx);
+      }
+      if (e.target.matches('input.company-check')) {
+        const ctx = e.target.closest('form').id === 'addUserForm' ? 'add' : 'edit';
+        updateCounts(ctx);
       }
     });
 

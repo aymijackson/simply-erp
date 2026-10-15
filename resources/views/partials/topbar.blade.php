@@ -150,6 +150,44 @@
             $initials = strtoupper($initials ?: 'AU');
         @endphp
 
+        {{-- Nav Item - Company switcher (only shown if the user has 2+ companies) --}}
+        @php
+            $visibleCompanies = \App\Models\Company::whereIn('id', user_company_ids())->orderBy('name')->get(['id', 'name']);
+            $selectedCompanyId = (int) session('current_company_id');
+            $selectedCompany = $selectedCompanyId ? $visibleCompanies->firstWhere('id', $selectedCompanyId) : null;
+        @endphp
+        @if($visibleCompanies->count() > 1)
+        <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle d-flex align-items-center" href="#"
+               id="companySwitchDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="fas fa-building me-1 text-gray-400"></i>
+                <span class="d-none d-lg-inline small text-gray-600">{{ $selectedCompany->name ?? 'All Companies' }}</span>
+            </a>
+
+            <div class="dropdown-menu dropdown-menu-end shadow animated--grow-in" aria-labelledby="companySwitchDropdown">
+                <h6 class="dropdown-header">Viewing data for</h6>
+                <form method="POST" action="{{ route('admin.company-context.switch') }}" class="m-0">
+                    @csrf
+                    @method('PUT')
+                    <button type="submit" class="dropdown-item {{ ! $selectedCompany ? 'active' : '' }}">
+                        <i class="fas fa-globe fa-sm fa-fw me-2 text-gray-400"></i> All Companies
+                    </button>
+                </form>
+                <div class="dropdown-divider"></div>
+                @foreach($visibleCompanies as $vc)
+                    <form method="POST" action="{{ route('admin.company-context.switch') }}" class="m-0">
+                        @csrf
+                        @method('PUT')
+                        <input type="hidden" name="company_id" value="{{ $vc->id }}">
+                        <button type="submit" class="dropdown-item {{ $selectedCompanyId === $vc->id ? 'active' : '' }}">
+                            <i class="fas fa-building fa-sm fa-fw me-2 text-gray-400"></i> {{ $vc->name }}
+                        </button>
+                    </form>
+                @endforeach
+            </div>
+        </li>
+        @endif
+
         <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle d-flex align-items-center" href="#"
                id="userDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">

@@ -35,6 +35,11 @@
                 Modules <span class="badge bg-secondary" id="editModulesCountBadge">0</span>
               </button>
             </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" data-bs-toggle="tab" data-bs-target="#editTabCompanies" type="button" role="tab">
+                Companies <span class="badge bg-secondary" id="editCompaniesCountBadge">0</span>
+              </button>
+            </li>
           </ul>
 
           <div class="tab-content pt-3">
@@ -296,6 +301,36 @@
 
               <div class="alert alert-warning mt-3 mb-0">
                 Modules control sidebar visibility via <code>canAccessModule()</code>. Permissions still control actions inside each module.
+              </div>
+            </div>
+
+            {{-- COMPANIES --}}
+            <div class="tab-pane fade" id="editTabCompanies" role="tabpanel">
+              <div class="mb-3">
+                <label class="form-label">Home Company</label>
+                <select name="company_id" id="editCompanyId" class="form-control">
+                  <option value="">-- none --</option>
+                  @foreach($companies as $company)
+                    <option value="{{ $company->id }}">{{ $company->name }}</option>
+                  @endforeach
+                </select>
+                <small class="text-muted">The company new records (projects, quotes, etc.) default into.</small>
+              </div>
+
+              <label class="form-label">Additional companies (optional)</label>
+              <div class="text-muted small mb-2">Grants visibility into other companies' data, on top of the home company above - lets this user switch between them.</div>
+              <div class="row g-1">
+                @foreach($companies as $company)
+                  <div class="col-lg-4 col-md-6">
+                    <div class="form-check">
+                      <input type="checkbox"
+                             class="form-check-input company-check"
+                             name="companies[]" value="{{ $company->id }}"
+                             id="editCompany_{{ $company->id }}">
+                      <label class="form-check-label" for="editCompany_{{ $company->id }}">{{ $company->name }}</label>
+                    </div>
+                  </div>
+                @endforeach
               </div>
             </div>
 

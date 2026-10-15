@@ -83,11 +83,15 @@
         <div class="card-body">
             <div class="table-responsive">
                 <table class="table table-bordered table-hover align-middle" id="projectsTable" style="width:100%">
+                    @php $multiCompany = count(user_company_ids()) > 1; @endphp
                     <thead class="bg-light">
                         <tr>
                             <th style="width:70px;">ID</th>
                             <th style="width:140px;">Code</th>
                             <th>Project Name</th>
+                            @if($multiCompany)
+                                <th style="width:150px;">Company</th>
+                            @endif
                             <th style="width:180px;">Client</th>
                             <th style="width:150px;">Location</th>
                             <th style="width:180px;">Manager</th>
@@ -168,6 +172,9 @@ function initDT(){
             {data:'id'},
             {data:'project_code'},
             {data:'project_name'},
+            @if($multiCompany)
+                {data:'company'},
+            @endif
             {data:'client'},
             {data:'location'},
             {data:'project_manager'},
@@ -278,6 +285,10 @@ $(document).on('click', '.btn-edit-project', function(){
     $('#project_status_badge').html(
         project.status ? `<span class="badge bg-secondary">${String(project.status).toUpperCase()}</span>` : ''
     );
+
+    if (project.company_id && $('#company_id').length) {
+        $('#company_id').val(project.company_id);
+    }
 
     if (project.client_id && project.client_label) {
         setSelect2Value($('#client_id'), project.client_id, project.client_label);
