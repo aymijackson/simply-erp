@@ -171,6 +171,12 @@ use Modules\Projects\Http\Controllers\ProjectInvoiceController;
 use Modules\Projects\Http\Controllers\ProjectMilestoneController;
 use Modules\Projects\Http\Controllers\ProjectProfitabilityDashboardController;
 use Modules\Projects\Http\Controllers\ProjectTaskController;
+use Modules\Projects\Http\Controllers\ProjectTaskAssignmentController;
+use Modules\Projects\Http\Controllers\ProjectTaskDependencyController;
+use Modules\Projects\Http\Controllers\ProjectTaskChecklistController;
+use Modules\Projects\Http\Controllers\ProjectTaskBlockerController;
+use Modules\Projects\Http\Controllers\ProjectTaskTimeLogController;
+use Modules\Projects\Http\Controllers\ProjectTaskAnalyticsController;
 use Modules\Projects\Http\Controllers\ProjectTimesheetController;
 
 use Modules\Sales\Http\Controllers\PriceListController;
@@ -3183,16 +3189,68 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
     });
     
     Route::prefix('/project-tasks')->group(function () {
-        Route::get('/', [ProjectTaskController::class, 'index'])->name('project_tasks.index');
-        Route::get('/datatable', [ProjectTaskController::class, 'datatable'])->name('project_tasks.datatable');
-    
-        Route::post('/', [ProjectTaskController::class, 'store'])->name('project_tasks.store');
-        Route::put('/{id}', [ProjectTaskController::class, 'update'])->name('project_tasks.update');
-        Route::delete('/{id}', [ProjectTaskController::class, 'destroy'])->name('project_tasks.destroy');
-    
-        Route::get('/lookups/projects', [ProjectTaskController::class, 'lookupProjects'])->name('project_tasks.lookups.projects');
-        Route::get('/lookups/parent-tasks', [ProjectTaskController::class, 'lookupParentTasks'])->name('project_tasks.lookups.parent_tasks');
-        Route::get('/lookups/employees', [ProjectTaskController::class, 'lookupEmployees'])->name('project_tasks.lookups.employees');
+        Route::get('/', [ProjectTaskController::class, 'index'])->name('project_tasks.index')->middleware('permission:projects.tasks.view');
+        Route::get('/datatable', [ProjectTaskController::class, 'datatable'])->name('project_tasks.datatable')->middleware('permission:projects.tasks.view');
+        Route::get('/select2', [ProjectTaskController::class, 'select2'])->name('project_tasks.select2')->middleware('permission:projects.tasks.view');
+
+        Route::post('/', [ProjectTaskController::class, 'store'])->name('project_tasks.store')->middleware('permission:projects.tasks.create');
+        Route::get('/{task}', [ProjectTaskController::class, 'show'])->name('project_tasks.show')->middleware('permission:projects.tasks.view');
+        Route::put('/{task}', [ProjectTaskController::class, 'update'])->name('project_tasks.update')->middleware('permission:projects.tasks.edit');
+        Route::delete('/{task}', [ProjectTaskController::class, 'destroy'])->name('project_tasks.destroy')->middleware('permission:projects.tasks.delete');
+
+        Route::post('/{task}/start', [ProjectTaskController::class, 'start'])->name('project_tasks.start')->middleware('permission:projects.tasks.edit');
+        Route::post('/{task}/submit', [ProjectTaskController::class, 'submit'])->name('project_tasks.submit')->middleware('permission:projects.tasks.edit');
+        Route::post('/{task}/confirm', [ProjectTaskController::class, 'confirm'])->name('project_tasks.confirm')->middleware('permission:projects.tasks.confirm');
+        Route::post('/{task}/reject', [ProjectTaskController::class, 'reject'])->name('project_tasks.reject')->middleware('permission:projects.tasks.confirm');
+        Route::post('/{task}/cancel', [ProjectTaskController::class, 'cancel'])->name('project_tasks.cancel')->middleware('permission:projects.tasks.edit');
+
+        Route::get('/lookups/projects', [ProjectTaskController::class, 'lookupProjects'])->name('project_tasks.lookups.projects')->middleware('permission:projects.tasks.view');
+        Route::get('/lookups/parent-tasks', [ProjectTaskController::class, 'lookupParentTasks'])->name('project_tasks.lookups.parent_tasks')->middleware('permission:projects.tasks.view');
+        Route::get('/lookups/users', [ProjectTaskController::class, 'lookupUsers'])->name('project_tasks.lookups.users')->middleware('permission:projects.tasks.view');
+
+        Route::prefix('/{task}/assignments')->name('project_tasks.assignments.')->group(function () {
+            Route::get('/', [ProjectTaskAssignmentController::class, 'index'])->name('index')->middleware('permission:projects.tasks.view');
+            Route::post('/', [ProjectTaskAssignmentController::class, 'store'])->name('store')->middleware('permission:projects.tasks.assign');
+            Route::put('/{assignment}', [ProjectTaskAssignmentController::class, 'update'])->name('update')->middleware('permission:projects.tasks.assign');
+            Route::delete('/{assignment}', [ProjectTaskAssignmentController::class, 'destroy'])->name('destroy')->middleware('permission:projects.tasks.assign');
+        });
+
+        Route::prefix('/{task}/dependencies')->name('project_tasks.dependencies.')->group(function () {
+            Route::get('/', [ProjectTaskDependencyController::class, 'index'])->name('index')->middleware('permission:projects.tasks.view');
+            Route::post('/', [ProjectTaskDependencyController::class, 'store'])->name('store')->middleware('permission:projects.tasks.dependencies.manage');
+            Route::delete('/{dependency}', [ProjectTaskDependencyController::class, 'destroy'])->name('destroy')->middleware('permission:projects.tasks.dependencies.manage');
+        });
+
+        Route::prefix('/{task}/checklists')->name('project_tasks.checklists.')->group(function () {
+            Route::get('/', [ProjectTaskChecklistController::class, 'index'])->name('index')->middleware('permission:projects.tasks.view');
+            Route::post('/', [ProjectTaskChecklistController::class, 'store'])->name('store')->middleware('permission:projects.tasks.checklists.manage');
+            Route::put('/{checklist}', [ProjectTaskChecklistController::class, 'update'])->name('update')->middleware('permission:projects.tasks.checklists.manage');
+            Route::delete('/{checklist}', [ProjectTaskChecklistController::class, 'destroy'])->name('destroy')->middleware('permission:projects.tasks.checklists.manage');
+            Route::post('/{checklist}/items', [ProjectTaskChecklistController::class, 'storeItem'])->name('items.store')->middleware('permission:projects.tasks.checklists.manage');
+        });
+
+        Route::put('/checklist-items/{item}', [ProjectTaskChecklistController::class, 'updateItem'])->name('project_tasks.checklist_items.update')->middleware('permission:projects.tasks.checklists.manage');
+        Route::delete('/checklist-items/{item}', [ProjectTaskChecklistController::class, 'destroyItem'])->name('project_tasks.checklist_items.destroy')->middleware('permission:projects.tasks.checklists.manage');
+
+        Route::prefix('/{task}/blockers')->name('project_tasks.blockers.')->group(function () {
+            Route::get('/', [ProjectTaskBlockerController::class, 'index'])->name('index')->middleware('permission:projects.tasks.view');
+            Route::post('/', [ProjectTaskBlockerController::class, 'store'])->name('store')->middleware('permission:projects.tasks.blockers.manage');
+            Route::patch('/{blocker}/resolve', [ProjectTaskBlockerController::class, 'resolve'])->name('resolve')->middleware('permission:projects.tasks.blockers.manage');
+            Route::delete('/{blocker}', [ProjectTaskBlockerController::class, 'destroy'])->name('destroy')->middleware('permission:projects.tasks.blockers.manage');
+        });
+
+        Route::prefix('/{task}/time-logs')->name('project_tasks.time_logs.')->group(function () {
+            Route::get('/', [ProjectTaskTimeLogController::class, 'index'])->name('index')->middleware('permission:projects.tasks.view');
+            Route::post('/', [ProjectTaskTimeLogController::class, 'store'])->name('store')->middleware('permission:projects.tasks.time_logs.manage');
+            Route::put('/{log}', [ProjectTaskTimeLogController::class, 'update'])->name('update')->middleware('permission:projects.tasks.time_logs.manage');
+            Route::delete('/{log}', [ProjectTaskTimeLogController::class, 'destroy'])->name('destroy')->middleware('permission:projects.tasks.time_logs.manage');
+        });
+    });
+
+    Route::prefix('/project-tasks-analytics')->name('project_tasks.analytics.')->group(function () {
+        Route::get('/', [ProjectTaskAnalyticsController::class, 'index'])->name('index')->middleware('permission:projects.tasks.analytics.view');
+        Route::get('/kpis', [ProjectTaskAnalyticsController::class, 'kpis'])->name('kpis')->middleware('permission:projects.tasks.analytics.view');
+        Route::get('/charts', [ProjectTaskAnalyticsController::class, 'charts'])->name('charts')->middleware('permission:projects.tasks.analytics.view');
     });
 
     Route::prefix('project-timesheets')->middleware(['auth'])->group(function () {

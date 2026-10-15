@@ -36,8 +36,13 @@
                         </div>
 
                         <div class="col-md-4">
-                            <label class="text-muted small">Assigned To</label>
-                            <select class="form-control" id="assigned_to" name="assigned_to" style="width:100%"></select>
+                            <label class="text-muted small">Supervisor <small>(confirms/rejects)</small></label>
+                            <select class="form-control" id="supervisor_id" name="supervisor_id" style="width:100%"></select>
+                        </div>
+
+                        <div class="col-md-12">
+                            <label class="text-muted small">Assignees <small>(multiple people can be assigned)</small></label>
+                            <select class="form-control" id="assignee_ids" name="assignee_ids[]" multiple style="width:100%"></select>
                         </div>
 
                         <div class="col-md-2">
@@ -46,6 +51,7 @@
                                 <option value="pending">Pending</option>
                                 <option value="in_progress">In Progress</option>
                                 <option value="blocked">Blocked</option>
+                                <option value="submitted_for_review">Submitted for Review</option>
                                 <option value="completed">Completed</option>
                                 <option value="cancelled">Cancelled</option>
                             </select>
@@ -77,8 +83,13 @@
                         </div>
 
                         <div class="col-md-2">
-                            <label class="text-muted small">Actual Hours</label>
-                            <input type="number" step="0.01" min="0" class="form-control" id="actual_hours" name="actual_hours" value="0">
+                            <label class="text-muted small">Estimated Cost</label>
+                            <input type="number" step="0.01" min="0" class="form-control" id="estimated_cost" name="estimated_cost" value="0">
+                        </div>
+
+                        <div class="col-md-2">
+                            <label class="text-muted small">Actual Cost</label>
+                            <input type="number" step="0.01" min="0" class="form-control" id="actual_cost" name="actual_cost" value="0">
                         </div>
 
                         <div class="col-md-2">
@@ -89,6 +100,14 @@
                         <div class="col-md-2">
                             <label class="text-muted small">Sort Order</label>
                             <input type="number" min="0" class="form-control" id="sort_order" name="sort_order" value="0">
+                        </div>
+
+                        <div class="col-md-2 d-flex align-items-center">
+                            <div class="form-check mt-3">
+                                <input type="hidden" name="is_confirmation_required" value="0">
+                                <input type="checkbox" class="form-check-input" id="is_confirmation_required" name="is_confirmation_required" value="1" checked>
+                                <label class="form-check-label small" for="is_confirmation_required">Requires confirmation</label>
+                            </div>
                         </div>
 
                         <div class="col-md-12">

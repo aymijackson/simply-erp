@@ -70,6 +70,11 @@ class Project extends Model
         return $this->hasMany(ProjectBudget::class, 'project_id');
     }
 
+    public function tasks()
+    {
+        return $this->hasMany(ProjectTask::class, 'project_id');
+    }
+
     public function projectManager()
     {
         return $this->belongsTo(User::class, 'project_manager_id');

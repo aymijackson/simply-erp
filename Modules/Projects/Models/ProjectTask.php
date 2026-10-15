@@ -2,9 +2,10 @@
 
 namespace Modules\Projects\Models;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use App\Models\User;
+use Modules\Document\Models\DocumentLink;
 
 class ProjectTask extends Model
 {
@@ -19,7 +20,7 @@ class ProjectTask extends Model
         'task_code',
         'task_name',
         'description',
-        'assigned_to',
+        'supervisor_id',
         'status',
         'priority',
         'start_date',
@@ -27,6 +28,12 @@ class ProjectTask extends Model
         'completed_at',
         'estimated_hours',
         'actual_hours',
+        'estimated_cost',
+        'actual_cost',
+        'is_confirmation_required',
+        'confirmed_by',
+        'confirmed_at',
+        'rejection_reason',
         'progress_percent',
         'sort_order',
         'notes',
@@ -35,12 +42,16 @@ class ProjectTask extends Model
     ];
 
     protected $casts = [
-        'start_date'       => 'date',
-        'due_date'         => 'date',
-        'completed_at'     => 'datetime',
-        'estimated_hours'  => 'decimal:2',
-        'actual_hours'     => 'decimal:2',
-        'progress_percent' => 'decimal:2',
+        'start_date'                => 'date',
+        'due_date'                  => 'date',
+        'completed_at'               => 'datetime',
+        'estimated_hours'            => 'decimal:2',
+        'actual_hours'               => 'decimal:2',
+        'estimated_cost'             => 'decimal:2',
+        'actual_cost'                => 'decimal:2',
+        'is_confirmation_required'  => 'boolean',
+        'confirmed_at'               => 'datetime',
+        'progress_percent'           => 'decimal:2',
     ];
 
     public function project()
@@ -58,9 +69,14 @@ class ProjectTask extends Model
         return $this->hasMany(ProjectTask::class, 'parent_task_id');
     }
 
-    public function assignee()
+    public function supervisor()
     {
-        return $this->belongsTo(User::class, 'assigned_to');
+        return $this->belongsTo(User::class, 'supervisor_id');
+    }
+
+    public function confirmedBy()
+    {
+        return $this->belongsTo(User::class, 'confirmed_by');
     }
 
     public function creator()
@@ -71,5 +87,79 @@ class ProjectTask extends Model
     public function updater()
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    public function assignees()
+    {
+        return $this->belongsToMany(User::class, 'project_task_assignments', 'project_task_id', 'user_id')
+            ->withPivot(['id', 'role', 'assigned_by', 'assigned_at'])
+            ->withTimestamps();
+    }
+
+    public function assignments()
+    {
+        return $this->hasMany(ProjectTaskAssignment::class, 'project_task_id');
+    }
+
+    /**
+     * Dependencies where THIS task is the dependent (i.e. waiting on predecessors).
+     */
+    public function dependencies()
+    {
+        return $this->hasMany(ProjectTaskDependency::class, 'project_task_id');
+    }
+
+    /**
+     * Reverse lookup: tasks that depend on THIS task (this task is their predecessor).
+     */
+    public function dependents()
+    {
+        return $this->hasMany(ProjectTaskDependency::class, 'depends_on_task_id');
+    }
+
+    public function checklists()
+    {
+        return $this->hasMany(ProjectTaskChecklist::class, 'project_task_id');
+    }
+
+    public function blockers()
+    {
+        return $this->hasMany(ProjectTaskBlocker::class, 'project_task_id');
+    }
+
+    public function timeLogs()
+    {
+        return $this->hasMany(ProjectTaskTimeLog::class, 'project_task_id');
+    }
+
+    public function confirmations()
+    {
+        return $this->hasMany(ProjectTaskConfirmation::class, 'project_task_id')->orderByDesc('created_at');
+    }
+
+    public function documentLinks()
+    {
+        return $this->morphMany(DocumentLink::class, 'linkable');
+    }
+
+    /**
+     * True if blocked by an incomplete predecessor dependency OR an open blocker.
+     */
+    public function getIsBlockedAttribute(): bool
+    {
+        $hasIncompleteDependency = $this->dependencies
+            ->contains(fn ($dep) => $dep->dependsOn && $dep->dependsOn->status !== 'completed');
+
+        $hasOpenBlocker = $this->blockers->contains(fn ($b) => $b->status === 'open');
+
+        return $hasIncompleteDependency || $hasOpenBlocker;
+    }
+
+    /**
+     * True if every required checklist on this task is passed.
+     */
+    public function getChecklistsPassedAttribute(): bool
+    {
+        return $this->checklists->where('is_required', true)->every(fn ($c) => $c->is_passed);
     }
 }

@@ -2,15 +2,30 @@
 
 namespace Modules\Projects\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Modules\Projects\Models\Project;
 use Modules\Projects\Models\ProjectTask;
+use Modules\Projects\Models\ProjectTaskConfirmation;
 
-class ProjectTaskController extends Controller
+class ProjectTaskController extends BaseController
 {
+    protected function authorizeCompany(ProjectTask $task): void
+    {
+        abort_unless(in_array((int) $task->company_id, current_company_ids(), true), 404);
+    }
+
+    protected function canConfirm(ProjectTask $task): bool
+    {
+        $userId = auth()->id();
+
+        return $userId === $task->created_by
+            || ($task->supervisor_id && $userId === $task->supervisor_id);
+    }
+
     public function index()
     {
         return view('projects.tasks.index');
@@ -18,21 +33,20 @@ class ProjectTaskController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $query = ProjectTask::query()
             ->with([
                 'project:id,project_code,project_name',
                 'parentTask:id,task_name',
-                'assignee:id,name',
+                'assignees:id,name',
+                'supervisor:id,name',
             ])
-            ->where('company_id', $companyId)
-            ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
-            ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
-            ->when($request->filled('priority'), fn($q) => $q->where('priority', $request->priority))
-            ->when($request->filled('assigned_to'), fn($q) => $q->where('assigned_to', $request->assigned_to))
-            ->when($request->filled('date_from'), fn($q) => $q->whereDate('start_date', '>=', $request->date_from))
-            ->when($request->filled('date_to'), fn($q) => $q->whereDate('due_date', '<=', $request->date_to))
+            ->whereIn('company_id', current_company_ids())
+            ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+            ->when($request->filled('priority'), fn ($q) => $q->where('priority', $request->priority))
+            ->when($request->filled('assigned_to'), fn ($q) => $q->whereHas('assignees', fn ($a) => $a->where('users.id', $request->assigned_to)))
+            ->when($request->filled('date_from'), fn ($q) => $q->whereDate('start_date', '>=', $request->date_from))
+            ->when($request->filled('date_to'), fn ($q) => $q->whereDate('due_date', '<=', $request->date_to))
             ->when($request->filled('q'), function ($q) use ($request) {
                 $term = trim((string) $request->q);
                 $q->where(function ($sub) use ($term) {
@@ -43,7 +57,7 @@ class ProjectTaskController extends Controller
                             $p->where('project_code', 'like', "%{$term}%")
                               ->orWhere('project_name', 'like', "%{$term}%");
                         })
-                        ->orWhereHas('assignee', fn($a) => $a->where('name', 'like', "%{$term}%"));
+                        ->orWhereHas('assignees', fn ($a) => $a->where('name', 'like', "%{$term}%"));
                 });
             });
 
@@ -54,7 +68,7 @@ class ProjectTaskController extends Controller
         $recordsTotal = (clone $query)->count();
 
         $rows = $query
-            ->orderByRaw("FIELD(status, 'in_progress', 'pending', 'blocked', 'completed', 'cancelled')")
+            ->orderByRaw("FIELD(status, 'in_progress', 'submitted_for_review', 'pending', 'blocked', 'completed', 'cancelled')")
             ->orderBy('due_date')
             ->orderByDesc('id')
             ->offset($start)
@@ -63,11 +77,12 @@ class ProjectTaskController extends Controller
 
         $data = $rows->map(function ($row) {
             $statusBadge = match ($row->status) {
-                'in_progress' => '<span class="badge bg-primary">IN PROGRESS</span>',
-                'blocked'     => '<span class="badge bg-warning text-dark">BLOCKED</span>',
-                'completed'   => '<span class="badge bg-success">COMPLETED</span>',
-                'cancelled'   => '<span class="badge bg-danger">CANCELLED</span>',
-                default       => '<span class="badge bg-secondary">PENDING</span>',
+                'in_progress'          => '<span class="badge bg-primary">IN PROGRESS</span>',
+                'submitted_for_review' => '<span class="badge bg-info text-dark">SUBMITTED</span>',
+                'blocked'               => '<span class="badge bg-warning text-dark">BLOCKED</span>',
+                'completed'             => '<span class="badge bg-success">COMPLETED</span>',
+                'cancelled'             => '<span class="badge bg-danger">CANCELLED</span>',
+                default                 => '<span class="badge bg-secondary">PENDING</span>',
             };
 
             $priorityBadge = match ($row->priority) {
@@ -86,26 +101,33 @@ class ProjectTaskController extends Controller
                 </div>
             ';
 
+            $assigneeNames = $row->assignees->pluck('name')->implode(', ');
+
             $json = [
-                'id'               => $row->id,
-                'project_id'       => $row->project_id,
-                'project_label'    => ($row->project->project_code ?? '') . ' - ' . ($row->project->project_name ?? ''),
-                'parent_task_id'   => $row->parent_task_id,
-                'parent_task_label'=> $row->parentTask->task_name ?? null,
-                'task_code'        => $row->task_code,
-                'task_name'        => $row->task_name,
-                'description'      => $row->description,
-                'assigned_to'      => $row->assigned_to,
-                'assigned_label'   => $row->assignee->name ?? null,
-                'status'           => $row->status,
-                'priority'         => $row->priority,
-                'start_date'       => optional($row->start_date)->format('Y-m-d'),
-                'due_date'         => optional($row->due_date)->format('Y-m-d'),
-                'estimated_hours'  => (float) $row->estimated_hours,
-                'actual_hours'     => (float) $row->actual_hours,
-                'progress_percent' => (float) $row->progress_percent,
-                'sort_order'       => (int) $row->sort_order,
-                'notes'            => $row->notes,
+                'id'                        => $row->id,
+                'project_id'                => $row->project_id,
+                'project_label'             => trim(($row->project->project_code ?? '') . ' - ' . ($row->project->project_name ?? '')),
+                'parent_task_id'            => $row->parent_task_id,
+                'parent_task_label'         => $row->parentTask->task_name ?? null,
+                'task_code'                 => $row->task_code,
+                'task_name'                 => $row->task_name,
+                'description'               => $row->description,
+                'supervisor_id'             => $row->supervisor_id,
+                'supervisor_label'          => $row->supervisor->name ?? null,
+                'assignee_ids'              => $row->assignees->pluck('id'),
+                'status'                    => $row->status,
+                'priority'                  => $row->priority,
+                'start_date'                => optional($row->start_date)->format('Y-m-d'),
+                'due_date'                  => optional($row->due_date)->format('Y-m-d'),
+                'estimated_hours'           => (float) $row->estimated_hours,
+                'actual_hours'              => (float) $row->actual_hours,
+                'estimated_cost'            => (float) $row->estimated_cost,
+                'actual_cost'               => (float) $row->actual_cost,
+                'is_confirmation_required'  => (bool) $row->is_confirmation_required,
+                'progress_percent'          => (float) $row->progress_percent,
+                'sort_order'                => (int) $row->sort_order,
+                'notes'                     => $row->notes,
+                'is_blocked'                => $row->is_blocked,
             ];
 
             $actions = view('projects.tasks.partials.actions', [
@@ -116,14 +138,13 @@ class ProjectTaskController extends Controller
             return [
                 'id'            => $row->id,
                 'task_code'     => e($row->task_code ?: '—'),
-                'task_name'     => e($row->task_name),
-                'project'       => e(($row->project->project_code ?? '') . ' - ' . ($row->project->project_name ?? '')),
-                'parent_task'   => e($row->parentTask->task_name ?? '—'),
-                'assignee'      => e($row->assignee->name ?? '—'),
+                'task_name'     => e($row->task_name) . ($row->is_blocked ? ' <i class="fas fa-ban text-danger" title="Blocked"></i>' : ''),
+                'project'       => e(trim(($row->project->project_code ?? '') . ' - ' . ($row->project->project_name ?? ''))),
+                'assignees'     => e($assigneeNames ?: '—'),
                 'start_date'    => optional($row->start_date)->format('d-m-Y') ?: '—',
                 'due_date'      => optional($row->due_date)->format('d-m-Y') ?: '—',
-                'estimated_hours' => number_format((float) $row->estimated_hours, 2),
-                'actual_hours'  => number_format((float) $row->actual_hours, 2),
+                'estimated_cost' => number_format((float) $row->estimated_cost, 2),
+                'actual_cost'   => number_format((float) $row->actual_cost, 2),
                 'progress'      => $progressBar,
                 'priority'      => $priorityBadge,
                 'status'        => $statusBadge,
@@ -139,121 +160,16 @@ class ProjectTaskController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function select2(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $data = $this->validateTask($request);
-
-        $task = ProjectTask::create([
-            'company_id'       => $companyId,
-            'project_id'       => $data['project_id'],
-            'parent_task_id'   => $data['parent_task_id'] ?? null,
-            'task_code'        => $data['task_code'] ?: $this->generateTaskCode(),
-            'task_name'        => $data['task_name'],
-            'description'      => $data['description'] ?? null,
-            'assigned_to'      => $data['assigned_to'] ?? null,
-            'status'           => $data['status'],
-            'priority'         => $data['priority'],
-            'start_date'       => $data['start_date'] ?? null,
-            'due_date'         => $data['due_date'] ?? null,
-            'completed_at'     => $data['status'] === 'completed' ? now() : null,
-            'estimated_hours'  => $data['estimated_hours'] ?? 0,
-            'actual_hours'     => $data['actual_hours'] ?? 0,
-            'progress_percent' => $this->normalizeProgress($data['status'], $data['progress_percent'] ?? 0),
-            'sort_order'       => $data['sort_order'] ?? 0,
-            'notes'            => $data['notes'] ?? null,
-            'created_by'       => auth()->id(),
-            'updated_by'       => auth()->id(),
-        ]);
-
-        return response()->json([
-            'message' => 'Task created successfully.',
-            'id' => $task->id,
-        ]);
-    }
-
-    public function update(Request $request, $id)
-    {
-        $companyId = auth()->user()->company_id ?? 1;
-
-        $task = ProjectTask::where('company_id', $companyId)->findOrFail($id);
-        $data = $this->validateTask($request, $task->id);
-
-        $status = $data['status'];
-        $completedAt = $status === 'completed'
-            ? ($task->completed_at ?: now())
-            : null;
-
-        $task->update([
-            'project_id'       => $data['project_id'],
-            'parent_task_id'   => $data['parent_task_id'] ?? null,
-            'task_code'        => $data['task_code'],
-            'task_name'        => $data['task_name'],
-            'description'      => $data['description'] ?? null,
-            'assigned_to'      => $data['assigned_to'] ?? null,
-            'status'           => $status,
-            'priority'         => $data['priority'],
-            'start_date'       => $data['start_date'] ?? null,
-            'due_date'         => $data['due_date'] ?? null,
-            'completed_at'     => $completedAt,
-            'estimated_hours'  => $data['estimated_hours'] ?? 0,
-            'actual_hours'     => $data['actual_hours'] ?? 0,
-            'progress_percent' => $this->normalizeProgress($status, $data['progress_percent'] ?? 0),
-            'sort_order'       => $data['sort_order'] ?? 0,
-            'notes'            => $data['notes'] ?? null,
-            'updated_by'       => auth()->id(),
-        ]);
-
-        return response()->json([
-            'message' => 'Task updated successfully.',
-        ]);
-    }
-
-    public function destroy($id)
-    {
-        $companyId = auth()->user()->company_id ?? 1;
-
-        $task = ProjectTask::where('company_id', $companyId)->findOrFail($id);
-        $task->delete();
-
-        return response()->json([
-            'message' => 'Task deleted successfully.',
-        ]);
-    }
-
-    public function lookupProjects(Request $request)
-    {
-        $companyId = auth()->user()->company_id ?? 1;
-        $q = trim((string) $request->get('q', ''));
-
-        $rows = Project::query()
-            ->where('company_id', $companyId)
-            ->when($q !== '', function ($query) use ($q) {
-                $query->where(function ($sub) use ($q) {
-                    $sub->where('project_code', 'like', "%{$q}%")
-                        ->orWhere('project_name', 'like', "%{$q}%");
-                });
-            })
-            ->orderBy('project_name')
-            ->limit(30)
-            ->get()
-            ->map(fn($p) => [
-                'id'   => $p->id,
-                'text' => trim(($p->project_code ?? '') . ' - ' . ($p->project_name ?? '')),
-            ]);
-
-        return response()->json(['results' => $rows]);
-    }
-
-    public function lookupParentTasks(Request $request)
-    {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
         $projectId = $request->get('project_id');
+        $excludeId = $request->get('exclude_id');
 
         $rows = ProjectTask::query()
-            ->where('company_id', $companyId)
-            ->when($projectId, fn($query) => $query->where('project_id', $projectId))
+            ->whereIn('company_id', current_company_ids())
+            ->when($projectId, fn ($query) => $query->where('project_id', $projectId))
+            ->when($excludeId, fn ($query) => $query->where('id', '!=', $excludeId))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sub) use ($q) {
                     $sub->where('task_code', 'like', "%{$q}%")
@@ -263,7 +179,7 @@ class ProjectTaskController extends Controller
             ->orderBy('task_name')
             ->limit(30)
             ->get()
-            ->map(fn($t) => [
+            ->map(fn ($t) => [
                 'id'   => $t->id,
                 'text' => trim(($t->task_code ?? '') . ' - ' . ($t->task_name ?? '')),
             ]);
@@ -271,44 +187,365 @@ class ProjectTaskController extends Controller
         return response()->json(['results' => $rows]);
     }
 
-    public function lookupEmployees(Request $request)
+    public function show(ProjectTask $task)
+    {
+        $this->authorizeCompany($task);
+
+        $task->load([
+            'project:id,project_code,project_name,project_manager_id',
+            'parentTask:id,task_name',
+            'supervisor:id,name',
+            'confirmedBy:id,name',
+            'assignees:id,name',
+            'checklists.items',
+            'blockers' => fn ($q) => $q->latest('reported_at')->with(['reportedBy:id,name', 'resolvedBy:id,name']),
+            'timeLogs' => fn ($q) => $q->latest('started_at')->with('user:id,name'),
+            'dependencies.dependsOn:id,task_name,status',
+            'dependents.task:id,task_name,status',
+            'confirmations.actor:id,name',
+            'documentLinks.document',
+        ]);
+
+        return response()->json(['task' => $task]);
+    }
+
+    public function store(Request $request)
+    {
+        $project = Project::findOrFail($request->input('project_id'));
+        abort_unless(in_array((int) $project->company_id, current_company_ids(), true), 404);
+
+        $data = $this->validateTask($request, $project);
+
+        $task = ProjectTask::create([
+            'company_id'                => $project->company_id,
+            'project_id'                 => $project->id,
+            'parent_task_id'             => $data['parent_task_id'] ?? null,
+            'task_code'                  => ($data['task_code'] ?? null) ?: $this->generateTaskCode(),
+            'task_name'                  => $data['task_name'],
+            'description'                => $data['description'] ?? null,
+            'supervisor_id'              => $data['supervisor_id'] ?? $project->project_manager_id,
+            'status'                     => $data['status'],
+            'priority'                   => $data['priority'],
+            'start_date'                 => $data['start_date'] ?? null,
+            'due_date'                   => $data['due_date'] ?? null,
+            'completed_at'               => $data['status'] === 'completed' ? now() : null,
+            'estimated_hours'            => $data['estimated_hours'] ?? 0,
+            'actual_hours'               => 0,
+            'estimated_cost'             => $data['estimated_cost'] ?? 0,
+            'actual_cost'                => $data['actual_cost'] ?? 0,
+            'is_confirmation_required'   => $data['is_confirmation_required'] ?? true,
+            'progress_percent'           => $this->normalizeProgress($data['status'], $data['progress_percent'] ?? 0),
+            'sort_order'                 => $data['sort_order'] ?? 0,
+            'notes'                      => $data['notes'] ?? null,
+            'created_by'                 => auth()->id(),
+            'updated_by'                 => auth()->id(),
+        ]);
+
+        $this->syncAssignees($task, $data['assignee_ids'] ?? []);
+
+        $this->audit(
+            module: 'projects.tasks',
+            action: 'created',
+            description: 'Created task: ' . $task->task_name,
+            subject: $task,
+            meta: ['id' => $task->id, 'project_id' => $task->project_id, 'status' => $task->status],
+        );
+
+        return response()->json(['message' => 'Task created successfully.', 'id' => $task->id]);
+    }
+
+    public function update(Request $request, ProjectTask $task)
+    {
+        $this->authorizeCompany($task);
+
+        $data = $this->validateTask($request, $task->project, $task->id);
+
+        $status = $data['status'];
+        $completedAt = $status === 'completed' ? ($task->completed_at ?: now()) : null;
+
+        $task->update([
+            'parent_task_id'            => $data['parent_task_id'] ?? null,
+            'task_code'                 => $data['task_code'] ?? $task->task_code,
+            'task_name'                 => $data['task_name'],
+            'description'               => $data['description'] ?? null,
+            'supervisor_id'             => $data['supervisor_id'] ?? $task->supervisor_id,
+            'status'                    => $status,
+            'priority'                  => $data['priority'],
+            'start_date'                => $data['start_date'] ?? null,
+            'due_date'                  => $data['due_date'] ?? null,
+            'completed_at'              => $completedAt,
+            'estimated_hours'           => $data['estimated_hours'] ?? 0,
+            'estimated_cost'            => $data['estimated_cost'] ?? 0,
+            'actual_cost'               => $data['actual_cost'] ?? $task->actual_cost,
+            'is_confirmation_required' => $data['is_confirmation_required'] ?? $task->is_confirmation_required,
+            'progress_percent'          => $this->normalizeProgress($status, $data['progress_percent'] ?? $task->progress_percent),
+            'sort_order'                => $data['sort_order'] ?? 0,
+            'notes'                     => $data['notes'] ?? null,
+            'updated_by'                => auth()->id(),
+        ]);
+
+        if (array_key_exists('assignee_ids', $data)) {
+            $this->syncAssignees($task, $data['assignee_ids'] ?? []);
+        }
+
+        $this->audit(
+            module: 'projects.tasks',
+            action: 'updated',
+            description: 'Updated task: ' . $task->task_name,
+            subject: $task,
+            meta: ['id' => $task->id, 'status' => $task->status],
+        );
+
+        return response()->json(['message' => 'Task updated successfully.']);
+    }
+
+    public function destroy(ProjectTask $task)
+    {
+        $this->authorizeCompany($task);
+
+        $name = $task->task_name;
+        $task->delete();
+
+        $this->audit(
+            module: 'projects.tasks',
+            action: 'deleted',
+            description: 'Deleted task: ' . $name,
+            subject: null,
+            meta: ['id' => $task->id],
+        );
+
+        return response()->json(['message' => 'Task deleted successfully.']);
+    }
+
+    public function start(ProjectTask $task)
+    {
+        $this->authorizeCompany($task);
+        abort_unless(in_array($task->status, ['pending', 'blocked'], true), 422, 'Only pending or blocked tasks can be started.');
+
+        $task->update(['status' => 'in_progress', 'updated_by' => auth()->id()]);
+
+        $this->audit(module: 'projects.tasks', action: 'started', description: 'Started task: ' . $task->task_name, subject: $task);
+
+        return response()->json(['message' => 'Task started.']);
+    }
+
+    public function submit(ProjectTask $task)
+    {
+        $this->authorizeCompany($task);
+        abort_unless($task->status === 'in_progress', 422, 'Only in-progress tasks can be submitted.');
+
+        $task->load('checklists.items');
+        foreach ($task->checklists->where('is_required', true) as $checklist) {
+            abort_unless($checklist->is_passed, 422, "Checklist \"{$checklist->name}\" is not complete.");
+        }
+
+        if (!$task->is_confirmation_required) {
+            $task->update([
+                'status' => 'completed',
+                'completed_at' => now(),
+                'confirmed_by' => auth()->id(),
+                'confirmed_at' => now(),
+                'updated_by' => auth()->id(),
+            ]);
+
+            ProjectTaskConfirmation::create([
+                'project_task_id' => $task->id,
+                'action' => 'confirmed',
+                'actor_id' => auth()->id(),
+                'notes' => 'Auto-confirmed (confirmation not required).',
+            ]);
+
+            $this->audit(module: 'projects.tasks', action: 'completed', description: 'Completed task (no confirmation required): ' . $task->task_name, subject: $task);
+
+            return response()->json(['message' => 'Task completed.']);
+        }
+
+        $task->update(['status' => 'submitted_for_review', 'updated_by' => auth()->id()]);
+
+        ProjectTaskConfirmation::create([
+            'project_task_id' => $task->id,
+            'action' => 'submitted',
+            'actor_id' => auth()->id(),
+        ]);
+
+        $this->audit(module: 'projects.tasks', action: 'submitted', description: 'Submitted task for review: ' . $task->task_name, subject: $task);
+
+        return response()->json(['message' => 'Task submitted for review.']);
+    }
+
+    public function confirm(Request $request, ProjectTask $task)
+    {
+        $this->authorizeCompany($task);
+        abort_unless($task->status === 'submitted_for_review', 422, 'Only tasks submitted for review can be confirmed.');
+        abort_unless($this->canConfirm($task), 403, 'Only the task creator or supervisor can confirm this task.');
+
+        $task->update([
+            'status' => 'completed',
+            'completed_at' => now(),
+            'confirmed_by' => auth()->id(),
+            'confirmed_at' => now(),
+            'rejection_reason' => null,
+            'updated_by' => auth()->id(),
+        ]);
+
+        ProjectTaskConfirmation::create([
+            'project_task_id' => $task->id,
+            'action' => 'confirmed',
+            'actor_id' => auth()->id(),
+            'notes' => $request->input('notes'),
+        ]);
+
+        $this->audit(module: 'projects.tasks', action: 'confirmed', description: 'Confirmed task: ' . $task->task_name, subject: $task);
+
+        return response()->json(['message' => 'Task confirmed and completed.']);
+    }
+
+    public function reject(Request $request, ProjectTask $task)
+    {
+        $this->authorizeCompany($task);
+        abort_unless($task->status === 'submitted_for_review', 422, 'Only tasks submitted for review can be rejected.');
+        abort_unless($this->canConfirm($task), 403, 'Only the task creator or supervisor can reject this task.');
+
+        $data = $request->validate(['reason' => ['required', 'string']]);
+
+        $task->update([
+            'status' => 'in_progress',
+            'confirmed_by' => null,
+            'confirmed_at' => null,
+            'rejection_reason' => $data['reason'],
+            'updated_by' => auth()->id(),
+        ]);
+
+        ProjectTaskConfirmation::create([
+            'project_task_id' => $task->id,
+            'action' => 'rejected',
+            'actor_id' => auth()->id(),
+            'notes' => $data['reason'],
+        ]);
+
+        $this->audit(module: 'projects.tasks', action: 'rejected', description: 'Rejected task: ' . $task->task_name, subject: $task, meta: ['reason' => $data['reason']]);
+
+        return response()->json(['message' => 'Task rejected and sent back to in progress.']);
+    }
+
+    public function cancel(ProjectTask $task)
+    {
+        $this->authorizeCompany($task);
+        abort_unless(!in_array($task->status, ['completed', 'cancelled'], true), 422, 'Task is already finalized.');
+        abort_unless(auth()->id() === $task->created_by || auth()->id() === $task->supervisor_id, 403, 'Only the task creator or supervisor can cancel this task.');
+
+        $task->update(['status' => 'cancelled', 'updated_by' => auth()->id()]);
+
+        $this->audit(module: 'projects.tasks', action: 'cancelled', description: 'Cancelled task: ' . $task->task_name, subject: $task);
+
+        return response()->json(['message' => 'Task cancelled.']);
+    }
+
+    public function lookupProjects(Request $request)
     {
         $q = trim((string) $request->get('q', ''));
 
-        $rows = User::query()
-            ->when($q !== '', fn($query) => $query->where('name', 'like', "%{$q}%"))
-            ->orderBy('name')
+        $rows = Project::query()
+            ->whereIn('company_id', current_company_ids())
+            ->when($q !== '', function ($query) use ($q) {
+                $query->where(function ($sub) use ($q) {
+                    $sub->where('project_code', 'like', "%{$q}%")
+                        ->orWhere('project_name', 'like', "%{$q}%");
+                });
+            })
+            ->orderBy('project_name')
             ->limit(30)
             ->get()
-            ->map(fn($u) => [
-                'id'   => $u->id,
-                'text' => $u->name,
+            ->map(fn ($p) => [
+                'id'   => $p->id,
+                'text' => trim(($p->project_code ?? '') . ' - ' . ($p->project_name ?? '')),
             ]);
 
         return response()->json(['results' => $rows]);
     }
 
-    protected function validateTask(Request $request, ?int $id = null): array
+    public function lookupParentTasks(Request $request)
     {
+        $q = trim((string) $request->get('q', ''));
+        $projectId = $request->get('project_id');
+
+        $rows = ProjectTask::query()
+            ->whereIn('company_id', current_company_ids())
+            ->when($projectId, fn ($query) => $query->where('project_id', $projectId))
+            ->when($q !== '', function ($query) use ($q) {
+                $query->where(function ($sub) use ($q) {
+                    $sub->where('task_code', 'like', "%{$q}%")
+                        ->orWhere('task_name', 'like', "%{$q}%");
+                });
+            })
+            ->orderBy('task_name')
+            ->limit(30)
+            ->get()
+            ->map(fn ($t) => [
+                'id'   => $t->id,
+                'text' => trim(($t->task_code ?? '') . ' - ' . ($t->task_name ?? '')),
+            ]);
+
+        return response()->json(['results' => $rows]);
+    }
+
+    public function lookupUsers(Request $request)
+    {
+        $q = trim((string) $request->get('q', ''));
+
+        $rows = User::query()
+            ->whereIn('company_id', user_company_ids())
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
+            ->orderBy('name')
+            ->limit(30)
+            ->get()
+            ->map(fn ($u) => ['id' => $u->id, 'text' => $u->name]);
+
+        return response()->json(['results' => $rows]);
+    }
+
+    protected function syncAssignees(ProjectTask $task, array $userIds): void
+    {
+        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+
+        $sync = [];
+        foreach ($userIds as $userId) {
+            $sync[$userId] = [
+                'role' => 'assignee',
+                'assigned_by' => auth()->id(),
+                'assigned_at' => now(),
+            ];
+        }
+
+        $task->assignees()->sync($sync);
+    }
+
+    protected function validateTask(Request $request, ?Project $project, ?int $id = null): array
+    {
+        $companyUserIds = user_company_ids();
+
         $data = Validator::make($request->all(), [
-            'project_id'       => ['required', 'integer', 'exists:projects,id'],
-            'parent_task_id'   => ['nullable', 'integer', 'exists:project_tasks,id'],
-            'task_code'        => ['nullable', 'string', 'max:50', 'unique:project_tasks,task_code,' . ($id ?: 'NULL') . ',id,deleted_at,NULL'],
-            'task_name'        => ['required', 'string', 'max:255'],
-            'description'      => ['nullable', 'string'],
-            'assigned_to'      => ['nullable', 'integer', 'exists:users,id'],
-            'status'           => ['required', 'in:pending,in_progress,blocked,completed,cancelled'],
-            'priority'         => ['required', 'in:low,medium,high,critical'],
-            'start_date'       => ['nullable', 'date'],
-            'due_date'         => ['nullable', 'date'],
-            'estimated_hours'  => ['nullable', 'numeric', 'min:0'],
-            'actual_hours'     => ['nullable', 'numeric', 'min:0'],
-            'progress_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'sort_order'       => ['nullable', 'integer', 'min:0'],
-            'notes'            => ['nullable', 'string'],
+            'parent_task_id'            => ['nullable', 'integer', 'exists:project_tasks,id'],
+            'task_code'                 => ['nullable', 'string', 'max:50', 'unique:project_tasks,task_code,' . ($id ?: 'NULL') . ',id,deleted_at,NULL'],
+            'task_name'                 => ['required', 'string', 'max:255'],
+            'description'                => ['nullable', 'string'],
+            'supervisor_id'              => ['nullable', Rule::exists('users', 'id')->whereIn('company_id', $companyUserIds)],
+            'assignee_ids'               => ['nullable', 'array'],
+            'assignee_ids.*'             => ['integer', Rule::exists('users', 'id')->whereIn('company_id', $companyUserIds)],
+            'status'                     => ['required', 'in:pending,in_progress,blocked,submitted_for_review,completed,cancelled'],
+            'priority'                   => ['required', 'in:low,medium,high,critical'],
+            'start_date'                 => ['nullable', 'date'],
+            'due_date'                   => ['nullable', 'date'],
+            'estimated_hours'            => ['nullable', 'numeric', 'min:0'],
+            'estimated_cost'             => ['nullable', 'numeric', 'min:0'],
+            'actual_cost'                => ['nullable', 'numeric', 'min:0'],
+            'is_confirmation_required'  => ['nullable', 'boolean'],
+            'progress_percent'           => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'sort_order'                 => ['nullable', 'integer', 'min:0'],
+            'notes'                      => ['nullable', 'string'],
         ])->validate();
 
-        if (!empty($data['parent_task_id']) && $id && (int)$data['parent_task_id'] === (int)$id) {
+        if (!empty($data['parent_task_id']) && $id && (int) $data['parent_task_id'] === (int) $id) {
             abort(response()->json(['message' => 'A task cannot be its own parent task.'], 422));
         }
 
@@ -318,16 +555,17 @@ class ProjectTaskController extends Controller
     protected function generateTaskCode(): string
     {
         $nextId = (ProjectTask::max('id') ?? 0) + 1;
-        return 'TSK-' . now()->format('Ymd') . '-' . str_pad($nextId, 4, '0', STR_PAD_LEFT);
+
+        return 'TSK-' . now()->format('Ymd') . '-' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
     }
 
     protected function normalizeProgress(string $status, $progress): float
     {
         $progress = max(0, min(100, (float) $progress));
 
-        if ($status === 'completed') return 100;
-        if ($status === 'pending' && $progress > 0) return $progress;
-        if ($status === 'cancelled') return $progress;
+        if ($status === 'completed') {
+            return 100;
+        }
 
         return $progress;
     }

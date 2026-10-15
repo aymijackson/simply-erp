@@ -1,0 +1,79 @@
+<?php
+
+namespace Modules\Projects\Http\Controllers;
+
+use App\Http\Controllers\BaseController;
+use Illuminate\Http\Request;
+use Modules\Projects\Models\ProjectTask;
+use Modules\Projects\Models\ProjectTaskBlocker;
+
+class ProjectTaskBlockerController extends BaseController
+{
+    protected function authorizeCompany(ProjectTask $task): void
+    {
+        abort_unless(in_array((int) $task->company_id, current_company_ids(), true), 404);
+    }
+
+    public function index(ProjectTask $task)
+    {
+        $this->authorizeCompany($task);
+
+        return response()->json([
+            'data' => $task->blockers()->with('reportedBy:id,name', 'resolvedBy:id,name')->latest('reported_at')->get(),
+        ]);
+    }
+
+    public function store(Request $request, ProjectTask $task)
+    {
+        $this->authorizeCompany($task);
+
+        $data = $request->validate([
+            'category' => ['nullable', 'in:material,approval,access,weather,resource,other'],
+            'reason'   => ['required', 'string'],
+            'severity' => ['required', 'in:low,medium,high,critical'],
+        ]);
+
+        $blocker = ProjectTaskBlocker::create([
+            'project_task_id' => $task->id,
+            'category'        => $data['category'] ?? null,
+            'reason'          => $data['reason'],
+            'severity'        => $data['severity'],
+            'status'          => 'open',
+            'reported_by'     => auth()->id(),
+            'reported_at'     => now(),
+        ]);
+
+        $this->audit(module: 'projects.tasks', action: 'blocker_reported', description: 'Reported blocker on task: ' . $task->task_name, subject: $task, meta: ['blocker_id' => $blocker->id, 'reason' => $data['reason']]);
+
+        return response()->json(['message' => 'Blocker recorded.', 'data' => $blocker]);
+    }
+
+    public function resolve(Request $request, ProjectTask $task, ProjectTaskBlocker $blocker)
+    {
+        $this->authorizeCompany($task);
+        abort_unless($blocker->project_task_id === $task->id, 404);
+
+        $data = $request->validate(['resolution_notes' => ['nullable', 'string']]);
+
+        $blocker->update([
+            'status'           => 'resolved',
+            'resolved_by'      => auth()->id(),
+            'resolved_at'      => now(),
+            'resolution_notes' => $data['resolution_notes'] ?? null,
+        ]);
+
+        $this->audit(module: 'projects.tasks', action: 'blocker_resolved', description: 'Resolved blocker on task: ' . $task->task_name, subject: $task, meta: ['blocker_id' => $blocker->id]);
+
+        return response()->json(['message' => 'Blocker resolved.']);
+    }
+
+    public function destroy(ProjectTask $task, ProjectTaskBlocker $blocker)
+    {
+        $this->authorizeCompany($task);
+        abort_unless($blocker->project_task_id === $task->id, 404);
+
+        $blocker->delete();
+
+        return response()->json(['message' => 'Blocker removed.']);
+    }
+}

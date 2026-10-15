@@ -1,0 +1,109 @@
+<?php
+
+namespace Modules\Projects\Http\Controllers;
+
+use App\Http\Controllers\BaseController;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Modules\Projects\Models\ProjectTask;
+use Modules\Projects\Models\ProjectTaskTimeLog;
+
+class ProjectTaskTimeLogController extends BaseController
+{
+    protected function authorizeCompany(ProjectTask $task): void
+    {
+        abort_unless(in_array((int) $task->company_id, current_company_ids(), true), 404);
+    }
+
+    protected function parseDt(?string $value): ?Carbon
+    {
+        return $value ? Carbon::parse($value) : null;
+    }
+
+    public function index(ProjectTask $task)
+    {
+        $this->authorizeCompany($task);
+
+        return response()->json(['data' => $task->timeLogs()->with('user:id,name')->latest('started_at')->get()]);
+    }
+
+    public function store(Request $request, ProjectTask $task)
+    {
+        $this->authorizeCompany($task);
+
+        $data = $request->validate([
+            'started_at' => ['required', 'date'],
+            'ended_at'   => ['nullable', 'date', 'after_or_equal:started_at'],
+            'minutes'    => ['nullable', 'integer', 'min:0'],
+            'note'       => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $started = $this->parseDt($data['started_at']);
+        $ended = $this->parseDt($data['ended_at'] ?? null);
+        $minutes = $ended ? $started->diffInMinutes($ended) : (int) ($data['minutes'] ?? 0);
+
+        if ($ended && !empty($data['minutes']) && (int) $data['minutes'] !== $minutes) {
+            abort(422, 'Minutes does not match the start/end time difference.');
+        }
+
+        $log = ProjectTaskTimeLog::create([
+            'project_task_id' => $task->id,
+            'user_id'         => auth()->id(),
+            'started_at'      => $started,
+            'ended_at'        => $ended,
+            'minutes'         => $minutes,
+            'note'            => $data['note'] ?? null,
+        ]);
+
+        $this->recomputeActualHours($task);
+
+        $this->audit(module: 'projects.tasks', action: 'time_logged', description: 'Logged time on task: ' . $task->task_name, subject: $task, meta: ['minutes' => $minutes]);
+
+        return response()->json(['message' => 'Time logged.', 'data' => $log]);
+    }
+
+    public function update(Request $request, ProjectTask $task, ProjectTaskTimeLog $log)
+    {
+        $this->authorizeCompany($task);
+        abort_unless($log->project_task_id === $task->id, 404);
+
+        $data = $request->validate([
+            'started_at' => ['required', 'date'],
+            'ended_at'   => ['nullable', 'date', 'after_or_equal:started_at'],
+            'minutes'    => ['nullable', 'integer', 'min:0'],
+            'note'       => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $started = $this->parseDt($data['started_at']);
+        $ended = $this->parseDt($data['ended_at'] ?? null);
+        $minutes = $ended ? $started->diffInMinutes($ended) : (int) ($data['minutes'] ?? 0);
+
+        $log->update([
+            'started_at' => $started,
+            'ended_at'   => $ended,
+            'minutes'    => $minutes,
+            'note'       => $data['note'] ?? null,
+        ]);
+
+        $this->recomputeActualHours($task);
+
+        return response()->json(['message' => 'Time log updated.']);
+    }
+
+    public function destroy(ProjectTask $task, ProjectTaskTimeLog $log)
+    {
+        $this->authorizeCompany($task);
+        abort_unless($log->project_task_id === $task->id, 404);
+
+        $log->delete();
+        $this->recomputeActualHours($task);
+
+        return response()->json(['message' => 'Time log removed.']);
+    }
+
+    protected function recomputeActualHours(ProjectTask $task): void
+    {
+        $totalMinutes = $task->timeLogs()->sum('minutes');
+        $task->update(['actual_hours' => round($totalMinutes / 60, 2)]);
+    }
+}

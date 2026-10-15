@@ -23,6 +23,9 @@ $models = [
     \Modules\Inventory\Models\Product\Product::class,
     \Modules\Production\Models\WorkOrder::class,
     \Modules\Production\Models\BillOfMaterial::class,
+
+    \Modules\Projects\Models\Project::class,
+    \Modules\Projects\Models\ProjectTask::class,
 ];
 
 return [

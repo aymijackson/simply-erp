@@ -12,9 +12,14 @@
             <small class="text-muted">Projects / Task Management</small>
         </div>
 
-        <button class="btn btn-primary" id="createBtn">
-            <i class="fas fa-plus"></i> New Task
-        </button>
+        <div class="d-flex gap-2">
+            <a href="{{ route('admin.project_tasks.analytics.index') }}" class="btn btn-outline-primary">
+                <i class="fas fa-chart-line"></i> Analytics
+            </a>
+            <button class="btn btn-primary" id="createBtn">
+                <i class="fas fa-plus"></i> New Task
+            </button>
+        </div>
     </div>
 
     <div class="card shadow-sm mb-3">
@@ -32,6 +37,7 @@
                         <option value="pending">Pending</option>
                         <option value="in_progress">In Progress</option>
                         <option value="blocked">Blocked</option>
+                        <option value="submitted_for_review">Submitted for Review</option>
                         <option value="completed">Completed</option>
                         <option value="cancelled">Cancelled</option>
                     </select>
@@ -49,7 +55,7 @@
                 </div>
 
                 <div class="col-md-2">
-                    <label class="text-muted small">Assigned To</label>
+                    <label class="text-muted small">Assignee</label>
                     <select class="form-control" id="f_assigned_to" style="width:100%"></select>
                 </div>
 
@@ -79,7 +85,7 @@
 
                 <div class="alert alert-info mb-0 flex-grow-1">
                     <i class="fas fa-info-circle me-1"></i>
-                    Tasks can be linked to projects, assigned to team members, and tracked by status, hours, and progress.
+                    Tasks support multiple assignees, cost/timeline tracking, QA checklists, blockers, dependencies and a confirm/reject sign-off workflow. Use <strong>Manage</strong> on a task to access all of this.
                 </div>
             </div>
         </div>
@@ -94,17 +100,16 @@
                             <th style="width:70px;">ID</th>
                             <th style="width:130px;">Code</th>
                             <th>Task</th>
-                            <th style="width:220px;">Project</th>
-                            <th style="width:180px;">Parent Task</th>
-                            <th style="width:150px;">Assignee</th>
+                            <th style="width:200px;">Project</th>
+                            <th style="width:180px;">Assignees</th>
                             <th style="width:110px;">Start</th>
                             <th style="width:110px;">Due</th>
-                            <th style="width:110px;" class="text-end">Est. Hrs</th>
-                            <th style="width:110px;" class="text-end">Act. Hrs</th>
+                            <th style="width:110px;" class="text-end">Est. Cost</th>
+                            <th style="width:110px;" class="text-end">Act. Cost</th>
                             <th style="width:140px;">Progress</th>
                             <th style="width:100px;">Priority</th>
-                            <th style="width:120px;">Status</th>
-                            <th style="width:210px;">Actions</th>
+                            <th style="width:140px;">Status</th>
+                            <th style="width:230px;">Actions</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
@@ -115,6 +120,7 @@
 </div>
 
 @include('projects.tasks.partials.modal')
+@include('projects.tasks.partials.detail')
 @endsection
 
 @push('styles')
@@ -133,10 +139,10 @@ $.ajaxSetup({
 });
 
 const dtUrl           = "{{ route('admin.project_tasks.datatable') }}";
-const baseUrl         = "{{ url('admin/project-tasks') }}";
-const projectsUrl     = "{{ route('admin.project_tasks.lookups.projects') }}";
-const parentTasksUrl  = "{{ route('admin.project_tasks.lookups.parent_tasks') }}";
-const employeesUrl    = "{{ route('admin.project_tasks.lookups.employees') }}";
+const baseUrl          = "{{ url('admin/project-tasks') }}";
+const projectsUrl      = "{{ route('admin.project_tasks.lookups.projects') }}";
+const parentTasksUrl   = "{{ route('admin.project_tasks.lookups.parent_tasks') }}";
+const usersUrl         = "{{ route('admin.project_tasks.lookups.users') }}";
 
 let DT = null;
 
@@ -178,12 +184,11 @@ function initDT(){
             {data:'task_code'},
             {data:'task_name'},
             {data:'project'},
-            {data:'parent_task'},
-            {data:'assignee'},
+            {data:'assignees'},
             {data:'start_date'},
             {data:'due_date'},
-            {data:'estimated_hours', className:'text-end'},
-            {data:'actual_hours', className:'text-end'},
+            {data:'estimated_cost', className:'text-end'},
+            {data:'actual_cost', className:'text-end'},
             {data:'progress', orderable:false, searchable:false},
             {data:'priority', orderable:false, searchable:false},
             {data:'status', orderable:false, searchable:false},
@@ -210,13 +215,13 @@ $('#resetBtn').on('click', function(){
     refreshDT();
 });
 
-function s2($el, url, placeholder, extraDataFn = null){
+function s2($el, url, placeholder, extraDataFn = null, dropdownParent = null){
     $el.select2({
         theme:'bootstrap-5',
         width:'100%',
         placeholder,
         allowClear:true,
-        dropdownParent: $('#taskModal'),
+        dropdownParent: dropdownParent || $('#taskModal'),
         ajax:{
             url,
             dataType:'json',
@@ -246,11 +251,14 @@ function resetModal(){
     $('#task_status_badge').html('');
     $('#project_id').empty().trigger('change');
     $('#parent_task_id').empty().trigger('change');
-    $('#assigned_to').empty().trigger('change');
+    $('#supervisor_id').empty().trigger('change');
+    $('#assignee_ids').empty().trigger('change');
     $('#progress_percent').val(0);
     $('#estimated_hours').val(0);
-    $('#actual_hours').val(0);
+    $('#estimated_cost').val(0);
+    $('#actual_cost').val(0);
     $('#sort_order').val(0);
+    $('#is_confirmation_required').prop('checked', true);
 }
 
 $('#createBtn').on('click', function(){
@@ -268,10 +276,13 @@ $('#saveTaskBtn').on('click', function(){
     const method = id ? 'PUT' : 'POST';
     const url = id ? `${baseUrl}/${id}` : baseUrl;
 
+    const payload = $('#taskForm').serializeArray();
+    ($('#assignee_ids').val() || []).forEach(v => payload.push({name: 'assignee_ids[]', value: v}));
+
     $.ajax({
         url,
         method,
-        data: $('#taskForm').serialize()
+        data: $.param(payload)
     })
     .done(function(res){
         $('#taskModal').modal('hide');
@@ -298,13 +309,15 @@ $(document).on('click', '.btn-edit-task', function(){
     $('#start_date').val(task.start_date || '');
     $('#due_date').val(task.due_date || '');
     $('#estimated_hours').val(task.estimated_hours || 0);
-    $('#actual_hours').val(task.actual_hours || 0);
+    $('#estimated_cost').val(task.estimated_cost || 0);
+    $('#actual_cost').val(task.actual_cost || 0);
     $('#progress_percent').val(task.progress_percent || 0);
     $('#sort_order').val(task.sort_order || 0);
     $('#notes').val(task.notes || '');
+    $('#is_confirmation_required').prop('checked', !!task.is_confirmation_required);
 
     $('#task_status_badge').html(
-        task.status ? `<span class="badge bg-secondary">${String(task.status).toUpperCase()}</span>` : ''
+        task.status ? `<span class="badge bg-secondary">${String(task.status).toUpperCase().replace('_',' ')}</span>` : ''
     );
 
     if (task.project_id && task.project_label) {
@@ -315,8 +328,8 @@ $(document).on('click', '.btn-edit-task', function(){
         setSelect2Value($('#parent_task_id'), task.parent_task_id, task.parent_task_label);
     }
 
-    if (task.assigned_to && task.assigned_label) {
-        setSelect2Value($('#assigned_to'), task.assigned_to, task.assigned_label);
+    if (task.supervisor_id && task.supervisor_label) {
+        setSelect2Value($('#supervisor_id'), task.supervisor_id, task.supervisor_label);
     }
 
     $('#taskModal').modal('show');
@@ -348,15 +361,21 @@ $(document).on('click', '.btn-del-task', async function(){
     });
 });
 
+$(document).on('click', '.btn-manage-task', function(){
+    const id = $(this).data('id');
+    window.openTaskDetail(id);
+});
+
 $(function(){
-    s2($('#f_project_id'), projectsUrl, 'Project...');
-    s2($('#f_assigned_to'), employeesUrl, 'Assignee...');
+    s2($('#f_project_id'), projectsUrl, 'Project...', null, $(document.body));
+    s2($('#f_assigned_to'), usersUrl, 'Assignee...', null, $(document.body));
 
     s2($('#project_id'), projectsUrl, 'Select project...');
     s2($('#parent_task_id'), parentTasksUrl, 'Select parent task...', function(){
         return { project_id: $('#project_id').val() || '' };
     });
-    s2($('#assigned_to'), employeesUrl, 'Select assignee...');
+    s2($('#supervisor_id'), usersUrl, 'Select supervisor...');
+    s2($('#assignee_ids'), usersUrl, 'Select assignees...');
 
     initDT();
 });
