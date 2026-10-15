@@ -37,7 +37,7 @@ class SalesOrderController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'customer_id' => ['required','integer'],
+            'customer_id' => ['required','integer', \Illuminate\Validation\Rule::exists('customers', 'id')->whereIn('company_id', user_company_ids())],
             'order_date'  => ['required','date'],
             'currency_code' => ['nullable','string','size:3'],
             'reference'   => ['nullable','string','max:100'],
@@ -102,6 +102,8 @@ class SalesOrderController extends Controller
 
     public function show(SalesOrder $order)
     {
+        $this->authorizeCompany($order);
+
         $order->load([
           'customer',
           'lines.variant.product',
@@ -114,18 +116,22 @@ class SalesOrderController extends Controller
 
     public function edit(SalesOrder $order)
     {
+        $this->authorizeCompany($order);
+
         $order->load(['customer','lines.variant.product','lines.taxCode']);
         return view('sales.orders.edit', compact('order'));
     }
 
     public function update(Request $request, SalesOrder $order)
     {
+        $this->authorizeCompany($order);
+
         if ($order->status !== 'draft') {
             return back()->with('error', 'Only draft orders can be edited.');
         }
 
         $request->validate([
-            'customer_id' => ['required','integer'],
+            'customer_id' => ['required','integer', \Illuminate\Validation\Rule::exists('customers', 'id')->whereIn('company_id', user_company_ids())],
             'order_date'  => ['required','date'],
             'currency_code' => ['nullable','string','size:3'],
             'reference'   => ['nullable','string','max:100'],
@@ -186,6 +192,8 @@ class SalesOrderController extends Controller
 
     public function confirm(SalesOrder $order)
     {
+        $this->authorizeCompany($order);
+
         if ($order->status !== 'draft') {
             return response()->json(['message' => 'Only draft orders can be confirmed.'], 422);
         }
@@ -212,6 +220,8 @@ class SalesOrderController extends Controller
 
     public function unconfirm(SalesOrder $order)
 {
+    $this->authorizeCompany($order);
+
     if ($order->status !== 'confirmed') {
         return response()->json(['message' => 'Only confirmed orders can be unconfirmed.'], 422);
     }
@@ -249,6 +259,8 @@ class SalesOrderController extends Controller
 
     public function cancel(SalesOrder $order)
     {
+        $this->authorizeCompany($order);
+
         if (in_array($order->status, ['delivered'], true)) {
             return response()->json(['message' => 'Delivered orders cannot be cancelled.'], 422);
         }
@@ -274,6 +286,8 @@ class SalesOrderController extends Controller
 
     public function destroy(SalesOrder $order)
     {
+        $this->authorizeCompany($order);
+
         if ($order->status !== 'draft') {
             return back()->with('error', 'Only draft orders can be deleted.');
         }
@@ -307,6 +321,7 @@ class SalesOrderController extends Controller
         $q = SalesOrder::query()
             ->with('customer:id,name')
             ->select(['id','order_no','customer_id','order_date','currency_code','status','subtotal','tax_total','grand_total','created_at'])
+            ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
             ->orderByDesc('id');
 
         if ($request->filled('status')) {
@@ -342,6 +357,7 @@ class SalesOrderController extends Controller
         $q = $request->get('q', '');
 
         $orders = SalesOrder::query()
+            ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
             ->when($q, fn($qry) => $qry->where('order_no', 'like', "%{$q}%"))
             ->orderByDesc('id')
             ->limit(20)
@@ -362,6 +378,7 @@ class SalesOrderController extends Controller
     
         $qry = SalesOrder::query()
             ->select(['id','order_no','status'])
+            ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
             ->orderByDesc('id');
     
         if ($status) {
@@ -391,6 +408,8 @@ class SalesOrderController extends Controller
      */
     public function lines(SalesOrder $order)
     {
+        $this->authorizeCompany($order);
+
         $order->load([
             'customer:id,name',
             'lines.variant.product'
@@ -473,12 +492,11 @@ class SalesOrderController extends Controller
 
     public function select2TaxCodes(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string)$request->get('q', ''));
 
         $rows = DB::table('finance_tax_codes as tc')
             ->leftJoin('finance_tax_rates as tr', 'tr.id', '=', 'tc.rate_id')
-            ->where('tc.company_id', $companyId)
+            ->whereIn('tc.company_id', current_company_ids())
             ->where('tc.is_active', 1)
             ->whereNull('tc.deleted_at')
             ->when($q !== '', function ($x) use ($q) {
@@ -526,6 +544,15 @@ class SalesOrderController extends Controller
                 $count = SalesOrder::whereDate('created_at', now()->toDateString())->count() + 1;
                 return 'SO-' . $date . '-' . str_pad((string)$count, 4, '0', STR_PAD_LEFT);
         }
+    }
+
+    /**
+     * sales_orders has no company_id of its own - scoped via its
+     * (required) customer relation instead.
+     */
+    protected function authorizeCompany(SalesOrder $order): void
+    {
+        abort_unless(in_array((int) $order->customer?->company_id, current_company_ids(), true), 404);
     }
 
     /**

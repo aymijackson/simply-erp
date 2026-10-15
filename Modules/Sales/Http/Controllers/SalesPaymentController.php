@@ -26,6 +26,7 @@ class SalesPaymentController extends Controller
     {
         $q = SalesPayment::query()
             ->with('customer')
+            ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
             ->orderByDesc('id');
 
         if ($request->filled('status')) $q->where('status', $request->status);
@@ -69,6 +70,8 @@ class SalesPaymentController extends Controller
     
     public function show(SalesPayment $payment)
     {
+        $this->authorizeCompany($payment);
+
         return view('sales.payments.show', [
             'payment' => $payment,
         ]);
@@ -77,6 +80,8 @@ class SalesPaymentController extends Controller
 
     public function edit(SalesPayment $payment)
     {
+        $this->authorizeCompany($payment);
+
         $payment->load(['customer','allocations.invoice']);
 
         return view('sales.payments.form', [
@@ -113,6 +118,8 @@ class SalesPaymentController extends Controller
 
     public function update(Request $request, SalesPayment $payment)
     {
+        $this->authorizeCompany($payment);
+
         if ($payment->status !== 'draft') {
             return response()->json(['message'=>'Only draft payments can be edited.'], 422);
         }
@@ -139,6 +146,8 @@ class SalesPaymentController extends Controller
 
     public function allocations(SalesPayment $payment)
     {
+        $this->authorizeCompany($payment);
+
         $payment->load(['allocations.invoice']);
     
         $invoices = DB::table('v_sales_invoice_balances')
@@ -168,6 +177,8 @@ class SalesPaymentController extends Controller
 
     public function saveAllocations(Request $request, SalesPayment $payment)
     {
+        $this->authorizeCompany($payment);
+
         if ($payment->status !== 'draft') {
             return response()->json(['message' => 'Only draft payments can be allocated.'], 422);
         }
@@ -254,6 +265,8 @@ class SalesPaymentController extends Controller
 
     public function post(SalesPayment $payment)
     {
+        $this->authorizeCompany($payment);
+
         if ($payment->status !== 'draft') {
             return response()->json(['message'=>'Only draft payments can be posted.'], 422);
         }
@@ -273,7 +286,9 @@ class SalesPaymentController extends Controller
                 'posted_by' => auth()->id(),
             ]);
 
-            $companyId = auth()->user()->company_id ?? 1;
+            // Post into the payment's own (already-verified) company, not
+            // necessarily the viewer's currently-selected one.
+            $companyId = (int) $payment->customer->company_id;
             SalesPaymentPostingService::post($companyId, $payment->id);
         });
 
@@ -282,6 +297,8 @@ class SalesPaymentController extends Controller
 
     public function void(SalesPayment $payment)
     {
+        $this->authorizeCompany($payment);
+
         if ($payment->status !== 'posted') {
             return response()->json(['message'=>'Only posted payments can be voided.'], 422);
         }
@@ -300,6 +317,8 @@ class SalesPaymentController extends Controller
 
     public function destroy(SalesPayment $payment)
     {
+        $this->authorizeCompany($payment);
+
         if ($payment->status !== 'draft') {
             return response()->json(['message'=>'Only draft payments can be deleted.'], 422);
         }
@@ -316,6 +335,7 @@ class SalesPaymentController extends Controller
         $customerId = (int)($request->customer_id ?? 0);
 
         $rows = DB::table('v_sales_invoice_balances')
+            ->whereIn('customer_id', \Modules\CRM\Models\Customer::whereIn('company_id', current_company_ids())->select('id'))
             ->when($customerId > 0, fn($x)=>$x->where('customer_id',$customerId))
             ->when($q !== '', function($x) use ($q){
                 $x->where('invoice_no','like',"%{$q}%");
@@ -334,10 +354,19 @@ class SalesPaymentController extends Controller
         return response()->json(['results'=>$results]);
     }
 
+    /**
+     * sales_payments has no company_id of its own - scoped via its
+     * (required) customer relation instead.
+     */
+    protected function authorizeCompany(SalesPayment $payment): void
+    {
+        abort_unless(in_array((int) $payment->customer?->company_id, current_company_ids(), true), 404);
+    }
+
     private function validatePayment(Request $request): array
     {
         return Validator::make($request->all(), [
-            'customer_id'     => ['required','integer','exists:customers,id'],
+            'customer_id'     => ['required','integer', \Illuminate\Validation\Rule::exists('customers', 'id')->whereIn('company_id', user_company_ids())],
             'bank_account_id' => ['nullable','integer','exists:finance_bank_accounts,id'],
             'payment_no'      => ['nullable','string','max:40'],
             'payment_date'    => ['required','date'],
@@ -375,6 +404,8 @@ class SalesPaymentController extends Controller
     
     public function print(SalesPayment $payment)
     {
+        $this->authorizeCompany($payment);
+
         $payment->load(['customer', 'allocations.invoice']);
     
         return view('sales.payments.receipt', [
@@ -388,6 +419,8 @@ class SalesPaymentController extends Controller
     
     public function pdf(SalesPayment $payment)
     {
+        $this->authorizeCompany($payment);
+
         $payment->load(['customer', 'allocations.invoice']);
     
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('sales.payments.receipt', [
@@ -407,7 +440,9 @@ class SalesPaymentController extends Controller
         if (!$request->hasValidSignature()) {
             abort(403, 'Invalid or expired receipt link.');
         }
-    
+
+        $this->authorizeCompany($payment);
+
         $payment->load(['customer','allocations.invoice']);
     
         return view('sales.payments.receipt_verify', [

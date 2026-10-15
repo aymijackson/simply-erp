@@ -42,6 +42,7 @@ class PricingRuleController extends Controller
     public function datatable(Request $request)
     {
         $q = PricingRule::query()
+            ->whereIn('company_id', current_company_ids())
             ->when($request->apply_on,  fn($q, $v) => $q->where('apply_on', $v))
             ->when($request->is_active, fn($q, $v) => $q->where('is_active', (bool) $v))
             ->orderBy('priority')
@@ -78,7 +79,7 @@ class PricingRuleController extends Controller
 
         $rule = PricingRule::create([
             ...$validated,
-            'company_id' => auth()->user()->company_id ?? 1,
+            'company_id' => current_company_id(),
             'created_by' => auth()->id(),
             'updated_by' => auth()->id(),
         ]);
@@ -88,6 +89,8 @@ class PricingRuleController extends Controller
 
     public function update(Request $request, PricingRule $pricingRule)
     {
+        $this->authorizeCompany($pricingRule);
+
         $validated = $request->validate($this->rules());
         $pricingRule->update([...$validated, 'updated_by' => auth()->id()]);
 
@@ -96,6 +99,7 @@ class PricingRuleController extends Controller
 
     public function destroy(PricingRule $pricingRule)
     {
+        $this->authorizeCompany($pricingRule);
         $pricingRule->delete();
         return response()->json(['message' => 'Rule deleted.']);
     }
@@ -103,12 +107,14 @@ class PricingRuleController extends Controller
     public function bulkDelete(Request $request)
     {
         $request->validate(['ids' => ['required', 'array'], 'ids.*' => 'integer']);
-        $count = PricingRule::whereIn('id', $request->ids)->delete();
+        $count = PricingRule::whereIn('id', $request->ids)->whereIn('company_id', current_company_ids())->delete();
         return response()->json(['message' => "{$count} rule(s) deleted."]);
     }
 
     public function toggleActive(PricingRule $pricingRule)
     {
+        $this->authorizeCompany($pricingRule);
+
         $pricingRule->update([
             'is_active'  => ! $pricingRule->is_active,
             'updated_by' => auth()->id(),
@@ -135,5 +141,10 @@ class PricingRuleController extends Controller
             'priority'         => ['integer', 'min:0'],
             'is_active'        => ['boolean'],
         ];
+    }
+
+    protected function authorizeCompany(PricingRule $pricingRule): void
+    {
+        abort_unless(in_array((int) $pricingRule->company_id, current_company_ids(), true), 404);
     }
 }

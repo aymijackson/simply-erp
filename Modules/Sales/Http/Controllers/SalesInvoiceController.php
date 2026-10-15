@@ -42,6 +42,7 @@ class SalesInvoiceController extends Controller
     {
         $q = SalesInvoice::query()
             ->with(['customer','order'])
+            ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
             ->orderByDesc('id');
 
         if ($request->filled('status')) $q->where('status', $request->status);
@@ -82,6 +83,8 @@ class SalesInvoiceController extends Controller
     
     public function edit(SalesInvoice $invoice)
     {
+        $this->authorizeCompany($invoice);
+
         if (in_array($invoice->status, ['posted','cancelled'], true)) {
             return redirect()
                 ->route('admin.sales.invoices.show', $invoice->id)
@@ -135,6 +138,8 @@ class SalesInvoiceController extends Controller
 
     public function update(Request $request, SalesInvoice $invoice)
     {
+        $this->authorizeCompany($invoice);
+
         if (in_array($invoice->status, ['posted','cancelled'], true)) {
             return response()->json(['message' => 'You cannot update a posted/cancelled invoice.'], 422);
         }
@@ -175,12 +180,16 @@ class SalesInvoiceController extends Controller
 
     public function show(SalesInvoice $invoice)
     {
+        $this->authorizeCompany($invoice);
+
         $invoice->load(['lines.variant.product', 'customer','order']);
         return view('sales.invoices.show', compact('invoice'));
     }
 
     public function post(SalesInvoice $invoice)
     {
+        $this->authorizeCompany($invoice);
+
         if ($invoice->status !== 'draft') {
             return response()->json(['message' => 'Only draft invoices can be posted.'], 422);
         }
@@ -198,7 +207,9 @@ class SalesInvoiceController extends Controller
                 'posted_by' => auth()->id(),
             ]);
 
-            $companyId = auth()->user()->company_id ?? 1;
+            // Post into the invoice's own (already-verified) company, not
+            // necessarily the viewer's currently-selected one.
+            $companyId = (int) $invoice->customer->company_id;
             SalesInvoicePostingService::post($companyId, $invoice->id);
         });
 
@@ -209,6 +220,8 @@ class SalesInvoiceController extends Controller
 
     public function cancel(SalesInvoice $invoice)
     {
+        $this->authorizeCompany($invoice);
+
         if ($invoice->status !== 'draft') {
             return response()->json(['message' => 'Only draft invoices can be cancelled.'], 422);
         }
@@ -226,6 +239,8 @@ class SalesInvoiceController extends Controller
 
     public function destroy(SalesInvoice $invoice)
     {
+        $this->authorizeCompany($invoice);
+
         if ($invoice->status !== 'draft') {
             return response()->json(['message' => 'Only draft invoices can be deleted.'], 422);
         }
@@ -247,6 +262,7 @@ class SalesInvoiceController extends Controller
 
         $orders = SalesOrder::query()
             ->where('status', 'confirmed')
+            ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
             ->when($q !== '', function ($qq) use ($q) {
                 $qq->where('order_no', 'like', "%{$q}%");
             })
@@ -267,6 +283,8 @@ class SalesInvoiceController extends Controller
      */
     public function orderPayload(SalesOrder $order)
     {
+        abort_unless(in_array((int) $order->customer?->company_id, current_company_ids(), true), 404);
+
         if ($order->status !== 'confirmed') {
             return response()->json(['message' => 'Only confirmed orders can be invoiced.'], 422);
         }
@@ -317,12 +335,11 @@ class SalesInvoiceController extends Controller
      */
     public function select2TaxCodes(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string)$request->get('q', ''));
 
         $rows = DB::table('finance_tax_codes as tc')
             ->leftJoin('finance_tax_rates as tr', 'tr.id', '=', 'tc.rate_id')
-            ->where('tc.company_id', $companyId)
+            ->whereIn('tc.company_id', current_company_ids())
             ->where('tc.is_active', 1)
             ->whereNull('tc.deleted_at')
             ->when($q !== '', function ($x) use ($q) {
@@ -361,6 +378,8 @@ class SalesInvoiceController extends Controller
      */
     public function pdf(SalesInvoice $invoice)
     {
+        $this->authorizeCompany($invoice);
+
         $invoice->load(['lines.variant.product','customer','order']);
 
         // If you have dompdf:
@@ -410,7 +429,7 @@ class SalesInvoiceController extends Controller
         $v = Validator::make($payload, [
             'invoice_no'     => ['nullable','string','max:40'],
             'sales_order_id' => ['required','integer','exists:sales_orders,id'],
-            'customer_id'    => ['required','integer','exists:customers,id'],
+            'customer_id'    => ['required','integer', Rule::exists('customers', 'id')->whereIn('company_id', user_company_ids())],
             'invoice_date'   => ['nullable','date'],
             'due_date'       => ['nullable','date'],
             'currency_code'  => ['nullable','string','max:10'],
@@ -767,6 +786,15 @@ class SalesInvoiceController extends Controller
             'tax_total'   => $taxTotal,
             'grand_total' => $grand,
         ];
+    }
+
+    /**
+     * sales_invoices has no company_id of its own - scoped via its
+     * (required) customer relation instead.
+     */
+    protected function authorizeCompany(SalesInvoice $invoice): void
+    {
+        abort_unless(in_array((int) $invoice->customer?->company_id, current_company_ids(), true), 404);
     }
 
 }

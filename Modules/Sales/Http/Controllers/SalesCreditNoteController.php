@@ -22,6 +22,7 @@ class SalesCreditNoteController extends Controller
     {
         $q = SalesCreditNote::query()
             ->with(['customer','invoice'])
+            ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
             ->orderByDesc('id');
 
         if ($request->filled('status')) $q->where('status', $request->status);
@@ -61,12 +62,16 @@ class SalesCreditNoteController extends Controller
 
     public function show(SalesCreditNote $creditNote)
     {
+        $this->authorizeCompany($creditNote);
+
         $creditNote->load(['customer','invoice','stockReturn','lines.taxCode']);
         return view('sales.credit_notes.show', compact('creditNote'));
     }
 
     public function edit(SalesCreditNote $creditNote)
     {
+        $this->authorizeCompany($creditNote);
+
         if ($creditNote->status !== 'draft') {
             return redirect()->route('admin.sales.credit-notes.show', $creditNote->id)
                 ->with('error','Only draft credit notes can be edited.');
@@ -110,6 +115,8 @@ class SalesCreditNoteController extends Controller
 
     public function update(Request $request, SalesCreditNote $creditNote)
     {
+        $this->authorizeCompany($creditNote);
+
         if ($creditNote->status !== 'draft') {
             return response()->json(['message'=>'Only draft credit notes can be edited.'], 422);
         }
@@ -138,6 +145,8 @@ class SalesCreditNoteController extends Controller
 
     public function post(SalesCreditNote $creditNote)
     {
+        $this->authorizeCompany($creditNote);
+
         if ($creditNote->status !== 'draft') {
             return response()->json(['message'=>'Only draft credit notes can be posted.'], 422);
         }
@@ -161,6 +170,8 @@ class SalesCreditNoteController extends Controller
 
     public function void(SalesCreditNote $creditNote)
     {
+        $this->authorizeCompany($creditNote);
+
         if ($creditNote->status !== 'posted') {
             return response()->json(['message'=>'Only posted credit notes can be voided.'], 422);
         }
@@ -176,6 +187,8 @@ class SalesCreditNoteController extends Controller
 
     public function destroy(SalesCreditNote $creditNote)
     {
+        $this->authorizeCompany($creditNote);
+
         if ($creditNote->status !== 'draft') {
             return response()->json(['message'=>'Only draft credit notes can be deleted.'], 422);
         }
@@ -187,7 +200,7 @@ class SalesCreditNoteController extends Controller
     private function validateHeader(Request $request): array
     {
         return Validator::make($request->all(), [
-            'customer_id' => ['required','integer','exists:customers,id'],
+            'customer_id' => ['required','integer', \Illuminate\Validation\Rule::exists('customers', 'id')->whereIn('company_id', user_company_ids())],
             'sales_invoice_id' => ['nullable','integer','exists:sales_invoices,id'],
             'stock_return_id' => ['nullable','integer','exists:stock_returns,id'],
             'credit_note_no' => ['nullable','string','max:40'],
@@ -248,6 +261,7 @@ class SalesCreditNoteController extends Controller
     
         $rows = SalesInvoice::query()
             ->select('id', 'customer_id', 'invoice_no', 'invoice_date', 'status', 'grand_total')
+            ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
             ->when($customerId > 0, fn($x) => $x->where('customer_id', $customerId))
             ->when($q !== '', function ($x) use ($q) {
                 $x->where('invoice_no', 'like', "%{$q}%");
@@ -274,6 +288,8 @@ class SalesCreditNoteController extends Controller
     
     public function invoiceLines(SalesInvoice $invoice, Request $request)
     {
+        abort_unless(in_array((int) $invoice->customer?->company_id, current_company_ids(), true), 404);
+
         // security: ensure customer matches selected customer (optional but recommended)
         $customerId = (int)($request->customer_id ?? 0);
         if ($customerId > 0 && (int)$invoice->customer_id !== $customerId) {
@@ -326,12 +342,11 @@ class SalesCreditNoteController extends Controller
 
     public function select2TaxCodes(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string)$request->get('q', ''));
 
         $rows = DB::table('finance_tax_codes as tc')
             ->leftJoin('finance_tax_rates as tr', 'tr.id', '=', 'tc.rate_id')
-            ->where('tc.company_id', $companyId)
+            ->whereIn('tc.company_id', current_company_ids())
             ->where('tc.is_active', 1)
             ->whereNull('tc.deleted_at')
             ->when($q !== '', function ($x) use ($q) {
@@ -362,5 +377,14 @@ class SalesCreditNoteController extends Controller
                 'is_out_of_scope' => (int)$r->is_out_of_scope,
             ])->values(),
         ]);
+    }
+
+    /**
+     * sales_credit_notes has no company_id of its own - scoped via its
+     * (required) customer relation instead.
+     */
+    protected function authorizeCompany(SalesCreditNote $creditNote): void
+    {
+        abort_unless(in_array((int) $creditNote->customer?->company_id, current_company_ids(), true), 404);
     }
 }

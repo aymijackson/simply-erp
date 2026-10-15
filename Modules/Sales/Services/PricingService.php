@@ -101,6 +101,7 @@ class PricingService
         float $qty
     ): array {
         $rules = PricingRule::active()
+            ->whereIn('company_id', current_company_ids())
             ->where(function ($q) use ($variantId, $customerId) {
                 $q->where('apply_on', 'all')
                   ->orWhere(fn($q2) => $q2->where('apply_on', 'product')
@@ -133,6 +134,7 @@ class PricingService
     {
         return PriceList::active()
             ->forSale()
+            ->whereIn('company_id', current_company_ids())
             ->where('currency_code', $currencyCode)
             ->whereHas('customers', fn($q) => $q->where('customer_id', $customerId))
             ->orderByDesc('is_default')
@@ -144,6 +146,7 @@ class PricingService
         // First try default=true + currency match
         $list = PriceList::active()
             ->forSale()
+            ->whereIn('company_id', current_company_ids())
             ->where('currency_code', $currencyCode)
             ->where('is_default', true)
             ->first();
@@ -153,6 +156,7 @@ class PricingService
         // Fall back to any active sale list for this currency
         return PriceList::active()
             ->forSale()
+            ->whereIn('company_id', current_company_ids())
             ->where('currency_code', $currencyCode)
             ->first();
     }
@@ -199,6 +203,7 @@ class PricingService
     {
         return PriceList::active()
             ->forSale()
+            ->whereIn('company_id', current_company_ids())
             ->whereHas('customers', fn($q) => $q->where('customer_id', $customerId))
             ->get(['id', 'name', 'currency_code', 'is_default']);
     }

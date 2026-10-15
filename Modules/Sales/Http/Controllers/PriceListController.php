@@ -66,6 +66,7 @@ class PriceListController extends Controller
     {
         $q = PriceList::withTrashed(false)
             ->withCount('items')
+            ->whereIn('company_id', current_company_ids())
             ->when($request->type,        fn($q, $v) => $q->where('type', $v))
             ->when($request->currency,    fn($q, $v) => $q->where('currency_code', $v))
             ->when($request->is_active,   fn($q, $v) => $q->where('is_active', (bool)$v))
@@ -92,6 +93,8 @@ class PriceListController extends Controller
 
     public function show(PriceList $priceList)
     {
+        $this->authorizeCompany($priceList);
+
         $priceList->load(['items.variant.product', 'customers']);
         return view('price_lists.show', compact('priceList'));
     }
@@ -121,7 +124,7 @@ class PriceListController extends Controller
 
         $priceList = PriceList::create([
             ...$validated,
-            'company_id' => auth()->user()->company_id ?? 1,
+            'company_id' => current_company_id(),
             'created_by' => auth()->id(),
             'updated_by' => auth()->id(),
         ]);
@@ -136,6 +139,8 @@ class PriceListController extends Controller
 
     public function update(Request $request, PriceList $priceList)
     {
+        $this->authorizeCompany($priceList);
+
         $validated = $request->validate([
             'name'          => ['required', 'string', 'max:150'],
             'code'          => ['nullable', 'string', 'max:50',
@@ -165,6 +170,8 @@ class PriceListController extends Controller
 
     public function destroy(PriceList $priceList)
     {
+        $this->authorizeCompany($priceList);
+
         $priceList->items()->delete();
         $priceList->delete();
 
@@ -175,9 +182,10 @@ class PriceListController extends Controller
     {
         $request->validate(['ids' => ['required', 'array'], 'ids.*' => 'integer']);
 
-        $count = PriceList::whereIn('id', $request->ids)->count();
-        PriceListItem::whereIn('price_list_id', $request->ids)->delete();
-        PriceList::whereIn('id', $request->ids)->delete();
+        $ids = PriceList::whereIn('id', $request->ids)->whereIn('company_id', current_company_ids())->pluck('id');
+        $count = $ids->count();
+        PriceListItem::whereIn('price_list_id', $ids)->delete();
+        PriceList::whereIn('id', $ids)->delete();
 
         return response()->json(['message' => "{$count} price list(s) deleted."]);
     }
@@ -186,6 +194,8 @@ class PriceListController extends Controller
 
     public function itemsDatatable(Request $request, PriceList $priceList)
     {
+        $this->authorizeCompany($priceList);
+
         $q = PriceListItem::with('variant.product')
             ->where('price_list_id', $priceList->id);
 
@@ -205,6 +215,8 @@ class PriceListController extends Controller
 
     public function storeItem(Request $request, PriceList $priceList)
     {
+        $this->authorizeCompany($priceList);
+
         $validated = $request->validate([
             'product_variant_id' => ['required', 'integer', 'exists:product_variants,id'],
             'unit_price'         => ['required', 'numeric', 'min:0'],
@@ -228,6 +240,7 @@ class PriceListController extends Controller
 
     public function updateItem(Request $request, PriceList $priceList, PriceListItem $item)
     {
+        $this->authorizeCompany($priceList);
         abort_unless((int) $item->price_list_id === (int) $priceList->id, 403);
 
         $validated = $request->validate([
@@ -242,6 +255,7 @@ class PriceListController extends Controller
 
     public function destroyItem(PriceList $priceList, PriceListItem $item)
     {
+        $this->authorizeCompany($priceList);
         abort_unless((int) $item->price_list_id === (int) $priceList->id, 403);
         $item->delete();
 
@@ -255,6 +269,7 @@ class PriceListController extends Controller
         $q = $request->get('q', '');
 
         return PriceList::active()
+            ->whereIn('company_id', current_company_ids())
             ->when($request->type, fn($qry, $v) => $qry->where('type', $v))
             ->when($request->currency, fn($qry, $v) => $qry->where('currency_code', $v))
             ->when($q, fn($qry) => $qry->where('name', 'like', "%{$q}%"))
@@ -286,5 +301,10 @@ class PriceListController extends Controller
         );
 
         return response()->json($result);
+    }
+
+    protected function authorizeCompany(PriceList $priceList): void
+    {
+        abort_unless(in_array((int) $priceList->company_id, current_company_ids(), true), 404);
     }
 }

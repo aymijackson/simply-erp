@@ -9,11 +9,6 @@ use Yajra\DataTables\Facades\DataTables;
 
 class SalesQuoteCatalogController extends Controller
 {
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     public function index()
     {
         return view('sales.quotes.catalog.index');
@@ -21,7 +16,7 @@ class SalesQuoteCatalogController extends Controller
 
     public function datatable(Request $request)
     {
-        return DataTables::of(SalesQuoteCatalogItem::where('company_id', $this->companyId($request)))
+        return DataTables::of(SalesQuoteCatalogItem::whereIn('company_id', current_company_ids()))
             ->addColumn('active_badge', fn ($c) => $c->is_active
                 ? '<span class="badge bg-success">Active</span>'
                 : '<span class="badge bg-secondary">Inactive</span>')
@@ -41,7 +36,7 @@ class SalesQuoteCatalogController extends Controller
     {
         $term = trim((string) $r->get('q', ''));
 
-        $rows = SalesQuoteCatalogItem::where('company_id', $this->companyId($r))
+        $rows = SalesQuoteCatalogItem::whereIn('company_id', current_company_ids())
             ->where('is_active', true)
             ->when($term !== '', function ($q) use ($term) {
                 $like = '%'.$term.'%';
@@ -74,7 +69,7 @@ class SalesQuoteCatalogController extends Controller
             'is_active'           => 'nullable|boolean',
         ]);
 
-        $data['company_id'] = $this->companyId($request);
+        $data['company_id'] = current_company_id();
         $data['is_active'] = $data['is_active'] ?? true;
 
         SalesQuoteCatalogItem::create($data);
@@ -83,7 +78,7 @@ class SalesQuoteCatalogController extends Controller
 
     public function update(Request $request, SalesQuoteCatalogItem $catalog_item)
     {
-        abort_unless($catalog_item->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $catalog_item->company_id, current_company_ids(), true), 404);
 
         $data = $request->validate([
             'code'                => 'nullable|string|max:40',
@@ -101,7 +96,7 @@ class SalesQuoteCatalogController extends Controller
 
     public function destroy(Request $request, SalesQuoteCatalogItem $catalog_item)
     {
-        abort_unless($catalog_item->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $catalog_item->company_id, current_company_ids(), true), 404);
 
         $catalog_item->delete();
         return response()->json(['message' => 'Deleted']);
