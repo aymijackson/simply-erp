@@ -10,15 +10,10 @@ use Modules\Production\Models\WorkOrder;
 
 class WorkOrderStepController extends Controller
 {
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     public function datatable(Request $r, int $wo)
     {
         $workOrder = WorkOrder::findOrFail($wo);
-        abort_unless($workOrder->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $workOrder->company_id, current_company_ids(), true), 404);
 
         $q = DB::table('work_order_steps')
             ->where('work_order_id', $wo)
@@ -48,7 +43,7 @@ class WorkOrderStepController extends Controller
     {
         $row = DB::table('work_order_steps')->where('id',$step)->firstOrFail();
         $workOrder = WorkOrder::findOrFail($row->work_order_id);
-        abort_unless($workOrder->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $workOrder->company_id, current_company_ids(), true), 404);
 
         if ($row->status !== 'pending') abort(422,'Step must be pending.');
         DB::table('work_order_steps')->where('id',$step)->update([
@@ -63,7 +58,7 @@ class WorkOrderStepController extends Controller
     {
         $row = DB::table('work_order_steps')->where('id',$step)->firstOrFail();
         $workOrder = WorkOrder::findOrFail($row->work_order_id);
-        abort_unless($workOrder->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $workOrder->company_id, current_company_ids(), true), 404);
 
         if ($row->status !== 'in_progress') abort(422,'Step must be in progress.');
         // 'done'/'ended_at'/'actual_minutes' were never real - the enum is

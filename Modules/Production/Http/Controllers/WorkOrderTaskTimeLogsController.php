@@ -13,15 +13,10 @@ use Carbon\Carbon;
 
 class WorkOrderTaskTimeLogsController extends Controller
 {
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     // List logs for a task
     public function datatable(Request $r, WorkorderTask $task)
     {
-        abort_unless($task->workOrder->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $task->workOrder->company_id, current_company_ids(), true), 404);
 
         $q = WorkOrderTaskTimeLog::with('employee')->where('work_order_task_id', $task->id)->orderByDesc('started_at');
 
@@ -71,7 +66,7 @@ class WorkOrderTaskTimeLogsController extends Controller
     // Create manual log (useful for adjustments/backfills)
     public function store(Request $r, WorkOrderTask $task)
 {
-    abort_unless($task->workOrder->company_id == $this->companyId($r), 404);
+    abort_unless(in_array((int) $task->workOrder->company_id, current_company_ids(), true), 404);
 
     $v = Validator::make($r->all(), [
         'employee_id' => ['required','exists:employees,id'],
@@ -141,7 +136,7 @@ class WorkOrderTaskTimeLogsController extends Controller
 
     public function update(Request $r, WorkOrderTaskTimeLog $log)
     {
-        abort_unless($log->task->workOrder->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $log->task->workOrder->company_id, current_company_ids(), true), 404);
 
         $data = $r->validate([
             'employee_id' => 'required|exists:employees,id',
@@ -173,7 +168,7 @@ class WorkOrderTaskTimeLogsController extends Controller
 
     public function destroy(Request $r, WorkOrderTaskTimeLog $log)
     {
-        abort_unless($log->task->workOrder->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $log->task->workOrder->company_id, current_company_ids(), true), 404);
 
         $task = $log->task;
         DB::transaction(function () use ($log, $task) {

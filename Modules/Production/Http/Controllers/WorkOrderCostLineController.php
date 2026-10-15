@@ -11,15 +11,10 @@ use Modules\Inventory\Models\Product\Unit;
 
 class WorkOrderCostLineController
 {
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     private function assertOwnsWorkOrder(Request $r, int $wo): void
     {
         $companyId = DB::table('work_orders')->where('id', $wo)->value('company_id');
-        abort_unless($companyId == $this->companyId($r), 404);
+        abort_unless($companyId !== null && in_array((int) $companyId, current_company_ids(), true), 404);
     }
 
     public function datatable(Request $r, int $wo)

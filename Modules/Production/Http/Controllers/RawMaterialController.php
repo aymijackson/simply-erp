@@ -10,11 +10,6 @@ use Yajra\DataTables\Facades\DataTables;
 
 class RawMaterialController extends Controller
 {
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     public function index(Request $request)
     {
         $units = Unit::all();  // Get all units for dropdown
@@ -24,7 +19,7 @@ class RawMaterialController extends Controller
     /** DataTables JSON */
     public function datatable(Request $request)
     {
-        return DataTables::of(RawMaterial::where('company_id', $this->companyId($request)))
+        return DataTables::of(RawMaterial::whereIn('company_id', current_company_ids()))
             ->addColumn('checkbox', fn($rm) =>
                 '<input type="checkbox" class="row-checkbox" value="'.$rm->id.'">'
             )
@@ -55,7 +50,7 @@ class RawMaterialController extends Controller
             'description' => 'nullable|string',
         ]);
 
-        $data['company_id'] = $this->companyId($request);
+        $data['company_id'] = current_company_id();
 
         RawMaterial::create($data);
         return response()->json(['message' => 'Raw material added']);
@@ -63,14 +58,14 @@ class RawMaterialController extends Controller
 
     public function edit(Request $request, RawMaterial $raw_material)
     {
-        abort_unless($raw_material->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $raw_material->company_id, current_company_ids(), true), 404);
 
         return response()->json($raw_material);
     }
 
     public function update(Request $request, RawMaterial $raw_material)
     {
-        abort_unless($raw_material->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $raw_material->company_id, current_company_ids(), true), 404);
 
         $data = $request->validate([
             'name'        => 'required|string|max:255',
@@ -87,7 +82,7 @@ class RawMaterialController extends Controller
 
     public function destroy(Request $request, RawMaterial $raw_material)
     {
-        abort_unless($raw_material->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $raw_material->company_id, current_company_ids(), true), 404);
 
         $raw_material->delete();
         return response()->json(['message' => 'Deleted']);
@@ -95,7 +90,7 @@ class RawMaterialController extends Controller
 
     public function bulkDelete(Request $request)
     {
-        RawMaterial::where('company_id', $this->companyId($request))
+        RawMaterial::whereIn('company_id', current_company_ids())
             ->whereIn('id', $request->ids ?? [])
             ->delete();
         return response()->json(['message' => 'Bulk delete done']);

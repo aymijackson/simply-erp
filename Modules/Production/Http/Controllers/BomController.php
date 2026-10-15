@@ -14,15 +14,10 @@ use Modules\Inventory\Models\Product\Product;
 
 class BomController extends Controller
 {
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     // BOM headers
     public function otherSelect2(BomHeader $bom, Request $r)
     {
-        abort_unless($bom->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $bom->company_id, current_company_ids(), true), 404);
 
         $term    = trim($r->q ?? '');
         $exclude = (array) ($bom->id ?? []); // supports one or many
@@ -49,7 +44,7 @@ class BomController extends Controller
     // BOM headers
     public function select2(Request $r)
     {
-        return BomHeader::where('company_id', $this->companyId($r))
+        return BomHeader::whereIn('company_id', current_company_ids())
                 ->where(function($q) use ($r) {
                     $q->where('name','like','%'.$r->q.'%')
                       ->orWhere('bom_code','like','%'.$r->q.'%');
@@ -62,7 +57,7 @@ class BomController extends Controller
     public function index(Request $request)
     {
         $boms = BomHeader::with('product_variant')
-            ->where('company_id', $this->companyId($request))
+            ->whereIn('company_id', current_company_ids())
             ->paginate(20);
         return view('production.boms.index',compact('boms'));
     }
@@ -74,7 +69,7 @@ class BomController extends Controller
      {
          // eager-load the product once, and count the lines
          $q = BomHeader::with('product_variant')          // finished-goods product
-                 ->where('company_id', $this->companyId($request))
+                 ->whereIn('company_id', current_company_ids())
                  ->withCount('items')       // items_count alias
                  ->select('bom_headers.*');
  
@@ -108,7 +103,7 @@ class BomController extends Controller
      */
     public function bom_items_datatable(Request $request, BomHeader $bom)
     {
-        abort_unless($bom->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $bom->company_id, current_company_ids(), true), 404);
 
         // Base + joins so we can sort/filter by SKU/Product and compute ext_cost in SQL
         $base = BomItem::query()
@@ -204,7 +199,7 @@ class BomController extends Controller
             'items.*.qty_per_parent'       => 'required|numeric|min:0.0001',
         ]);
 
-        $data['company_id'] = $this->companyId($r);
+        $data['company_id'] = current_company_id();
 
         $bom = DB::transaction(function() use ($data){
             $items = $data['items']; unset($data['items']);
@@ -226,7 +221,7 @@ class BomController extends Controller
      */
     public function show(Request $request, BomHeader $bom)
     {
-        abort_unless($bom->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $bom->company_id, current_company_ids(), true), 404);
 
         /*
          | We eager-load everything the Blade needs:
@@ -262,7 +257,7 @@ class BomController extends Controller
 
     public function destroy(Request $request, BomHeader $bom)
     {
-        abort_unless($bom->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $bom->company_id, current_company_ids(), true), 404);
 
         if ($bom->status === 'approved') {
             return response()->json(['message' => 'This BOM is approved and may already be referenced by Work Orders - it cannot be deleted.'], 422);
@@ -278,7 +273,7 @@ class BomController extends Controller
 
     public function bulkDelete(Request $request)
     {
-        BomHeader::where('company_id', $this->companyId($request))
+        BomHeader::whereIn('company_id', current_company_ids())
             ->whereIn('id', $request->ids ?? [])
             ->delete();
         return response()->json(['message' => 'Bulk delete done']);
@@ -286,7 +281,7 @@ class BomController extends Controller
 
     public function update(Request $request, BomHeader $bom)
     {
-        abort_unless($bom->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $bom->company_id, current_company_ids(), true), 404);
 
         if ($bom->status === 'approved') {
             return back()->with('error', 'This BOM is approved and its recipe is locked. Create a new BOM instead of changing an approved one that may already be in use on Work Orders.');
@@ -349,7 +344,7 @@ class BomController extends Controller
      */
     public function approve(Request $r, BomHeader $bom)
     {
-        abort_unless($bom->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $bom->company_id, current_company_ids(), true), 404);
         abort_if($bom->status === 'approved', 400, 'Already approved.');
 
         $bom->update(['status' => 'approved']);

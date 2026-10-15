@@ -11,18 +11,13 @@ use Modules\Product\Models\ProductVariant;
 
 class WorkOrderMaterialsController extends Controller
 {
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     /**
      * Return JSON for DataTables: the BOM's item lines (used to prefill a
      * Work Order's material list before materials are added).
      */
     public function bomItemsDatatable(Request $request, WorkOrder $work_order)
     {
-        abort_unless($work_order->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $work_order->company_id, current_company_ids(), true), 404);
 
         $bom_header_id = $work_order->bom_header_id;
         $query = BomItem::where(['bom_header_id' => $bom_header_id])->with(['bom', 'product_variant'])
@@ -56,7 +51,7 @@ class WorkOrderMaterialsController extends Controller
      */
     public function variantsAvailableSelect2(WorkOrder $work_order, Request $r)
 {
-    abort_unless($work_order->company_id == $this->companyId($r), 404);
+    abort_unless(in_array((int) $work_order->company_id, current_company_ids(), true), 404);
 
     $tblBomItems  = 'bom_items';            // bom_header_id, product_variant_id, qty_per_parent
     $tblVariants  = 'product_variants';     // id, sku, product_id
@@ -175,7 +170,7 @@ class WorkOrderMaterialsController extends Controller
     public function datatable(Request $r, $workOrderId)
     {
         $workOrder = WorkOrder::findOrFail($workOrderId);
-        abort_unless($workOrder->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $workOrder->company_id, current_company_ids(), true), 404);
 
         $q = WorkOrderMaterial::query()
             ->with(['product_variant.product'])
@@ -211,7 +206,7 @@ class WorkOrderMaterialsController extends Controller
     // ---- CREATE ----
     public function store(Request $r, WorkOrder $workOrder)
     {
-        abort_unless($workOrder->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $workOrder->company_id, current_company_ids(), true), 404);
 
         $data = $r->validate([
             'product_variant_id' => ['required','exists:product_variants,id',
@@ -236,7 +231,7 @@ class WorkOrderMaterialsController extends Controller
     // ---- UPDATE ----
     public function update(Request $r, WorkOrderMaterial $material)
     {
-        abort_unless($material->workOrder->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $material->workOrder->company_id, current_company_ids(), true), 404);
 
         $data = $r->validate([
             'product_variant_id' => ['required','exists:product_variants,id',
@@ -267,7 +262,7 @@ class WorkOrderMaterialsController extends Controller
     // ---- DELETE ----
     public function destroy(Request $r, WorkOrderMaterial $material)
     {
-        abort_unless($material->workOrder->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $material->workOrder->company_id, current_company_ids(), true), 404);
 
         if ($material->issued_qty > 0 || $material->returned_qty > 0) {
             return response()->json(['message'=>'Cannot delete a line with any issue/return activity.'], 422);
@@ -279,7 +274,7 @@ class WorkOrderMaterialsController extends Controller
     // ---- Select2: variants for this WO ----
     public function variantsSelect2(WorkOrder $workOrder, Request $r)
     {
-        abort_unless($workOrder->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $workOrder->company_id, current_company_ids(), true), 404);
 
         $term = trim((string)$r->input('q',''));
 

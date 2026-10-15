@@ -11,11 +11,6 @@ use Yajra\DataTables\Facades\DataTables;
 
 class RoutingStepController extends Controller
 {
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     public function index()
     {
         return view('production.routings.steps.index');
@@ -24,7 +19,7 @@ class RoutingStepController extends Controller
     public function datatable(Request $r)
     {
         $q = RoutingStep::query()
-            ->whereHas('routing', fn ($rq) => $rq->where('company_id', $this->companyId($r)))
+            ->whereHas('routing', fn ($rq) => $rq->whereIn('company_id', current_company_ids()))
             ->orderBy('sequence')
             ->select(['id','routing_id','step_name','instructions','sequence','created_at']);
 
@@ -69,7 +64,7 @@ class RoutingStepController extends Controller
 
         if (!empty($data['routing_id'])) {
             $routing = Routing::findOrFail($data['routing_id']);
-            abort_unless($routing->company_id == $this->companyId($r), 404);
+            abort_unless(in_array((int) $routing->company_id, current_company_ids(), true), 404);
         }
 
         // default sequence to next
@@ -84,7 +79,7 @@ class RoutingStepController extends Controller
 
     public function update(Request $r, RoutingStep $step)
     {
-        abort_unless($step->routing->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $step->routing->company_id, current_company_ids(), true), 404);
 
         $data = $r->validate([
             'step_name'    => ['required','string','max:255'],
@@ -99,7 +94,7 @@ class RoutingStepController extends Controller
 
     public function destroy(Request $r, RoutingStep $step)
     {
-        abort_unless($step->routing->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $step->routing->company_id, current_company_ids(), true), 404);
 
         $step->delete();
 
@@ -117,7 +112,7 @@ class RoutingStepController extends Controller
         ]);
 
         $routing = Routing::findOrFail($data['routing_id']);
-        abort_unless($routing->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $routing->company_id, current_company_ids(), true), 404);
 
         DB::transaction(function() use ($data, $routing){
             foreach ($data['lines'] as $ln) {

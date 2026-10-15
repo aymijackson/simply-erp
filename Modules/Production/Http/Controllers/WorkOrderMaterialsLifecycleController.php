@@ -12,15 +12,10 @@ use Modules\Inventory\Services\StockService;
 
 class WorkOrderMaterialsLifecycleController extends Controller
 {
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     // POST: work-orders/materials/{material}/issue
     public function issue(Request $r, WorkOrderMaterial $material)
     {
-        abort_unless($material->workOrder->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $material->workOrder->company_id, current_company_ids(), true), 404);
 
         $data = $r->validate([
             'qty'  => 'required|numeric|min:0.000001',
@@ -96,7 +91,7 @@ class WorkOrderMaterialsLifecycleController extends Controller
     // POST: work-orders/materials/{material}/return
     public function return(Request $r, WorkOrderMaterial $material)
     {
-        abort_unless($material->workOrder->company_id == $this->companyId($r), 404);
+        abort_unless(in_array((int) $material->workOrder->company_id, current_company_ids(), true), 404);
 
         $data = $r->validate([
             'qty'  => 'required|numeric|min:0.000001',

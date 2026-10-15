@@ -10,11 +10,6 @@ use Yajra\DataTables\Facades\DataTables;
 
 class WorkCenterController extends Controller
 {
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     public function index()
     {
         return view('production.work_centers.index');
@@ -22,7 +17,7 @@ class WorkCenterController extends Controller
 
     public function datatable(Request $request)
     {
-        return DataTables::of(WorkCenter::where('company_id', $this->companyId($request)))
+        return DataTables::of(WorkCenter::whereIn('company_id', current_company_ids()))
             ->addColumn('active_badge', fn ($w) => $w->is_active
                 ? '<span class="badge bg-success">Active</span>'
                 : '<span class="badge bg-secondary">Inactive</span>')
@@ -41,7 +36,7 @@ class WorkCenterController extends Controller
     {
         $term = trim((string) $r->get('q', ''));
 
-        $rows = WorkCenter::where('company_id', $this->companyId($r))
+        $rows = WorkCenter::whereIn('company_id', current_company_ids())
             ->where('is_active', true)
             ->when($term !== '', function ($q) use ($term) {
                 $like = '%'.$term.'%';
@@ -61,7 +56,7 @@ class WorkCenterController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = $this->companyId($request);
+        $companyId = current_company_id();
 
         $data = $request->validate([
             'code' => ['required', 'string', 'max:40',
@@ -74,7 +69,7 @@ class WorkCenterController extends Controller
             'is_active'             => 'nullable|boolean',
         ]);
 
-        $data['company_id'] = $this->companyId($request);
+        $data['company_id'] = $companyId;
         $data['is_active'] = $data['is_active'] ?? true;
 
         WorkCenter::create($data);
@@ -83,9 +78,9 @@ class WorkCenterController extends Controller
 
     public function update(Request $request, WorkCenter $work_center)
     {
-        abort_unless($work_center->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $work_center->company_id, current_company_ids(), true), 404);
 
-        $companyId = $this->companyId($request);
+        $companyId = (int) $work_center->company_id;
 
         $data = $request->validate([
             'code' => ['required', 'string', 'max:40',
@@ -106,7 +101,7 @@ class WorkCenterController extends Controller
 
     public function destroy(Request $request, WorkCenter $work_center)
     {
-        abort_unless($work_center->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $work_center->company_id, current_company_ids(), true), 404);
 
         $work_center->delete();
         return response()->json(['message' => 'Deleted']);

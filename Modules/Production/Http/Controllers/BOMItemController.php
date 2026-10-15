@@ -11,17 +11,12 @@ use Yajra\DataTables\Facades\DataTables;
 
 class BOMItemController extends Controller
 {
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     /**
      * Show the BOM Items page.
      */
     public function index(Request $request)
     {
-        $boms = BomHeader::where('company_id', $this->companyId($request))->get();          // for dropdown
+        $boms = BomHeader::whereIn('company_id', current_company_ids())->get();          // for dropdown
         $variants = ProductVariant::with('product')->get();     // for dropdown
         return view('production.boms.items.index', compact('boms', 'variants'));
     }
@@ -32,7 +27,7 @@ class BOMItemController extends Controller
     public function datatable(Request $request)
     {
         $query = BomItem::with(['bom', 'product_variant'])
-            ->whereHas('bom', fn ($q) => $q->where('company_id', $this->companyId($request)))
+            ->whereHas('bom', fn ($q) => $q->whereIn('company_id', current_company_ids()))
             ->select('bom_items.*');
 
         return DataTables::of($query)
@@ -79,7 +74,7 @@ class BOMItemController extends Controller
         ]);
 
         $bom = BomHeader::findOrFail($data['bom_header_id']);
-        abort_unless($bom->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $bom->company_id, current_company_ids(), true), 404);
 
         BomItem::create($data);
 
@@ -91,7 +86,7 @@ class BOMItemController extends Controller
      */
     public function update(Request $request, BomItem $bom_item)
     {
-        abort_unless($bom_item->bom->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $bom_item->bom->company_id, current_company_ids(), true), 404);
 
         $data = $request->validate([
             'bom_header_id'      => 'required|exists:bom_headers,id',
@@ -100,7 +95,7 @@ class BOMItemController extends Controller
         ]);
 
         $bom = BomHeader::findOrFail($data['bom_header_id']);
-        abort_unless($bom->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $bom->company_id, current_company_ids(), true), 404);
 
         $bom_item->update($data);
 
@@ -112,7 +107,7 @@ class BOMItemController extends Controller
      */
     public function destroy(Request $request, BomItem $bom_item)
     {
-        abort_unless($bom_item->bom->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $bom_item->bom->company_id, current_company_ids(), true), 404);
 
         $bom_item->delete();
         return response()->json(['message' => 'BOM item deleted']);
@@ -124,7 +119,7 @@ class BOMItemController extends Controller
     public function bulkDelete(Request $request)
     {
         BomItem::whereIn('id', $request->ids ?? [])
-            ->whereHas('bom', fn ($q) => $q->where('company_id', $this->companyId($request)))
+            ->whereHas('bom', fn ($q) => $q->whereIn('company_id', current_company_ids()))
             ->delete();
         return response()->json(['message' => 'Selected BOM items deleted']);
     }

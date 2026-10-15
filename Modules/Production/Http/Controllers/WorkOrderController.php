@@ -17,14 +17,9 @@ class WorkOrderController extends Controller
 {
     public function __construct(private WorkOrderService $svc) {}
 
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     public function routingStepsDatatable(Request $request, WorkOrder $work_order)
     {
-        abort_unless($work_order->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $work_order->company_id, current_company_ids(), true), 404);
 
         // No routing → no steps
         if (empty($work_order->routing_id)) {
@@ -108,7 +103,7 @@ class WorkOrderController extends Controller
             ->leftJoin('products as p', 'p.id', '=', 'v.product_id')
             ->leftJoin('bom_headers as b', 'b.id', '=', 'w.bom_header_id')
             ->leftJoin('routings as rt', 'rt.id', '=', 'w.routing_id')
-            ->where('w.company_id', $this->companyId($r))
+            ->whereIn('w.company_id', current_company_ids())
             ->selectRaw("
                 w.id, w.status, w.quantity_to_produce, w.start_date, w.end_date,
                 v.sku as variant_sku, COALESCE(p.product_name,'') as product_name,
@@ -157,8 +152,10 @@ class WorkOrderController extends Controller
             'end_date' => ['nullable','date'],
         ]);
 
+        $companyId = current_company_id();
+
         $id = DB::table('work_orders')->insertGetId([
-            'company_id'          => $this->companyId($r),
+            'company_id'          => $companyId,
             'work_order_number'  => $data['work_order_number'],
             'product_variant_id'  => $data['product_variant_id'],
             'bom_header_id'       => $data['bom_header_id'],
@@ -177,7 +174,7 @@ class WorkOrderController extends Controller
 
     public function update(Request $r, int $wo)
     {
-        $row = DB::table('work_orders')->where('id', $wo)->where('company_id', $this->companyId($r))->firstOrFail();
+        $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
 
         $data = $r->validate([
             'work_order_number'   => ['required','string','max:50'],
@@ -209,7 +206,7 @@ class WorkOrderController extends Controller
 
     public function destroy(Request $r, int $wo)
     {
-        $row = DB::table('work_orders')->where('id', $wo)->where('company_id', $this->companyId($r))->firstOrFail();
+        $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
 
         if ($row->status !== 'draft') {
             return response()->json(['message' => 'Only draft Work Orders can be deleted.'], 422);
@@ -228,7 +225,7 @@ class WorkOrderController extends Controller
             ->leftJoin('bom_headers as b', 'b.id', '=', 'w.bom_header_id')
             ->leftJoin('routings as rt', 'rt.id', '=', 'w.routing_id')
             ->where('w.id', $wo)
-            ->where('w.company_id', $this->companyId($r))
+            ->whereIn('w.company_id', current_company_ids())
             ->selectRaw("
                w.*, v.sku as variant_sku, COALESCE(p.product_name,'') as product_name,
                b.bom_code, rt.name as routing_name
@@ -240,28 +237,28 @@ class WorkOrderController extends Controller
 
     public function release(Request $r, int $wo)
     {
-        $row = DB::table('work_orders')->where('id', $wo)->where('company_id', $this->companyId($r))->firstOrFail();
+        $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
         $this->svc->release($row);
         return response()->json(['message'=>'Work Order released.']);
     }
 
     public function start(Request $r, int $wo)
     {
-        $row = DB::table('work_orders')->where('id', $wo)->where('company_id', $this->companyId($r))->firstOrFail();
+        $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
         $this->svc->start($row);
         return response()->json(['message'=>'Work Order started.']);
     }
 
     public function complete(Request $r, int $wo)
     {
-        $row = DB::table('work_orders')->where('id', $wo)->where('company_id', $this->companyId($r))->firstOrFail();
+        $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
         $res = $this->svc->complete($row);
         return response()->json(['message'=>'Work Order completed.', 'summary'=>$res]);
     }
 
     public function close(Request $r, int $wo)
     {
-        $row = DB::table('work_orders')->where('id', $wo)->where('company_id', $this->companyId($r))->firstOrFail();
+        $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
         $this->svc->close($row);
         return response()->json(['message'=>'Work Order closed.']);
     }
@@ -274,7 +271,7 @@ class WorkOrderController extends Controller
             ->leftJoin('bom_headers as b', 'b.id', '=', 'w.bom_header_id')
             ->leftJoin('routings as rt', 'rt.id', '=', 'w.routing_id')
             ->leftJoin('location_stores as ls', 'ls.id', '=', 'w.store_id')
-            ->where('w.company_id', $this->companyId($r))
+            ->whereIn('w.company_id', current_company_ids())
             ->when($r->filled('from'), fn ($q) => $q->whereDate('w.created_at', '>=', $r->from))
             ->when($r->filled('to'), fn ($q) => $q->whereDate('w.created_at', '<=', $r->to))
             ->when($r->filled('status'), fn ($q) => $q->where('w.status', $r->status))
