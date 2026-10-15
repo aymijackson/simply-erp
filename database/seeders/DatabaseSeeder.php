@@ -26,6 +26,6 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        $admin->assignRole('admin');
+        $admin->assignRole('Super Admin');
     }
 }
