@@ -13,19 +13,18 @@ class JournalEntriesController extends Controller
 {
     public function index()
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         return view('finance.journal_entries.index', compact('companyId'));
     }
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $canAudit  = auth()->user()->can('finance.journals.audit');
-    
+
         $q = DB::table('finance_journal_entries as je')
             ->leftJoin('users as pu', 'pu.id', '=', 'je.posted_by')
             ->leftJoin('users as ru', 'ru.id', '=', 'je.reversed_by')
-            ->where('je.company_id', $companyId)
+            ->whereIn('je.company_id', current_company_ids())
             ->select([
                 'je.id',
                 'je.entry_no',
@@ -165,10 +164,8 @@ class JournalEntriesController extends Controller
 
     public function show($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-    
         $entry = DB::table('finance_journal_entries')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id',$id)
             ->first();
     
@@ -195,10 +192,8 @@ class JournalEntriesController extends Controller
 
     public function lines($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $entry = DB::table('finance_journal_entries')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', $id)
             ->first();
 
@@ -227,7 +222,7 @@ class JournalEntriesController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $data = $this->validateEntry($request);
 
         return DB::transaction(function() use ($companyId, $data){
@@ -255,8 +250,7 @@ class JournalEntriesController extends Controller
 
     public function update(Request $request, FinanceJournalEntry $entry)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        abort_if($entry->company_id != $companyId, 403);
+        abort_if(!in_array((int) $entry->company_id, current_company_ids(), true), 403);
 
         if ($entry->status !== 'draft') {
             return response()->json(['message'=>'Only draft journal entries can be edited.'], 422);
@@ -286,8 +280,7 @@ class JournalEntriesController extends Controller
 
     public function destroy(FinanceJournalEntry $entry)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        abort_if($entry->company_id != $companyId, 403);
+        abort_if(!in_array((int) $entry->company_id, current_company_ids(), true), 403);
 
         if ($entry->status !== 'draft') {
             return response()->json(['message'=>'Only draft entries can be deleted.'], 422);
@@ -302,8 +295,7 @@ class JournalEntriesController extends Controller
 
     public function post(FinanceJournalEntry $entry)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        abort_if($entry->company_id != $companyId, 403);
+        abort_if(!in_array((int) $entry->company_id, current_company_ids(), true), 403);
 
         if ($entry->status !== 'draft') {
             return response()->json(['message'=>'Only draft entries can be posted.'], 422);
@@ -333,15 +325,14 @@ class JournalEntriesController extends Controller
 
     public function reverse(Request $request, FinanceJournalEntry $entry)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        abort_if($entry->company_id != $companyId, 403);
+        abort_if(!in_array((int) $entry->company_id, current_company_ids(), true), 403);
 
         if ($entry->status !== 'posted') {
             return response()->json(['message'=>'Only posted entries can be reversed.'], 422);
         }
 
-        return DB::transaction(function() use ($companyId, $entry){
-
+        return DB::transaction(function() use ($entry){
+            $companyId = $entry->company_id;
             $newNo = $this->generateEntryNo($companyId, now()->toDateString(), 'REV');
 
             $rev = FinanceJournalEntry::create([
@@ -391,8 +382,7 @@ class JournalEntriesController extends Controller
 
     public function void(FinanceJournalEntry $entry)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        abort_if($entry->company_id != $companyId, 403);
+        abort_if(!in_array((int) $entry->company_id, current_company_ids(), true), 403);
 
         if (!in_array($entry->status, ['draft','posted'], true)) {
             return response()->json(['message'=>'Only draft/posted entries can be voided.'], 422);
@@ -407,11 +397,10 @@ class JournalEntriesController extends Controller
     /** Lookups */
     public function glAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $term = trim((string)$request->get('q',''));
 
         $q = DB::table('finance_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('is_active', 1)
             ->orderBy('code')
             ->select(['id','code','name']);
@@ -434,11 +423,10 @@ class JournalEntriesController extends Controller
 
     public function bankAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $term = trim((string)$request->get('q',''));
 
         $q = DB::table('finance_bank_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->where('is_active', 1)
             ->orderBy('name')

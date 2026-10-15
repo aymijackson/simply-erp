@@ -25,11 +25,9 @@ class BudgetController extends Controller
     public function dt(Request $request)
     {
         abort_unless(auth()->user()->can('finance.budgets.view'), 403);
-    
-        $companyId = $request->user()->company_id ?? 1;
-    
+
         $q = Budget::query()
-            ->when($companyId, fn($x) => $x->where('company_id', $companyId))
+            ->whereIn('company_id', current_company_ids())
             ->latest('id');
     
         return DataTables::of($q)->make(true);
@@ -41,7 +39,7 @@ class BudgetController extends Controller
         abort_unless(auth()->user()->can('finance.budgets.create'), 403);
 
         // You can swap this for your COA table/model. Using DB for compatibility.
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $accounts = DB::table('finance_accounts')
             ->when($companyId, fn($x) => $x->where('company_id', $companyId))
@@ -55,7 +53,7 @@ class BudgetController extends Controller
     public function store(StoreBudgetRequest $request, BudgetService $svc)
     {
         $data = $request->validated();
-        $companyId = $request->user()->company_id ?? $request->input('company_id') ?? 1;
+        $companyId = current_company_id();
 
         $budget = Budget::query()->create([
             'company_id' => $companyId,
@@ -82,7 +80,7 @@ class BudgetController extends Controller
     {
         abort_unless(auth()->user()->can('finance.budgets.update'), 403);
 
-        $budget = Budget::query()->findOrFail($id);
+        $budget = Budget::query()->whereIn('company_id', current_company_ids())->findOrFail($id);
         $periods = $svc->periods($budget);
 
         // Lines with amounts
@@ -119,7 +117,7 @@ class BudgetController extends Controller
         }
 
         // For “Add account” modal
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = (int) $budget->company_id;
         $allAccounts = DB::table('finance_accounts')
             ->when($companyId, fn($x) => $x->where('company_id', $companyId))
             ->whereNull('deleted_at')
@@ -131,7 +129,7 @@ class BudgetController extends Controller
 
     public function saveGrid($id, SaveBudgetGridRequest $request, BudgetService $svc)
     {
-        $budget = Budget::query()->findOrFail($id);
+        $budget = Budget::query()->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if (in_array($budget->status, ['locked'], true)) {
             return response()->json(['ok' => false, 'message' => 'Budget is locked.'], 422);
@@ -146,7 +144,7 @@ class BudgetController extends Controller
     {
         abort_unless(auth()->user()->can('finance.budgets.approve'), 403);
 
-        $budget = Budget::query()->findOrFail($id);
+        $budget = Budget::query()->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if ($budget->status !== 'draft') {
             return response()->json(['ok' => false, 'message' => 'Only draft budgets can be approved.'], 422);
@@ -164,7 +162,7 @@ class BudgetController extends Controller
     {
         abort_unless(auth()->user()->can('finance.budgets.lock'), 403);
 
-        $budget = Budget::query()->findOrFail($id);
+        $budget = Budget::query()->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if ($budget->status !== 'approved') {
             return response()->json(['ok' => false, 'message' => 'Only approved budgets can be locked.'], 422);
@@ -180,7 +178,7 @@ class BudgetController extends Controller
     {
         abort_unless(auth()->user()->can('finance.budgets.update'), 403);
 
-        $budget = Budget::query()->findOrFail($id);
+        $budget = Budget::query()->whereIn('company_id', current_company_ids())->findOrFail($id);
         if ($budget->status === 'locked') {
             return response()->json(['ok' => false, 'message' => 'Budget is locked.'], 422);
         }
@@ -199,7 +197,7 @@ class BudgetController extends Controller
     {
         abort_unless(auth()->user()->can('finance.budgets.update'), 403);
 
-        $budget = Budget::query()->findOrFail($id);
+        $budget = Budget::query()->whereIn('company_id', current_company_ids())->findOrFail($id);
         if ($budget->status === 'locked') {
             return response()->json(['ok' => false, 'message' => 'Budget is locked.'], 422);
         }

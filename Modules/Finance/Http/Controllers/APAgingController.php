@@ -15,7 +15,6 @@ class APAgingController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $asAt = $request->input('as_at') ?: date('Y-m-d');
         $supplierId = (int)($request->supplier_id ?? 0);
 
@@ -23,7 +22,7 @@ class APAgingController extends Controller
         // negative => not due yet (Current)
         $q = DB::table('finance_supplier_bills as b')
             ->join('suppliers as s','s.id','=','b.supplier_id')
-            ->where('b.company_id',$companyId)
+            ->whereIn('b.company_id', current_company_ids())
             ->whereNull('b.deleted_at')
             ->where('b.status','posted')
             ->where('b.balance_due','>',0)

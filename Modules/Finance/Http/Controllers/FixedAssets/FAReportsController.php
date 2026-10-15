@@ -19,17 +19,15 @@ class FAReportsController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_reports.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
         $assets = FixedAsset::with('category')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderBy('asset_code')
             ->get();
 
         $accumMap = DB::table('finance_fixed_asset_depr_lines')
             ->join('finance_fixed_asset_depr_runs','finance_fixed_asset_depr_runs.id','=','finance_fixed_asset_depr_lines.depr_run_id')
-            ->where('finance_fixed_asset_depr_runs.company_id',$companyId)
+            ->whereIn('finance_fixed_asset_depr_runs.company_id', current_company_ids())
             ->where('finance_fixed_asset_depr_runs.status','posted')
             ->whereNull('finance_fixed_asset_depr_runs.deleted_at')
             ->select('finance_fixed_asset_depr_lines.asset_id', DB::raw('SUM(finance_fixed_asset_depr_lines.depreciation_amount) as total'))
@@ -56,10 +54,8 @@ class FAReportsController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_reports.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
         $runs = DB::table('finance_fixed_asset_depr_runs')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderByDesc('id')
             ->limit(100)
@@ -80,17 +76,16 @@ class FAReportsController extends Controller
     public function movements(Request $request)
     {
         abort_unless($request->user()->can('finance.fixed_asset_reports.view'), 403);
-        $companyId = $request->user()->company_id ?? 1;
 
         $txns = DB::table('finance_fixed_asset_transactions')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderByDesc('id')
             ->limit(200)
             ->get();
 
         $transfers = DB::table('finance_fixed_asset_transfers')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderByDesc('id')
             ->limit(200)
@@ -112,9 +107,7 @@ class FAReportsController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_reports.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $assets = FixedAsset::where('company_id',$companyId)
+        $assets = FixedAsset::whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->where('status','active')
             ->get();

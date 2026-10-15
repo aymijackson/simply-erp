@@ -20,10 +20,8 @@ class TaxRateController extends Controller
     public function datatable(Request $request)
     {
         abort_unless($request->user()->can('finance.tax.rates.view'), 403);
-    
-        $companyId = $request->user()->company_id ?? 1;
-    
-        $query = TaxRate::where('company_id', $companyId)
+
+        $query = TaxRate::whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderByDesc('id');
     
@@ -59,9 +57,7 @@ class TaxRateController extends Controller
     {
         abort_unless($request->user()->can('finance.tax.rates.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $row = TaxRate::where('company_id', $companyId)
+        $row = TaxRate::whereIn('company_id', current_company_ids())
             ->where('id', $id)
             ->firstOrFail();
 
@@ -72,7 +68,7 @@ class TaxRateController extends Controller
     {
         abort_unless($request->user()->can('finance.tax.rates.create'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $data = $request->validate([
             'name' => 'required|string|max:120',
@@ -113,9 +109,7 @@ class TaxRateController extends Controller
     {
         abort_unless($request->user()->can('finance.tax.rates.update'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $row = TaxRate::where('company_id', $companyId)
+        $row = TaxRate::whereIn('company_id', current_company_ids())
             ->where('id', $id)
             ->firstOrFail();
 
@@ -130,7 +124,7 @@ class TaxRateController extends Controller
             'is_active' => 'nullable|boolean',
         ]);
 
-        $exists = TaxRate::where('company_id', $companyId)
+        $exists = TaxRate::where('company_id', $row->company_id)
             ->where('code', $data['code'])
             ->where('id', '!=', $row->id)
             ->whereNull('deleted_at')
@@ -158,9 +152,7 @@ class TaxRateController extends Controller
     {
         abort_unless($request->user()->can('finance.tax.rates.delete'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $row = TaxRate::where('company_id', $companyId)
+        $row = TaxRate::whereIn('company_id', current_company_ids())
             ->where('id', $id)
             ->firstOrFail();
 

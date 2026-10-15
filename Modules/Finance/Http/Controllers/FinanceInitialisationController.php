@@ -17,7 +17,7 @@ class FinanceInitialisationController extends Controller
 
     public function preview(Request $request,FinanceInitialisationService $svc)
     {
-        $companyId = $request->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         return response()->json([
             'ok'=>true,
@@ -36,7 +36,7 @@ class FinanceInitialisationController extends Controller
             ],422);
         }
 
-        $companyId = $request->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $result = $svc->run(
             companyId:$companyId,

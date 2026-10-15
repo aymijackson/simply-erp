@@ -14,7 +14,7 @@ class FinanceSettingsController extends Controller
             abort(503, 'Settings tables are not installed yet. Please run the settings migrations/seed.');
         }
 
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $group = DB::table('setting_groups')
             ->where('module', 'finance')
@@ -56,7 +56,7 @@ class FinanceSettingsController extends Controller
             return response()->json(['message' => 'Settings tables are not installed yet.'], 503);
         }
 
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $group = DB::table('setting_groups')
             ->where('module', 'finance')

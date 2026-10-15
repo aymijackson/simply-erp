@@ -15,7 +15,7 @@ class CashFlowController extends Controller
 
     public function run(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $request->validate([
             'date_from' => ['required', 'date'],
@@ -107,7 +107,7 @@ class CashFlowController extends Controller
 
     public function mappingsData()
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         if (!$this->tableExists('finance_cashflow_mappings')) {
             return response()->json(['ok' => true, 'data' => []]);
@@ -132,7 +132,7 @@ class CashFlowController extends Controller
 
     public function mappingsStore(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $request->validate([
             'gl_account_id' => ['required', 'integer', 'exists:finance_accounts,id'],
@@ -169,7 +169,7 @@ class CashFlowController extends Controller
 
     public function mappingsDelete($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         if (!$this->tableExists('finance_cashflow_mappings')) {
             return response()->json([
@@ -191,7 +191,7 @@ class CashFlowController extends Controller
 
     public function lookupGl(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $q = trim((string)$request->q);
 
         $rows = DB::table('finance_accounts as a')

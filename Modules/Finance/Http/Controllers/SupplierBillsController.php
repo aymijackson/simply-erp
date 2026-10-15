@@ -18,11 +18,9 @@ class SupplierBillsController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $q = DB::table('finance_supplier_bills as b')
             ->leftJoin('suppliers as s', 's.id', '=', 'b.supplier_id')
-            ->where('b.company_id', $companyId)
+            ->whereIn('b.company_id', current_company_ids())
             ->whereNull('b.deleted_at')
             ->select([
                 'b.id',
@@ -138,10 +136,8 @@ class SupplierBillsController extends Controller
 
     public function lines($billId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $bill = DB::table('finance_supplier_bills')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $billId)
             ->whereNull('deleted_at')
             ->first();
@@ -196,7 +192,7 @@ class SupplierBillsController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $data = $this->validateBill($request);
 
         if (empty($data['vendor_name']) && !empty($data['supplier_id'])) {
@@ -256,10 +252,8 @@ class SupplierBillsController extends Controller
 
     public function update(Request $request, $billId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $bill = DB::table('finance_supplier_bills')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $billId)
             ->whereNull('deleted_at')
             ->first();
@@ -325,10 +319,8 @@ class SupplierBillsController extends Controller
 
     public function destroy($billId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $bill = DB::table('finance_supplier_bills')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $billId)
             ->whereNull('deleted_at')
             ->first();
@@ -356,7 +348,6 @@ class SupplierBillsController extends Controller
 
     public function bulkDelete(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $ids = collect($request->ids ?? [])->filter()->map(fn ($x) => (int) $x)->values();
 
         if ($ids->isEmpty()) {
@@ -364,7 +355,7 @@ class SupplierBillsController extends Controller
         }
 
         $rows = DB::table('finance_supplier_bills')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereIn('id', $ids)
             ->whereNull('deleted_at')
             ->get(['id', 'status']);
@@ -390,10 +381,8 @@ class SupplierBillsController extends Controller
 
     public function post($billId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $bill = DB::table('finance_supplier_bills')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $billId)
             ->whereNull('deleted_at')
             ->first();
@@ -409,6 +398,8 @@ class SupplierBillsController extends Controller
         if ((float) ($bill->total_amount ?? 0) <= 0) {
             return response()->json(['message' => 'Bill total must be greater than zero.'], 422);
         }
+
+        $companyId = (int) $bill->company_id;
 
         return DB::transaction(function () use ($companyId, $billId) {
             if (!class_exists(\Modules\Finance\Services\Posting\SupplierBillPostingService::class)) {
@@ -433,10 +424,8 @@ class SupplierBillsController extends Controller
 
     public function void($billId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $bill = DB::table('finance_supplier_bills')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $billId)
             ->whereNull('deleted_at')
             ->first();
@@ -465,7 +454,6 @@ class SupplierBillsController extends Controller
     {
         $type = trim((string) $request->get('source_type', ''));
         $q    = trim((string) $request->get('q', ''));
-        $companyId = auth()->user()->company_id ?? 1;
 
         if ($type === '') {
             return response()->json(['results' => []]);
@@ -474,7 +462,7 @@ class SupplierBillsController extends Controller
         switch ($type) {
             case 'purchase_requisition':
                 $rows = DB::table('proc_purchase_requisitions as pr')
-                    ->where('pr.company_id', $companyId)
+                    ->whereIn('pr.company_id', current_company_ids())
                     ->when($q !== '', function ($query) use ($q) {
                         $query->where(function ($x) use ($q) {
                             if (Schema::hasColumn('proc_purchase_requisitions', 'pr_no')) {
@@ -500,7 +488,7 @@ class SupplierBillsController extends Controller
 
             case 'rfq':
                 $rows = DB::table('proc_request_for_quotations as r')
-                    ->where('r.company_id', $companyId)
+                    ->whereIn('r.company_id', current_company_ids())
                     ->when($q !== '', function ($query) use ($q) {
                         $query->where(function ($x) use ($q) {
                             if (Schema::hasColumn('proc_request_for_quotations', 'rfq_no')) {
@@ -527,7 +515,7 @@ class SupplierBillsController extends Controller
             case 'supplier_quotation':
                 $rows = DB::table('proc_supplier_quotations as sq')
                     ->leftJoin('suppliers as s', 's.id', '=', 'sq.supplier_id')
-                    ->where('sq.company_id', $companyId)
+                    ->whereIn('sq.company_id', current_company_ids())
                     ->when($q !== '', function ($query) use ($q) {
                         $query->where(function ($x) use ($q) {
                             if (Schema::hasColumn('proc_supplier_quotations', 'quotation_no')) {
@@ -561,7 +549,7 @@ class SupplierBillsController extends Controller
             case 'purchase_order':
                 $rows = DB::table('proc_purchase_orders as p')
                     ->leftJoin('suppliers as s', 's.id', '=', 'p.supplier_id')
-                    ->where('p.company_id', $companyId)
+                    ->whereIn('p.company_id', current_company_ids())
                     ->when($q !== '', function ($query) use ($q) {
                         $query->where(function ($x) use ($q) {
                             if (Schema::hasColumn('proc_purchase_orders', 'po_no')) {
@@ -595,7 +583,7 @@ class SupplierBillsController extends Controller
             case 'goods_receipt':
                 $rows = DB::table('proc_goods_receipts as g')
                     ->leftJoin('suppliers as s', 's.id', '=', 'g.supplier_id')
-                    ->where('g.company_id', $companyId)
+                    ->whereIn('g.company_id', current_company_ids())
                     ->whereNull('g.deleted_at')
                     ->when($q !== '', function ($query) use ($q) {
                         $query->where(function ($x) use ($q) {
@@ -629,7 +617,6 @@ class SupplierBillsController extends Controller
     {
         $type = trim((string) $request->get('source_type', ''));
         $id   = (int) $request->get('source_id');
-        $companyId = auth()->user()->company_id ?? 1;
 
         if ($type === '' || !$id) {
             return response()->json(['message' => 'Source type and source record are required.'], 422);
@@ -638,7 +625,7 @@ class SupplierBillsController extends Controller
         switch ($type) {
             case 'purchase_requisition':
                 $pr = DB::table('proc_purchase_requisitions')
-                    ->where('company_id', $companyId)
+                    ->whereIn('company_id', current_company_ids())
                     ->where('id', $id)
                     ->first();
 
@@ -684,7 +671,7 @@ class SupplierBillsController extends Controller
 
         case 'rfq':
             $rfq = DB::table('proc_request_for_quotations')
-                ->where('company_id', $companyId)
+                ->whereIn('company_id', current_company_ids())
                 ->where('id', $id)
                 ->first();
         
@@ -732,7 +719,7 @@ class SupplierBillsController extends Controller
             case 'supplier_quotation':
                 $sq = DB::table('proc_supplier_quotations as sq')
                     ->leftJoin('suppliers as s', 's.id', '=', 'sq.supplier_id')
-                    ->where('sq.company_id', $companyId)
+                    ->whereIn('sq.company_id', current_company_ids())
                     ->where('sq.id', $id)
                     ->select('sq.*', 's.name as supplier_name')
                     ->first();
@@ -780,7 +767,7 @@ class SupplierBillsController extends Controller
             case 'purchase_order':
                 $po = DB::table('proc_purchase_orders as p')
                     ->leftJoin('suppliers as s', 's.id', '=', 'p.supplier_id')
-                    ->where('p.company_id', $companyId)
+                    ->whereIn('p.company_id', current_company_ids())
                     ->where('p.id', $id)
                     ->select('p.*', 's.name as supplier_name')
                     ->first();
@@ -828,7 +815,7 @@ class SupplierBillsController extends Controller
             case 'goods_receipt':
                 $grn = DB::table('proc_goods_receipts as g')
                     ->leftJoin('suppliers as s', 's.id', '=', 'g.supplier_id')
-                    ->where('g.company_id', $companyId)
+                    ->whereIn('g.company_id', current_company_ids())
                     ->where('g.id', $id)
                     ->whereNull('g.deleted_at')
                     ->select('g.*', 's.name as supplier_name')
@@ -901,11 +888,10 @@ class SupplierBillsController extends Controller
 
     public function glAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $term = trim((string) $request->get('q', ''));
 
         $q = DB::table('finance_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->select(['id', 'code', 'name'])
             ->orderBy('code');
 
@@ -926,11 +912,10 @@ class SupplierBillsController extends Controller
 
     public function bankAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $term = trim((string) $request->get('q', ''));
 
         $q = DB::table('finance_bank_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->select(['id', 'name'])
             ->orderBy('name');
@@ -970,11 +955,10 @@ class SupplierBillsController extends Controller
 
     public function apControlAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
 
         $rows = DB::table('finance_accounts as a')
-            ->where('a.company_id', $companyId)
+            ->whereIn('a.company_id', current_company_ids())
             ->when(Schema::hasColumn('finance_accounts', 'deleted_at'), function ($x) {
                 $x->whereNull('a.deleted_at');
             })
@@ -1169,12 +1153,10 @@ class SupplierBillsController extends Controller
      */
     public function showPage($billId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $bill = DB::table('finance_supplier_bills as b')
             ->leftJoin('suppliers as s', 's.id', '=', 'b.supplier_id')
             ->leftJoin('finance_accounts as a', 'a.id', '=', 'b.payable_account_id')
-            ->where('b.company_id', $companyId)
+            ->whereIn('b.company_id', current_company_ids())
             ->where('b.id', (int) $billId)
             ->whereNull('b.deleted_at')
             ->select([
@@ -1202,12 +1184,10 @@ class SupplierBillsController extends Controller
 
     public function show($billId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $bill = DB::table('finance_supplier_bills as b')
             ->leftJoin('suppliers as s', 's.id', '=', 'b.supplier_id')
             ->leftJoin('finance_accounts as a', 'a.id', '=', 'b.payable_account_id')
-            ->where('b.company_id', $companyId)
+            ->whereIn('b.company_id', current_company_ids())
             ->where('b.id', (int) $billId)
             ->whereNull('b.deleted_at')
             ->select([
@@ -1279,12 +1259,10 @@ class SupplierBillsController extends Controller
     
     public function pdf($billId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-    
         $bill = DB::table('finance_supplier_bills as b')
             ->leftJoin('suppliers as s', 's.id', '=', 'b.supplier_id')
             ->leftJoin('finance_accounts as a', 'a.id', '=', 'b.payable_account_id')
-            ->where('b.company_id', $companyId)
+            ->whereIn('b.company_id', current_company_ids())
             ->where('b.id', (int) $billId)
             ->whereNull('b.deleted_at')
             ->select([

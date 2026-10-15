@@ -26,11 +26,10 @@ class FinanceLookupsController extends Controller
 
     public function apControlAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
 
         $rows = DB::table('finance_accounts as a')
-            ->where('a.company_id', $companyId)
+            ->whereIn('a.company_id', current_company_ids())
             ->when(Schema::hasColumn('finance_accounts', 'deleted_at'), fn ($x) => $x->whereNull('a.deleted_at'))
             ->when($q !== '', function ($x) use ($q) {
                 $x->where(function ($w) use ($q) {
@@ -52,12 +51,11 @@ class FinanceLookupsController extends Controller
 
     public function openSupplierBills(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $supplierId = (int) ($request->get('supplier_id') ?? 0);
         $q = trim((string) $request->get('q', ''));
 
         $rows = DB::table('finance_supplier_bills as b')
-            ->where('b.company_id', $companyId)
+            ->whereIn('b.company_id', current_company_ids())
             ->whereNull('b.deleted_at')
             ->where('b.status', 'posted')
             ->where('b.balance_due', '>', 0)

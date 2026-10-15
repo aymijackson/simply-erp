@@ -17,9 +17,7 @@ class DepreciationController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_depreciation.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $runs = FixedAssetDeprRun::where('company_id',$companyId)->whereNull('deleted_at')->orderByDesc('id')->limit(80)->get();
+        $runs = FixedAssetDeprRun::whereIn('company_id', current_company_ids())->whereNull('deleted_at')->orderByDesc('id')->limit(80)->get();
 
         return view('finance.fixed_assets.depreciation', compact('runs'));
     }
@@ -34,9 +32,7 @@ class DepreciationController extends Controller
             'run_date' => 'required|date',
         ]);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $assets = FixedAsset::where('company_id',$companyId)->whereNull('deleted_at')->where('status','active')->get();
+        $assets = FixedAsset::whereIn('company_id', current_company_ids())->whereNull('deleted_at')->where('status','active')->get();
 
         $lines = [];
         $total = 0;
@@ -68,7 +64,7 @@ class DepreciationController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $companyId = $request->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $exists = FixedAssetDeprRun::where('company_id',$companyId)
             ->where('period_start',$data['period_start'])
@@ -119,16 +115,14 @@ class DepreciationController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_depreciation.post'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $run = FixedAssetDeprRun::where('company_id',$companyId)->where('id',$runId)->firstOrFail();
+        $run = FixedAssetDeprRun::whereIn('company_id', current_company_ids())->where('id',$runId)->firstOrFail();
         if ($run->status !== 'draft') return response()->json(['ok'=>false,'message'=>'Only Draft runs can be posted.'], 422);
 
         $runLines = FixedAssetDeprLine::where('depr_run_id',$run->id)->get();
         if ($runLines->count() === 0) return response()->json(['ok'=>false,'message'=>'No depreciation lines to post.'], 422);
 
         $assetIds = $runLines->pluck('asset_id')->unique()->values()->all();
-        $assets = FixedAsset::with('category')->where('company_id',$companyId)->whereIn('id',$assetIds)->get()->keyBy('id');
+        $assets = FixedAsset::with('category')->where('company_id',$run->company_id)->whereIn('id',$assetIds)->get()->keyBy('id');
 
         // group: Dr Dep Exp, Cr Accum Dep
         $expTotals = [];
@@ -165,7 +159,7 @@ class DepreciationController extends Controller
         }
 
         $jid = $jps->createJournal([
-            'company_id' => $companyId,
+            'company_id' => $run->company_id,
             'entry_date' => $run->run_date,
             'reference' => "FA-DEPR {$run->period_start} to {$run->period_end}",
             'memo' => $run->notes,
@@ -191,16 +185,14 @@ class DepreciationController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_depreciation.void'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
         $data = $request->validate(['reason'=>'required|string|max:255']);
 
-        $run = FixedAssetDeprRun::where('company_id',$companyId)->where('id',$runId)->firstOrFail();
+        $run = FixedAssetDeprRun::whereIn('company_id', current_company_ids())->where('id',$runId)->firstOrFail();
         if ($run->status !== 'posted') return response()->json(['ok'=>false,'message'=>'Only posted runs can be voided.'], 422);
         if (!$run->journal_entry_id) return response()->json(['ok'=>false,'message'=>'No linked journal to reverse.'], 422);
 
         try {
-            $revId = $jps->reverseJournal($companyId, (int)$run->journal_entry_id, [
+            $revId = $jps->reverseJournal($run->company_id, (int)$run->journal_entry_id, [
                 'entry_date' => now()->toDateString(),
                 'reference' => 'REV-FA-DEPR-'.$run->id,
                 'memo' => 'Void depreciation run #'.$run->id.' - '.$data['reason'],

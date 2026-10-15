@@ -12,19 +12,15 @@ class BankTransactionsController extends Controller
 {
     public function index()
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
-        return view('finance.bank_transactions.index', compact('companyId'));
+        return view('finance.bank_transactions.index');
     }
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $q = DB::table('finance_bank_transactions as t')
             ->leftJoin('finance_bank_accounts as b', 'b.id', '=', 't.bank_account_id')
             ->leftJoin('finance_bank_accounts as tb', 'tb.id', '=', 't.to_bank_account_id')
-            ->where('t.company_id', $companyId)
+            ->whereIn('t.company_id', current_company_ids())
             ->whereNull('t.deleted_at')
             ->select([
                 't.id','t.txn_no','t.txn_date','t.type','t.status','t.currency_code','t.total_amount',
@@ -117,7 +113,7 @@ class BankTransactionsController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $data = $this->validateTxn($request, $companyId);
 
         return DB::transaction(function() use ($companyId, $data){
@@ -151,11 +147,10 @@ class BankTransactionsController extends Controller
 
     public function update(Request $request, $txn)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $id = (int)$txn;
 
         $row = DB::table('finance_bank_transactions')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', $id)
             ->whereNull('deleted_at')
             ->first();
@@ -164,7 +159,7 @@ class BankTransactionsController extends Controller
         if ($row->status === 'posted') return response()->json(['message'=>'Cannot edit a posted transaction. Unpost first.'], 422);
         if ($row->status === 'void') return response()->json(['message'=>'Cannot edit a void transaction.'], 422);
 
-        $data = $this->validateTxn($request, $companyId);
+        $data = $this->validateTxn($request, $row->company_id);
 
         return DB::transaction(function() use ($id, $data){
             DB::table('finance_bank_transactions')
@@ -191,11 +186,10 @@ class BankTransactionsController extends Controller
 
     public function destroy($txn)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $id = (int)$txn;
 
         $row = DB::table('finance_bank_transactions')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', $id)
             ->whereNull('deleted_at')
             ->first();
@@ -209,14 +203,13 @@ class BankTransactionsController extends Controller
 
     public function bulkDelete(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $ids = $request->input('ids', []);
         if (!is_array($ids) || !count($ids)) return response()->json(['message'=>'No rows selected.'], 422);
 
         $ids = array_map('intval', $ids);
 
         $postedCount = DB::table('finance_bank_transactions')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereIn('id', $ids)
             ->where('status', 'posted')
             ->count();
@@ -226,7 +219,7 @@ class BankTransactionsController extends Controller
         }
 
         DB::table('finance_bank_transactions')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereIn('id', $ids)
             ->update(['deleted_at'=>now()]);
 
@@ -235,7 +228,13 @@ class BankTransactionsController extends Controller
 
     public function post($txn)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = (int) DB::table('finance_bank_transactions')
+            ->whereIn('company_id', current_company_ids())
+            ->where('id', (int)$txn)
+            ->value('company_id');
+
+        if (!$companyId) return response()->json(['message'=>'Not found.'], 404);
+
         $jeId = BankTransactionPostingService::post($companyId, (int)$txn);
 
         return response()->json(['message'=>"Posted successfully (JE ID: {$jeId}).", 'journal_entry_id'=>$jeId]);
@@ -243,7 +242,13 @@ class BankTransactionsController extends Controller
 
     public function unpost($txn)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = (int) DB::table('finance_bank_transactions')
+            ->whereIn('company_id', current_company_ids())
+            ->where('id', (int)$txn)
+            ->value('company_id');
+
+        if (!$companyId) return response()->json(['message'=>'Not found.'], 404);
+
         BankTransactionPostingService::unpost($companyId, (int)$txn);
 
         return response()->json(['message'=>"Unposted successfully."]);
@@ -253,11 +258,10 @@ class BankTransactionsController extends Controller
 
     public function bankAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $term = trim((string)$request->get('q',''));
 
         $rows = DB::table('finance_bank_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->where('is_active', 1)
             ->when($term !== '', function($x) use ($term){
@@ -285,11 +289,10 @@ class BankTransactionsController extends Controller
 
     public function glAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $term = trim((string)$request->get('q',''));
 
         $q = DB::table('finance_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('is_active', 1)
             ->orderBy('code')
             ->select(['id','code','name']);

@@ -31,7 +31,7 @@ class FinanceDataFlushController extends Controller
         return response()->json([
             'ok' => true,
             'summary' => $svc->preview(
-                companyId: (int) ($request->user()->company_id ?? 1),
+                companyId: (int) current_company_id(),
                 options: $data
             ),
         ]);
@@ -65,7 +65,7 @@ class FinanceDataFlushController extends Controller
         }
 
         $result = $svc->run(
-            companyId: (int) ($request->user()->company_id ?? 1),
+            companyId: (int) current_company_id(),
             options: $data,
             actorId: (int) $request->user()->id
         );

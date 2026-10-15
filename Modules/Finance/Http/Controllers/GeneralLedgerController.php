@@ -20,11 +20,10 @@ class GeneralLedgerController extends Controller
      */
     public function accountsLookup(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string)$request->q);
 
         $rows = DB::table('finance_accounts as a')
-            ->where('a.company_id', $companyId)
+            ->whereIn('a.company_id', current_company_ids())
             ->whereNull('a.deleted_at')
             ->when($q !== '', function ($x) use ($q) {
                 $x->where('a.code', 'like', "%{$q}%")
@@ -57,8 +56,6 @@ class GeneralLedgerController extends Controller
     
     protected function buildLedgerDataset(Request $request): array
     {
-        $companyId = auth()->user()->company_id ?? 1;
-    
         $data = Validator::make($request->all(), [
             'account_id'  => ['nullable', 'integer', 'exists:finance_accounts,id'],
             'date_from'   => ['nullable', 'date'],
@@ -75,7 +72,7 @@ class GeneralLedgerController extends Controller
     
         if ($accountId) {
             $acc = DB::table('finance_accounts')
-                ->where('company_id', $companyId)
+                ->whereIn('company_id', current_company_ids())
                 ->where('id', $accountId)
                 ->whereNull('deleted_at')
                 ->first(['id', 'code', 'name']);
@@ -86,7 +83,7 @@ class GeneralLedgerController extends Controller
     
             $base = DB::table('finance_journal_entry_lines as l')
                 ->join('finance_journal_entries as e', 'e.id', '=', 'l.journal_entry_id')
-                ->where('e.company_id', $companyId)
+                ->whereIn('e.company_id', current_company_ids())
                 ->where('l.account_id', $accountId);
     
             if ($postedOnly === 1) {
@@ -171,7 +168,7 @@ class GeneralLedgerController extends Controller
         $base = DB::table('finance_journal_entry_lines as l')
             ->join('finance_journal_entries as e', 'e.id', '=', 'l.journal_entry_id')
             ->join('finance_accounts as a', 'a.id', '=', 'l.account_id')
-            ->where('e.company_id', $companyId)
+            ->whereIn('e.company_id', current_company_ids())
             ->whereNull('a.deleted_at');
     
         if ($postedOnly === 1) {
@@ -189,7 +186,7 @@ class GeneralLedgerController extends Controller
         }
     
         $accounts = DB::table('finance_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderBy('code')
             ->get(['id', 'code', 'name']);

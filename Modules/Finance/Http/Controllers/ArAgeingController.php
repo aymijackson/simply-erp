@@ -21,8 +21,6 @@ class ArAgeingController extends BaseController
 
     public function datatable(Request $request)
 {
-    $companyId = auth()->user()->company_id ?? 1;
-
     $asOf = $request->filled('as_of') ? $request->as_of : date('Y-m-d');
     $currency = $request->filled('currency_code') ? $request->currency_code : null;
     $customerId = (int)($request->customer_id ?? 0);
@@ -31,7 +29,7 @@ class ArAgeingController extends BaseController
     $base = DB::table('v_ar_open_invoices as v')
         ->join('customers as c', 'c.id', '=', 'v.customer_id')
         ->where('v.balance_due', '>', 0)
-        ->where('c.company_id', $companyId)
+        ->whereIn('c.company_id', current_company_ids())
         ->select([
             'v.invoice_id',
             'v.customer_id',
@@ -117,13 +115,12 @@ class ArAgeingController extends BaseController
 
     public function customerInvoices(Request $request, $customerId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $asOf = $request->filled('as_of') ? $request->as_of : date('Y-m-d');
         $currency = $request->filled('currency_code') ? $request->currency_code : null;
 
         $q = DB::table('v_ar_open_invoices as v')
             ->join('sales_invoices as i', 'i.id', '=', 'v.invoice_id')
-            ->where('i.company_id', $companyId)
+            ->whereIn('i.company_id', current_company_ids())
             ->where('v.customer_id', (int)$customerId)
             ->where('v.balance_due', '>', 0);
 
@@ -167,6 +164,7 @@ class ArAgeingController extends BaseController
         $q = trim((string)$request->q);
 
         $rows = DB::table('customers')
+            ->whereIn('company_id', current_company_ids())
             ->when($q !== '', fn($x) => $x->where('name', 'like', "%{$q}%"))
             ->orderBy('name')
             ->limit(30)

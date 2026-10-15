@@ -16,11 +16,9 @@ class SupplierCreditsController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $q = DB::table('finance_supplier_credits as sc')
             ->leftJoin('suppliers as s', 's.id', '=', 'sc.supplier_id')
-            ->where('sc.company_id', $companyId)
+            ->whereIn('sc.company_id', current_company_ids())
             ->whereNull('sc.deleted_at')
             ->select([
                 'sc.id',
@@ -114,10 +112,8 @@ class SupplierCreditsController extends Controller
 
     public function lines($creditId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $cr = DB::table('finance_supplier_credits')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $creditId)
             ->whereNull('deleted_at')
             ->first();
@@ -210,7 +206,7 @@ class SupplierCreditsController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $data = $this->validateCredit($request);
 
         return DB::transaction(function () use ($companyId, $data) {
@@ -261,10 +257,8 @@ class SupplierCreditsController extends Controller
 
     public function update(Request $request, $creditId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $cr = DB::table('finance_supplier_credits')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $creditId)
             ->whereNull('deleted_at')
             ->first();
@@ -284,6 +278,8 @@ class SupplierCreditsController extends Controller
         if ($applied > $totals['total_amount'] + 0.0001) {
             return response()->json(['message' => 'Applied total cannot exceed credit total.'], 422);
         }
+
+        $companyId = (int) $cr->company_id;
 
         return DB::transaction(function () use ($creditId, $data, $totals, $applied, $companyId) {
             DB::table('finance_supplier_credits')
@@ -318,10 +314,8 @@ class SupplierCreditsController extends Controller
 
     public function destroy($creditId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $cr = DB::table('finance_supplier_credits')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $creditId)
             ->whereNull('deleted_at')
             ->first();
@@ -345,10 +339,8 @@ class SupplierCreditsController extends Controller
 
     public function post($creditId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $cr = DB::table('finance_supplier_credits')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $creditId)
             ->whereNull('deleted_at')
             ->first();
@@ -364,6 +356,8 @@ class SupplierCreditsController extends Controller
         if ((float) ($cr->total_amount ?? 0) <= 0) {
             return response()->json(['message' => 'Credit total must be > 0.'], 422);
         }
+
+        $companyId = (int) $cr->company_id;
 
         return DB::transaction(function () use ($companyId, $creditId) {
             if (!class_exists(\Modules\Finance\Services\Posting\SupplierCreditPostingService::class)) {
@@ -388,10 +382,8 @@ class SupplierCreditsController extends Controller
 
     public function void($creditId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $cr = DB::table('finance_supplier_credits')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $creditId)
             ->whereNull('deleted_at')
             ->first();
@@ -431,12 +423,11 @@ class SupplierCreditsController extends Controller
 
     public function openBills(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $supplierId = (int) ($request->supplier_id ?? 0);
         $q = trim((string) $request->q);
 
         $rows = DB::table('finance_supplier_bills as b')
-            ->where('b.company_id', $companyId)
+            ->whereIn('b.company_id', current_company_ids())
             ->whereNull('b.deleted_at')
             ->where('b.status', 'posted')
             ->where('b.balance_due', '>', 0)
@@ -465,11 +456,10 @@ class SupplierCreditsController extends Controller
 
     public function glAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->q);
 
         $rows = DB::table('finance_accounts as a')
-            ->where('a.company_id', $companyId)
+            ->whereIn('a.company_id', current_company_ids())
             ->whereNull('a.deleted_at')
             ->when($q !== '', function ($x) use ($q) {
                 $x->where(function ($w) use ($q) {
@@ -509,12 +499,11 @@ class SupplierCreditsController extends Controller
 
     public function taxCodes(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->q);
-    
+
         $rows = DB::table('finance_tax_codes as tc')
             ->leftJoin('finance_tax_rates as tr', 'tr.id', '=', 'tc.rate_id')
-            ->where('tc.company_id', $companyId)
+            ->whereIn('tc.company_id', current_company_ids())
             ->whereNull('tc.deleted_at')
             ->where('tc.is_active', 1)
             ->when($q !== '', function ($x) use ($q) {
@@ -551,12 +540,11 @@ class SupplierCreditsController extends Controller
 
     public function taxRates(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->q);
         $taxType = trim((string) $request->get('tax_type', ''));
 
         $rows = DB::table('finance_tax_rates')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->where('is_active', 1)
             ->when($taxType !== '', fn ($x) => $x->where('tax_type', $taxType))

@@ -11,17 +11,15 @@ class ExpenseCategoriesController extends Controller
 {
     public function index()
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         return view('finance.expense_categories.index', compact('companyId'));
     }
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $q = DB::table('finance_expense_categories as c')
             ->leftJoin('finance_accounts as a', 'a.id', '=', 'c.gl_account_id')
-            ->where('c.company_id', $companyId)
+            ->whereIn('c.company_id', current_company_ids())
             ->select([
                 'c.id','c.name','c.gl_account_id','c.is_active','c.created_at','c.updated_at',
                 'a.code as gl_code','a.name as gl_name',
@@ -95,11 +93,10 @@ class ExpenseCategoriesController extends Controller
 
     public function glAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $term = trim((string)$request->get('q',''));
 
         $q = DB::table('finance_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('is_active', 1)
             ->orderBy('code')
             ->select(['id','code','name']);
@@ -122,7 +119,7 @@ class ExpenseCategoriesController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $data = $this->validateCategory($request);
 
         $id = DB::table('finance_expense_categories')->insertGetId([
@@ -139,18 +136,16 @@ class ExpenseCategoriesController extends Controller
 
     public function update(Request $request, $category)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $data = $this->validateCategory($request);
 
         $row = DB::table('finance_expense_categories')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int)$category)
             ->first();
 
         if (!$row) return response()->json(['message'=>'Expense category not found.'], 404);
 
         DB::table('finance_expense_categories')
-            ->where('company_id', $companyId)
             ->where('id', (int)$category)
             ->update([
                 'name' => $data['name'],
@@ -164,10 +159,8 @@ class ExpenseCategoriesController extends Controller
 
     public function destroy($category)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('finance_expense_categories')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int)$category)
             ->first();
 
@@ -175,7 +168,7 @@ class ExpenseCategoriesController extends Controller
 
         // Safety: block delete if category used by expenses
         $used = DB::table('finance_expenses')
-            ->where('company_id', $companyId)
+            ->where('company_id', $row->company_id)
             ->where('category_id', (int)$category)
             ->exists();
 
@@ -186,7 +179,6 @@ class ExpenseCategoriesController extends Controller
         }
 
         DB::table('finance_expense_categories')
-            ->where('company_id', $companyId)
             ->where('id', (int)$category)
             ->delete();
 
@@ -195,7 +187,6 @@ class ExpenseCategoriesController extends Controller
 
     public function bulkDelete(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $ids = $request->input('ids', []);
 
         if (!is_array($ids) || !count($ids)) {
@@ -206,7 +197,7 @@ class ExpenseCategoriesController extends Controller
 
         // Block IDs that are used
         $usedIds = DB::table('finance_expenses')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereIn('category_id', $ids)
             ->pluck('category_id')
             ->unique()
@@ -222,7 +213,7 @@ class ExpenseCategoriesController extends Controller
         }
 
         DB::table('finance_expense_categories')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereIn('id', $safeIds)
             ->delete();
 

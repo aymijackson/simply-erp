@@ -11,7 +11,7 @@ class YearCloseController extends Controller
 {
     public function index()
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $years = DB::table('finance_fiscal_years')
             ->where('company_id', $companyId)
@@ -45,7 +45,7 @@ class YearCloseController extends Controller
 
     public function run(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $data = $request->validate([
             'fiscal_year_id' => ['required','integer'],

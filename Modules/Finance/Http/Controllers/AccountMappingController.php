@@ -13,8 +13,8 @@ class AccountMappingController extends Controller
 {
     public function index()
     {
-        $companyId = auth()->user()->company_id ?? 1;
-    
+        $companyId = current_company_id();
+
         $company = Company::find($companyId);
     
         $accounts = FinanceAccount::query()
@@ -35,7 +35,7 @@ class AccountMappingController extends Controller
     
     public function upsert(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $data = $request->validate([
             'ar_account_id'                => ['required', 'integer'],

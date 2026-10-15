@@ -15,9 +15,7 @@ class AssetCapitalisationController extends Controller
     {
         abort_unless($request->user()->can('finance.asset_capitalisations.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $categories = FixedAssetCategory::where('company_id',$companyId)
+        $categories = FixedAssetCategory::whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderBy('name')
             ->get(['id','name']);
@@ -29,9 +27,7 @@ class AssetCapitalisationController extends Controller
     {
         abort_unless($request->user()->can('finance.asset_capitalisations.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $rows = AssetCapitalisation::where('company_id',$companyId)
+        $rows = AssetCapitalisation::whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderByDesc('id')
             ->get();
@@ -43,7 +39,7 @@ class AssetCapitalisationController extends Controller
     {
         abort_unless($request->user()->can('finance.asset_capitalisations.create'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $data = $request->validate([
             'source_module' => 'required|string|max:50',
@@ -95,17 +91,15 @@ class AssetCapitalisationController extends Controller
     {
         abort_unless($request->user()->can('finance.asset_capitalisations.convert'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $row = AssetCapitalisation::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $row = AssetCapitalisation::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         if ($row->status !== 'pending') return response()->json(['ok'=>false,'message'=>'Only Pending items can be converted.'], 422);
 
-        $cat = FixedAssetCategory::where('company_id',$companyId)->where('id',$row->asset_category_id)->firstOrFail();
+        $cat = FixedAssetCategory::where('company_id',$row->company_id)->where('id',$row->asset_category_id)->firstOrFail();
 
         // Convert as a single asset by default (enterprise ERPs often do this).
         // If you want 1 asset per quantity, tell me and I’ll switch.
         $asset = FixedAsset::create([
-            'company_id'=>$companyId,
+            'company_id'=>$row->company_id,
             'category_id'=>$cat->id,
             'asset_code'=>'FA-'.time(), // replace with your code generator if you have one
             'name'=>$row->asset_name,
@@ -150,10 +144,9 @@ class AssetCapitalisationController extends Controller
     {
         abort_unless($request->user()->can('finance.asset_capitalisations.void'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
         $data = $request->validate(['reason'=>'required|string|max:255']);
 
-        $row = AssetCapitalisation::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $row = AssetCapitalisation::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         if (!in_array($row->status, ['pending','converted'])) {
             return response()->json(['ok'=>false,'message'=>'Item cannot be voided.'], 422);
         }

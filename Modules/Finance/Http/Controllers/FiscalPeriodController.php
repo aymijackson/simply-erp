@@ -10,16 +10,16 @@ class FiscalPeriodController extends Controller
 {
     public function index(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-    
+        $companyId = current_company_id();
+
         $years = DB::table('finance_fiscal_years')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->orderByDesc('start_date')
             ->get();
-    
+
         $periodsQuery = DB::table('finance_fiscal_periods as p')
             ->leftJoin('finance_fiscal_years as y', 'y.id', '=', 'p.fiscal_year_id')
-            ->where('p.company_id', $companyId)
+            ->whereIn('p.company_id', current_company_ids())
             ->select([
                 'p.*',
                 'y.name as fiscal_year_name'
@@ -45,16 +45,14 @@ class FiscalPeriodController extends Controller
 
     public function close(Request $request, $id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $request->validate([
             'lock_note' => ['nullable','string','max:255'],
         ]);
 
-        DB::transaction(function () use ($companyId, $id, $request) {
+        DB::transaction(function () use ($id, $request) {
 
             $period = DB::table('finance_fiscal_periods')
-                ->where('company_id', $companyId)
+                ->whereIn('company_id', current_company_ids())
                 ->where('id', $id)
                 ->lockForUpdate()
                 ->first();
@@ -63,7 +61,7 @@ class FiscalPeriodController extends Controller
 
             // Optional safety: prevent closing if there are unposted journals in this period
             $hasDrafts = DB::table('finance_journal_entries')
-                ->where('company_id', $companyId)
+                ->whereIn('company_id', current_company_ids())
                 ->whereBetween('entry_date', [$period->start_date, $period->end_date])
                 ->where('status', '!=', 'posted')
                 ->exists();
@@ -89,14 +87,12 @@ class FiscalPeriodController extends Controller
 
     public function reopen(Request $request, $id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $request->validate([
             'lock_note' => ['nullable','string','max:255'],
         ]);
 
         DB::table('finance_fiscal_periods')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', $id)
             ->update([
                 'is_closed' => 0,

@@ -16,8 +16,7 @@ class RevaluationController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_revaluations.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-        $accounts = DB::table('finance_accounts')->where('company_id',$companyId)->whereNull('deleted_at')->orderBy('name')->get(['id','code','name']);
+        $accounts = DB::table('finance_accounts')->whereIn('company_id', current_company_ids())->whereNull('deleted_at')->orderBy('name')->get(['id','code','name']);
 
         return view('finance.fixed_assets.revaluations', compact('accounts'));
     }
@@ -25,9 +24,8 @@ class RevaluationController extends Controller
     public function datatable(Request $request)
     {
         abort_unless($request->user()->can('finance.fixed_asset_revaluations.view'), 403);
-        $companyId = $request->user()->company_id ?? 1;
 
-        $rows = Revaluation::where('company_id',$companyId)->whereNull('deleted_at')->orderByDesc('id')->get();
+        $rows = Revaluation::whereIn('company_id', current_company_ids())->whereNull('deleted_at')->orderByDesc('id')->get();
         return response()->json(['data'=>$rows]);
     }
 
@@ -35,7 +33,7 @@ class RevaluationController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_revaluations.create'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $data = $request->validate([
             'asset_id' => 'required|integer',
@@ -75,15 +73,14 @@ class RevaluationController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_revaluations.post'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-        $row = Revaluation::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $row = Revaluation::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
 
         if ($row->status !== 'draft') return response()->json(['ok'=>false,'message'=>'Only Draft revaluations can be posted.'], 422);
 
-        $asset = FixedAsset::with('category')->where('company_id',$companyId)->where('id',$row->asset_id)->firstOrFail();
+        $asset = FixedAsset::with('category')->where('company_id',$row->company_id)->where('id',$row->asset_id)->firstOrFail();
 
         try {
-            $jid = $svc->postRevaluation($companyId, $row, $asset, $request->user()->id, $jps);
+            $jid = $svc->postRevaluation($row->company_id, $row, $asset, $request->user()->id, $jps);
 
             // Update asset master cost
             $asset->update(['purchase_cost'=>$row->new_cost]);
@@ -107,15 +104,14 @@ class RevaluationController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_revaluations.void'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
         $data = $request->validate(['reason'=>'required|string|max:255']);
 
-        $row = Revaluation::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $row = Revaluation::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         if ($row->status !== 'posted') return response()->json(['ok'=>false,'message'=>'Only posted revaluations can be voided.'], 422);
         if (!$row->journal_entry_id) return response()->json(['ok'=>false,'message'=>'No linked journal to reverse.'], 422);
 
         try {
-            $revId = $jps->reverseJournal($companyId, (int)$row->journal_entry_id, [
+            $revId = $jps->reverseJournal($row->company_id, (int)$row->journal_entry_id, [
                 'entry_date'=>now()->toDateString(),
                 'reference'=>'REV-FA-REVAL-'.$row->id,
                 'memo'=>'Void revaluation #'.$row->id.' - '.$data['reason'],
@@ -125,7 +121,7 @@ class RevaluationController extends Controller
             ]);
 
             // revert asset cost back
-            FixedAsset::where('company_id',$companyId)->where('id',$row->asset_id)->update([
+            FixedAsset::where('company_id',$row->company_id)->where('id',$row->asset_id)->update([
                 'purchase_cost'=>$row->old_cost
             ]);
 

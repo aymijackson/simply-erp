@@ -15,12 +15,10 @@ class SupplierPaymentsController extends Controller
   }
 
   public function datatable(Request $request){
-    $companyId = auth()->user()->company_id ?? 1;
-
     $q = DB::table('finance_supplier_payments as p')
       ->leftJoin('suppliers as s','s.id','=','p.supplier_id')
       ->leftJoin('finance_bank_accounts as b','b.id','=','p.bank_account_id')
-      ->where('p.company_id',$companyId)
+      ->whereIn('p.company_id', current_company_ids())
       ->whereNull('p.deleted_at')
       ->select([
         'p.id','p.payment_no','p.payment_date','p.amount','p.currency_code','p.status',
@@ -109,13 +107,11 @@ class SupplierPaymentsController extends Controller
 
   /** Real, navigable detail page - none existed for this entity before. */
   public function show($paymentId){
-    $companyId = auth()->user()->company_id ?? 1;
-
     $payment = DB::table('finance_supplier_payments as p')
       ->leftJoin('suppliers as s','s.id','=','p.supplier_id')
       ->leftJoin('finance_bank_accounts as b','b.id','=','p.bank_account_id')
       ->leftJoin('finance_accounts as a','a.id','=','p.ap_control_account_id')
-      ->where('p.company_id',$companyId)
+      ->whereIn('p.company_id', current_company_ids())
       ->where('p.id',(int)$paymentId)
       ->whereNull('p.deleted_at')
       ->select([
@@ -139,10 +135,8 @@ class SupplierPaymentsController extends Controller
   }
 
   public function allocations($paymentId){
-    $companyId = auth()->user()->company_id ?? 1;
-
     $p = DB::table('finance_supplier_payments')
-      ->where('company_id',$companyId)->where('id',(int)$paymentId)->whereNull('deleted_at')->first();
+      ->whereIn('company_id', current_company_ids())->where('id',(int)$paymentId)->whereNull('deleted_at')->first();
     if(!$p) return response()->json(['message'=>'Not found'],404);
 
     $rows = DB::table('finance_supplier_payment_allocations as a')
@@ -162,7 +156,7 @@ class SupplierPaymentsController extends Controller
   }
 
   public function store(Request $request){
-    $companyId = auth()->user()->company_id ?? 1;
+    $companyId = current_company_id();
     $data = $this->validatePayment($request);
 
     return DB::transaction(function() use ($companyId,$data){
@@ -192,10 +186,8 @@ class SupplierPaymentsController extends Controller
   }
 
   public function update(Request $request, $id){
-    $companyId = auth()->user()->company_id ?? 1;
-
     $p = DB::table('finance_supplier_payments')
-      ->where('company_id',$companyId)->where('id',(int)$id)->whereNull('deleted_at')->first();
+      ->whereIn('company_id', current_company_ids())->where('id',(int)$id)->whereNull('deleted_at')->first();
     if(!$p) return response()->json(['message'=>'Not found'],404);
     if(($p->status ?? 'draft') !== 'draft') return response()->json(['message'=>'Only draft payments can be edited.'],422);
 
@@ -223,10 +215,8 @@ class SupplierPaymentsController extends Controller
   }
 
   public function destroy($id){
-    $companyId = auth()->user()->company_id ?? 1;
-
     $p = DB::table('finance_supplier_payments')
-      ->where('company_id',$companyId)->where('id',(int)$id)->whereNull('deleted_at')->first();
+      ->whereIn('company_id', current_company_ids())->where('id',(int)$id)->whereNull('deleted_at')->first();
     if(!$p) return response()->json(['message'=>'Not found'],404);
     if(($p->status ?? 'draft') !== 'draft') return response()->json(['message'=>'Only draft payments can be deleted.'],422);
 
@@ -239,13 +229,13 @@ class SupplierPaymentsController extends Controller
   }
 
   public function post($id){
-    $companyId = auth()->user()->company_id ?? 1;
-
     $p = DB::table('finance_supplier_payments')
-      ->where('company_id',$companyId)->where('id',(int)$id)->whereNull('deleted_at')->first();
+      ->whereIn('company_id', current_company_ids())->where('id',(int)$id)->whereNull('deleted_at')->first();
     if(!$p) return response()->json(['message'=>'Not found'],404);
     if(($p->status ?? 'draft') !== 'draft') return response()->json(['message'=>'Only draft payments can be posted.'],422);
     if((float)$p->amount <= 0) return response()->json(['message'=>'Payment amount must be > 0.'],422);
+
+    $companyId = (int) $p->company_id;
 
     return DB::transaction(function() use ($companyId,$id){
       if(!class_exists(\Modules\Finance\Services\Posting\SupplierPaymentPostingService::class)){
@@ -266,10 +256,8 @@ class SupplierPaymentsController extends Controller
   }
 
   public function void($id){
-    $companyId = auth()->user()->company_id ?? 1;
-
     $p = DB::table('finance_supplier_payments')
-      ->where('company_id',$companyId)->where('id',(int)$id)->whereNull('deleted_at')->first();
+      ->whereIn('company_id', current_company_ids())->where('id',(int)$id)->whereNull('deleted_at')->first();
     if(!$p) return response()->json(['message'=>'Not found'],404);
     if(($p->status ?? '') !== 'posted') return response()->json(['message'=>'Only posted payments can be voided.'],422);
 

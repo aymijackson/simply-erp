@@ -102,8 +102,6 @@ class ProfitLossController extends Controller
 
     public function drilldown($accountId, Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $validated = Validator::make($request->all(), [
             'date_from'   => ['nullable', 'date'],
             'date_to'     => ['nullable', 'date'],
@@ -117,7 +115,7 @@ class ProfitLossController extends Controller
         $rows = DB::table('finance_journal_entry_lines as l')
             ->join('finance_journal_entries as j', 'j.id', '=', 'l.journal_entry_id')
             ->join('finance_accounts as a', 'a.id', '=', 'l.account_id')
-            ->where('j.company_id', $companyId)
+            ->whereIn('j.company_id', current_company_ids())
             ->where('l.account_id', $accountId)
             ->whereBetween('j.entry_date', [$from, $to])
             ->when($postedOnly === 1, function ($q) {
@@ -141,7 +139,7 @@ class ProfitLossController extends Controller
 
     protected function buildDataset(Request $request): array
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyIds = current_company_ids();
 
         $validated = Validator::make($request->all(), [
             'date_from'        => ['nullable', 'date'],
@@ -157,8 +155,8 @@ class ProfitLossController extends Controller
 
         [$prevFrom, $prevTo, $comparisonModeLabel] = $this->getComparisonPeriod($from, $to, $comparisonMode);
 
-        $currentRows = $this->fetchPnLRows($companyId, $from, $to, $postedOnly);
-        $previousRows = $this->fetchPnLRows($companyId, $prevFrom, $prevTo, $postedOnly);
+        $currentRows = $this->fetchPnLRows($companyIds, $from, $to, $postedOnly);
+        $previousRows = $this->fetchPnLRows($companyIds, $prevFrom, $prevTo, $postedOnly);
 
         $currentSections = $this->buildSections($currentRows);
         $previousSections = $this->buildSections($previousRows);
@@ -222,14 +220,14 @@ class ProfitLossController extends Controller
         ];
     }
 
-    protected function fetchPnLRows(int $companyId, string $from, string $to, int $postedOnly = 1)
+    protected function fetchPnLRows(array $companyIds, string $from, string $to, int $postedOnly = 1)
     {
         return DB::table('finance_journal_entry_lines as l')
             ->join('finance_journal_entries as j', 'j.id', '=', 'l.journal_entry_id')
             ->join('finance_accounts as a', 'a.id', '=', 'l.account_id')
             ->join('finance_account_types as t', 't.id', '=', 'a.account_type_id')
             ->leftJoin('finance_accounts as p', 'p.id', '=', 'a.parent_id')
-            ->where('j.company_id', $companyId)
+            ->whereIn('j.company_id', $companyIds)
             ->whereNull('a.deleted_at')
             ->whereBetween('j.entry_date', [$from, $to])
             ->whereIn('t.category', ['income', 'cogs', 'expense'])

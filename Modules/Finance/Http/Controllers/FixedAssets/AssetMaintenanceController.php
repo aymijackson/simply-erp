@@ -15,10 +15,8 @@ class AssetMaintenanceController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_maintenance.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
         $accounts = DB::table('finance_accounts')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderBy('name')
             ->get(['id','code','name']);
@@ -30,9 +28,7 @@ class AssetMaintenanceController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_maintenance.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $rows = FixedAssetMaintenance::where('company_id',$companyId)
+        $rows = FixedAssetMaintenance::whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderByDesc('id')
             ->get();
@@ -44,7 +40,7 @@ class AssetMaintenanceController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_maintenance.create'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $data = $request->validate([
             'asset_id' => 'required|integer',
@@ -83,9 +79,7 @@ class AssetMaintenanceController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_maintenance.post'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $row = FixedAssetMaintenance::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $row = FixedAssetMaintenance::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         if ($row->status !== 'draft') return response()->json(['ok'=>false,'message'=>'Only Draft items can be posted.'], 422);
         if ((float)$row->cost <= 0) return response()->json(['ok'=>false,'message'=>'Cost must be greater than 0 to post.'], 422);
 
@@ -98,7 +92,7 @@ class AssetMaintenanceController extends Controller
         }
 
         $jid = $jps->createJournal([
-            'company_id'=>$companyId,
+            'company_id'=>$row->company_id,
             'entry_date'=>$row->service_date,
             'reference'=>"FA-MAINT #{$row->id}",
             'memo'=>$row->description,
@@ -137,14 +131,13 @@ class AssetMaintenanceController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_maintenance.void'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
         $data = $request->validate(['reason'=>'required|string|max:255']);
 
-        $row = FixedAssetMaintenance::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $row = FixedAssetMaintenance::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         if ($row->status !== 'posted') return response()->json(['ok'=>false,'message'=>'Only posted items can be voided.'], 422);
         if (!$row->journal_entry_id) return response()->json(['ok'=>false,'message'=>'No linked journal to reverse.'], 422);
 
-        $revId = $jps->reverseJournal($companyId, (int)$row->journal_entry_id, [
+        $revId = $jps->reverseJournal($row->company_id, (int)$row->journal_entry_id, [
             'entry_date'=>now()->toDateString(),
             'reference'=>'REV-FA-MAINT-'.$row->id,
             'memo'=>'Void maintenance #'.$row->id.' - '.$data['reason'],

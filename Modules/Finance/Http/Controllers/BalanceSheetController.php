@@ -15,8 +15,6 @@ class BalanceSheetController extends Controller
 
     public function data(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $dateFrom = $request->get('date_from', date('Y-01-01'));
         $dateTo   = $request->get('date_to', date('Y-m-d'));
 
@@ -33,7 +31,7 @@ class BalanceSheetController extends Controller
                     ->where('j.status', 'posted')
                     ->whereDate('j.entry_date', '<=', $dateTo);
             })
-            ->where('a.company_id', $companyId)
+            ->whereIn('a.company_id', current_company_ids())
             ->whereNull('a.deleted_at')
             ->whereIn('t.category', ['asset', 'liability', 'equity'])
             ->groupBy(
@@ -103,7 +101,7 @@ class BalanceSheetController extends Controller
                     ->where('j.status', 'posted')
                     ->whereBetween('j.entry_date', [$dateFrom, $dateTo]);
             })
-            ->where('a.company_id', $companyId)
+            ->whereIn('a.company_id', current_company_ids())
             ->whereNull('a.deleted_at')
             ->whereIn('t.category', ['income', 'cogs', 'expense'])
             ->groupBy('a.id', 't.category')

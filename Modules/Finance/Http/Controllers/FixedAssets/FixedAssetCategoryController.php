@@ -13,10 +13,8 @@ class FixedAssetCategoryController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_categories.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
         $accounts = DB::table('finance_accounts')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderBy('name')
             ->get(['id','code','name']);
@@ -28,9 +26,7 @@ class FixedAssetCategoryController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_categories.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $rows = FixedAssetCategory::where('company_id',$companyId)
+        $rows = FixedAssetCategory::whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderByDesc('id')
             ->get();
@@ -42,9 +38,7 @@ class FixedAssetCategoryController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_categories.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $row = FixedAssetCategory::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $row = FixedAssetCategory::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         return response()->json(['ok'=>true,'data'=>$row]);
     }
 
@@ -69,7 +63,7 @@ class FixedAssetCategoryController extends Controller
             'is_active' => 'nullable|boolean',
         ]);
 
-        $data['company_id'] = $request->user()->company_id ?? 1;
+        $data['company_id'] = current_company_id();
         $data['default_salvage_value'] = $data['default_salvage_value'] ?? 0;
         $data['is_active'] = isset($data['is_active']) ? (int)$data['is_active'] : 1;
 
@@ -82,9 +76,7 @@ class FixedAssetCategoryController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_categories.update'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $row = FixedAssetCategory::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $row = FixedAssetCategory::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
 
         $data = $request->validate([
             'name' => 'required|string|max:150',
@@ -115,9 +107,7 @@ class FixedAssetCategoryController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_categories.delete'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $row = FixedAssetCategory::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $row = FixedAssetCategory::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         $row->delete();
 
         return response()->json(['ok'=>true,'message'=>'Category deleted.']);

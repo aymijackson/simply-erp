@@ -16,13 +16,11 @@ class ExpensesController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $q = DB::table('finance_expenses as e')
             ->leftJoin('finance_expense_categories as c', 'c.id', '=', 'e.category_id')
             ->leftJoin('suppliers as s', 's.id', '=', 'e.supplier_id')
             ->leftJoin('finance_bank_accounts as b', 'b.id', '=', 'e.bank_account_id')
-            ->where('e.company_id', $companyId)
+            ->whereIn('e.company_id', current_company_ids())
             ->whereNull('e.deleted_at')
             ->select([
                 'e.id','e.expense_no','e.expense_date','e.vendor_name','e.supplier_id',
@@ -49,7 +47,7 @@ class ExpensesController extends Controller
         }
 
         $baseCount = DB::table('finance_expenses as e')
-            ->where('e.company_id', $companyId)
+            ->whereIn('e.company_id', current_company_ids())
             ->whereNull('e.deleted_at')
             ->count();
 
@@ -115,10 +113,8 @@ class ExpensesController extends Controller
 
     public function show($expenseId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $e = DB::table('finance_expenses')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id',(int)$expenseId)
             ->whereNull('deleted_at')
             ->first();
@@ -195,7 +191,7 @@ class ExpensesController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $data = $this->validateExpense($request, $companyId);
 
         return DB::transaction(function() use ($companyId, $data){
@@ -226,10 +222,8 @@ class ExpensesController extends Controller
 
     public function update(Request $request, $expenseId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('finance_expenses')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id',(int)$expenseId)
             ->whereNull('deleted_at')
             ->first();
@@ -237,6 +231,7 @@ class ExpensesController extends Controller
         if (!$row) return response()->json(['message'=>'Not found.'], 404);
         if ($row->status !== 'draft') return response()->json(['message'=>'Only draft expenses can be edited.'], 422);
 
+        $companyId = (int) $row->company_id;
         $data = $this->validateExpense($request, $companyId);
 
         return DB::transaction(function() use ($expenseId, $data){
@@ -268,10 +263,8 @@ class ExpensesController extends Controller
 
     public function destroy($expenseId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('finance_expenses')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id',(int)$expenseId)
             ->whereNull('deleted_at')
             ->first();
@@ -292,10 +285,8 @@ class ExpensesController extends Controller
 
     public function post($expenseId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $e = DB::table('finance_expenses')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id',(int)$expenseId)
             ->whereNull('deleted_at')
             ->first();
@@ -310,6 +301,8 @@ class ExpensesController extends Controller
         if ($e->payment_mode === 'credit' && empty($e->payable_account_id)) {
             return response()->json(['message'=>'Payable/Control account is required for credit expenses.'], 422);
         }
+
+        $companyId = (int) $e->company_id;
 
         return DB::transaction(function() use ($companyId, $expenseId, $e){
 
@@ -449,10 +442,8 @@ class ExpensesController extends Controller
 
     public function void($expenseId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $e = DB::table('finance_expenses')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id',(int)$expenseId)
             ->whereNull('deleted_at')
             ->first();
@@ -507,11 +498,10 @@ class ExpensesController extends Controller
 
     public function select2Categories(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string)$request->get('q',''));
 
         $rows = DB::table('finance_expense_categories')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('is_active',1)
             ->when($q !== '', fn($x)=>$x->where('name','like',"%{$q}%"))
             ->orderBy('name')
@@ -545,11 +535,10 @@ class ExpensesController extends Controller
 
     public function select2BankAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string)$request->get('q',''));
 
         $rows = DB::table('finance_bank_accounts')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->where('is_active',1)
             ->when($q !== '', fn($x)=>$x->where('name','like',"%{$q}%"))
@@ -567,11 +556,10 @@ class ExpensesController extends Controller
 
     public function select2PayableAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string)$request->get('q',''));
 
         $rows = DB::table('finance_accounts')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('is_active',1)
             ->when($q !== '', function($x) use ($q){
                 $x->where(function($w) use ($q){
@@ -589,11 +577,10 @@ class ExpensesController extends Controller
 
     public function select2GLAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string)$request->get('q',''));
 
         $rows = DB::table('finance_accounts')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('is_active',1)
             ->when($q !== '', function($x) use ($q){
                 $x->where(function($w) use ($q){
@@ -611,12 +598,11 @@ class ExpensesController extends Controller
 
     public function select2TaxCodes(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string)$request->get('q', ''));
 
         $rows = DB::table('finance_tax_codes as tc')
             ->leftJoin('finance_tax_rates as tr', 'tr.id', '=', 'tc.rate_id')
-            ->where('tc.company_id', $companyId)
+            ->whereIn('tc.company_id', current_company_ids())
             ->where('tc.is_active', 1)
             ->whereNull('tc.deleted_at')
             ->when($q !== '', function ($x) use ($q) {

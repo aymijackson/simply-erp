@@ -34,7 +34,7 @@ class PettyCashController extends Controller
                 'employeePayee',
                 'supplierPayee',
                 'customerPayee',
-            ])->when(Auth::user()->company_id ?? 1, fn($q) => $q->where('company_id', Auth::user()->company_id ?? 1));
+            ])->whereIn('company_id', current_company_ids());
 
             if ($request->filled('status')) {
                 $query->where('status', $request->status);
@@ -112,10 +112,8 @@ class PettyCashController extends Controller
 
     protected function summaryData(): array
     {
-        $companyId = Auth::user()->company_id ?? 1;
-
-        $accounts = PettyCashAccount::when($companyId, fn($q) => $q->where('company_id', $companyId));
-        $transactions = PettyCashTransaction::when($companyId, fn($q) => $q->where('company_id', $companyId));
+        $accounts = PettyCashAccount::whereIn('company_id', current_company_ids());
+        $transactions = PettyCashTransaction::whereIn('company_id', current_company_ids());
 
         return [
             'active_accounts' => (clone $accounts)->where('status', 'active')->count(),
@@ -139,7 +137,7 @@ class PettyCashController extends Controller
 
         if ($request->ajax()) {
             $query = PettyCashAccount::with(['custodian', 'location', 'cashGlAccount'])
-                ->when(Auth::user()->company_id ?? 1, fn($q) => $q->where('company_id', Auth::user()->company_id ?? 1));
+                ->whereIn('company_id', current_company_ids());
 
             return DataTables::of($query)
             ->addColumn('custodian_name', function ($row) {
@@ -181,7 +179,7 @@ class PettyCashController extends Controller
         $term = trim($request->get('q', ''));
 
         $query = PettyCashAccount::query()
-            ->when(Auth::user()->company_id ?? 1, fn($q) => $q->where('company_id', Auth::user()->company_id ?? 1))
+            ->whereIn('company_id', current_company_ids())
             ->where('status', 'active');
 
         if ($term !== '') {
@@ -240,7 +238,6 @@ class PettyCashController extends Controller
 
         if ($type === 'supplier') {
             $rows = Supplier::query()
-                ->when(Auth::user()->company_id ?? 1, fn($q) => $q->where('company_id', Auth::user()->company_id ?? 1))
                 ->when($term !== '', fn($q) => $q->where('name', 'like', "%{$term}%"))
                 ->orderBy('name')
                 ->limit(30)
@@ -254,7 +251,7 @@ class PettyCashController extends Controller
 
         if ($type === 'customer') {
             $rows = \Modules\CRM\Models\Customer::query()
-                ->when(Auth::user()->company_id ?? 1, fn($q) => $q->where('company_id', Auth::user()->company_id ?? 1))
+                ->whereIn('company_id', current_company_ids())
                 ->when($term !== '', fn($q) => $q->where('name', 'like', "%{$term}%"))
                 ->orderBy('name')
                 ->limit(30)
@@ -276,6 +273,7 @@ class PettyCashController extends Controller
         $this->authorize('finance.petty_cash.view');
     
         $account = PettyCashAccount::with(['custodian', 'location', 'cashGlAccount', 'clearingGlAccount'])
+            ->whereIn('company_id', current_company_ids())
             ->findOrFail($id);
     
         $expenseAccounts = FinanceAccount::orderBy('name')->get();
@@ -429,7 +427,7 @@ class PettyCashController extends Controller
 
     public function getAccountBalance($id)
     {
-        $account = PettyCashAccount::findOrFail($id);
+        $account = PettyCashAccount::whereIn('company_id', current_company_ids())->findOrFail($id);
     
         return response()->json([
             'balance' => (float) $account->current_balance,
@@ -452,7 +450,7 @@ class PettyCashController extends Controller
         ]);
 
         $account = PettyCashAccount::create([
-            'company_id' => Auth::user()->company_id ?? 1,
+            'company_id' => current_company_id(),
             'account_code' => $request->account_code,
             'name' => $request->name,
             'custodian_employee_id' => $request->custodian_employee_id,
@@ -517,7 +515,7 @@ class PettyCashController extends Controller
             return response()->json(['success' => false, 'message' => 'Please enter a payee name.'], 422);
         }
 
-        $account = PettyCashAccount::findOrFail($request->petty_cash_account_id);
+        $account = PettyCashAccount::whereIn('company_id', current_company_ids())->findOrFail($request->petty_cash_account_id);
 
         if (!in_array($account->status, ['active'])) {
             return response()->json(['success' => false, 'message' => 'Selected petty cash account is not active.'], 422);
@@ -532,7 +530,7 @@ class PettyCashController extends Controller
         $voucherNo = 'PCV-' . now()->format('Ymd') . '-' . str_pad((string) $nextId, 5, '0', STR_PAD_LEFT);
 
         $payload = [
-            'company_id' => Auth::user()->company_id ?? 1,
+            'company_id' => $account->company_id,
             'petty_cash_account_id' => $request->petty_cash_account_id,
             'transaction_no' => $transactionNo,
             'voucher_no' => $voucherNo,
@@ -585,20 +583,20 @@ class PettyCashController extends Controller
     public function editAccount($id)
     {
         $this->authorize('finance.petty_cash.accounts.manage');
-    
-        $row = PettyCashAccount::findOrFail($id);
-    
+
+        $row = PettyCashAccount::whereIn('company_id', current_company_ids())->findOrFail($id);
+
         return response()->json([
             'success' => true,
             'data' => $row,
         ]);
     }
-    
+
     public function updateAccount(Request $request, $id)
     {
         $this->authorize('finance.petty_cash.accounts.manage');
-    
-        $row = PettyCashAccount::findOrFail($id);
+
+        $row = PettyCashAccount::whereIn('company_id', current_company_ids())->findOrFail($id);
     
         $request->validate([
             'account_code' => 'required|string|max:50|unique:petty_cash_accounts,account_code,' . $row->id,
@@ -655,9 +653,9 @@ class PettyCashController extends Controller
     public function destroyAccount($id)
     {
         $this->authorize('finance.petty_cash.accounts.manage');
-    
-        $row = PettyCashAccount::findOrFail($id);
-    
+
+        $row = PettyCashAccount::whereIn('company_id', current_company_ids())->findOrFail($id);
+
         $hasTransactions = PettyCashTransaction::where('petty_cash_account_id', $row->id)->exists();
         $hasReconciliations = PettyCashReconciliation::where('petty_cash_account_id', $row->id)->exists();
     
@@ -692,7 +690,7 @@ class PettyCashController extends Controller
             'submittedBy',
             'approvedBy',
             'postedBy',
-        ])->findOrFail($id);
+        ])->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         return view('finance.petty_cash.show', compact('row'));
     }
@@ -705,7 +703,7 @@ class PettyCashController extends Controller
             'employeePayee',
             'supplierPayee',
             'customerPayee',
-        ])->findOrFail($id);
+        ])->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if (in_array($row->status, ['posted', 'cancelled'])) {
             return response()->json(['success' => false, 'message' => 'Posted or cancelled transactions cannot be edited.'], 422);
@@ -723,7 +721,7 @@ class PettyCashController extends Controller
     {
         $this->authorize('finance.petty_cash.edit');
 
-        $transaction = PettyCashTransaction::with('account')->findOrFail($id);
+        $transaction = PettyCashTransaction::with('account')->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if (in_array($transaction->status, ['posted', 'cancelled'])) {
             return response()->json(['success' => false, 'message' => 'Posted or cancelled transactions cannot be edited.'], 422);
@@ -819,7 +817,7 @@ class PettyCashController extends Controller
     {
         $this->authorize('finance.petty_cash.approve');
 
-        $transaction = PettyCashTransaction::findOrFail($id);
+        $transaction = PettyCashTransaction::whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if ($transaction->status !== 'pending') {
             return response()->json(['success' => false, 'message' => 'Only pending transactions can be approved.'], 422);
@@ -845,7 +843,7 @@ class PettyCashController extends Controller
     {
         $this->authorize('finance.petty_cash.approve');
 
-        $transaction = PettyCashTransaction::findOrFail($id);
+        $transaction = PettyCashTransaction::whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if ($transaction->status !== 'pending') {
             return response()->json(['success' => false, 'message' => 'Only pending transactions can be rejected.'], 422);
@@ -872,7 +870,7 @@ class PettyCashController extends Controller
         DB::beginTransaction();
 
         try {
-            $transaction = PettyCashTransaction::with(['account', 'expenseAccount'])->findOrFail($id);
+            $transaction = PettyCashTransaction::with(['account', 'expenseAccount'])->whereIn('company_id', current_company_ids())->findOrFail($id);
 
             if ($transaction->status !== 'approved') {
                 throw new \Exception('Only approved transactions can be posted.');
@@ -888,7 +886,7 @@ class PettyCashController extends Controller
             $oldAccount = $account->toArray();
 
             $journal = FinanceJournalEntry::create([
-                'company_id' => Auth::user()->company_id ?? 1,
+                'company_id' => $transaction->company_id,
                 'entry_no' => 'JE-PC-' . now()->format('YmdHis'),
                 'entry_date' => $transaction->transaction_date,
                 'reference_no' => $transaction->transaction_no,
@@ -1018,7 +1016,7 @@ class PettyCashController extends Controller
     {
         $this->authorize('finance.petty_cash.delete');
 
-        $transaction = PettyCashTransaction::findOrFail($id);
+        $transaction = PettyCashTransaction::whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if (in_array($transaction->status, ['posted'])) {
             return response()->json(['success' => false, 'message' => 'Posted transactions cannot be deleted.'], 422);
@@ -1050,7 +1048,7 @@ class PettyCashController extends Controller
             'submittedBy',
             'approvedBy',
             'postedBy'
-        ])->findOrFail($id);
+        ])->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         return view('finance.petty_cash.voucher_pdf', compact('row'));
     }
@@ -1061,7 +1059,7 @@ class PettyCashController extends Controller
 
         if ($request->ajax()) {
             $query = PettyCashReconciliation::with('account')
-                ->when(Auth::user()->company_id ?? 1, fn($q) => $q->where('company_id', Auth::user()->company_id ?? 1));
+                ->whereIn('company_id', current_company_ids());
 
             return DataTables::of($query)
                 ->addColumn('account_name', fn($row) => $row->account->name ?? '-')
@@ -1102,7 +1100,7 @@ class PettyCashController extends Controller
             'closing_balance_counted' => 'required|numeric|min:0',
         ]);
 
-        $account = PettyCashAccount::findOrFail($request->petty_cash_account_id);
+        $account = PettyCashAccount::whereIn('company_id', current_company_ids())->findOrFail($request->petty_cash_account_id);
 
         $opening = (float) $account->float_amount;
 
@@ -1128,7 +1126,7 @@ class PettyCashController extends Controller
         $nextId = (PettyCashReconciliation::max('id') ?? 0) + 1;
 
         $row = PettyCashReconciliation::create([
-            'company_id' => Auth::user()->company_id ?? 1,
+            'company_id' => $account->company_id,
             'petty_cash_account_id' => $account->id,
             'reconciliation_no' => 'PCR-' . now()->format('Ymd') . '-' . str_pad((string) $nextId, 5, '0', STR_PAD_LEFT),
             'reconciliation_date' => $request->reconciliation_date,
@@ -1154,7 +1152,7 @@ class PettyCashController extends Controller
     {
         $this->authorize('finance.petty_cash.reconciliation.approve');
 
-        $row = PettyCashReconciliation::findOrFail($id);
+        $row = PettyCashReconciliation::whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if ($row->status !== 'submitted') {
             return response()->json(['success' => false, 'message' => 'Only submitted reconciliations can be approved.'], 422);
@@ -1179,7 +1177,7 @@ class PettyCashController extends Controller
     {
         $this->authorize('finance.petty_cash.reconciliation.approve');
 
-        $row = PettyCashReconciliation::findOrFail($id);
+        $row = PettyCashReconciliation::whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if ($row->status !== 'submitted') {
             return response()->json(['success' => false, 'message' => 'Only submitted reconciliations can be rejected.'], 422);
@@ -1205,7 +1203,7 @@ class PettyCashController extends Controller
         DB::beginTransaction();
 
         try {
-            $row = PettyCashReconciliation::with('account')->findOrFail($id);
+            $row = PettyCashReconciliation::with('account')->whereIn('company_id', current_company_ids())->findOrFail($id);
 
             if ($row->status !== 'approved') {
                 throw new \Exception('Only approved reconciliations can be posted.');
@@ -1228,7 +1226,7 @@ class PettyCashController extends Controller
             $account = $row->account;
 
             $journal = FinanceJournalEntry::create([
-                'company_id' => Auth::user()->company_id ?? 1,
+                'company_id' => $row->company_id,
                 'entry_no' => 'JE-PCR-' . now()->format('YmdHis'),
                 'entry_date' => $row->reconciliation_date,
                 'reference_no' => $row->reconciliation_no,
@@ -1295,7 +1293,7 @@ class PettyCashController extends Controller
     {
         $this->authorize('finance.petty_cash.audit');
 
-        $logs = PettyCashAudit::latest()->paginate(50);
+        $logs = PettyCashAudit::whereIn('company_id', current_company_ids())->latest()->paginate(50);
 
         return view('finance.petty_cash.audit', compact('logs'));
     }
@@ -1303,7 +1301,7 @@ class PettyCashController extends Controller
     protected function audit($action, $description = null, $oldValues = null, $newValues = null, $accountId = null, $transactionId = null, $reconciliationId = null)
     {
         PettyCashAudit::create([
-            'company_id' => Auth::user()->company_id ?? 1,
+            'company_id' => current_company_id(),
             'petty_cash_account_id' => $accountId,
             'petty_cash_transaction_id' => $transactionId,
             'reconciliation_id' => $reconciliationId,
@@ -1322,8 +1320,8 @@ class PettyCashController extends Controller
     {
         $this->authorize('finance.petty_cash.create');
     
-        $account = PettyCashAccount::findOrFail($id);
-    
+        $account = PettyCashAccount::whereIn('company_id', current_company_ids())->findOrFail($id);
+
         if ($account->status !== 'active') {
             return response()->json([
                 'success' => false,
@@ -1346,7 +1344,7 @@ class PettyCashController extends Controller
         $voucherNo = 'PCV-' . now()->format('Ymd') . '-' . str_pad((string) $nextId, 5, '0', STR_PAD_LEFT);
     
         $payload = [
-            'company_id' => Auth::user()->company_id ?? 1,
+            'company_id' => $account->company_id,
             'petty_cash_account_id' => $account->id,
             'transaction_no' => $transactionNo,
             'voucher_no' => $voucherNo,

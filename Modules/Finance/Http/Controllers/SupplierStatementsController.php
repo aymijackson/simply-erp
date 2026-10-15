@@ -51,7 +51,7 @@ class SupplierStatementsController extends Controller
     {
         abort_unless(auth()->user()->can('finance.reports.supplier_statements.view'), 403);
 
-        $companyId  = auth()->user()->company_id ?? 1;
+        $companyIds = current_company_ids();
         $supplierId = (int)($request->supplier_id ?? 0);
 
         $from = $request->date_from ?: null;
@@ -71,10 +71,10 @@ class SupplierStatementsController extends Controller
         }
 
         // ---- Opening balance (everything before from date) ----
-        $opening = $this->computeOpeningBalance($companyId, $supplierId, $from);
+        $opening = $this->computeOpeningBalance($companyIds, $supplierId, $from);
 
         // ---- Lines within range ----
-        $lines = $this->fetchLines($companyId, $supplierId, $from, $to);
+        $lines = $this->fetchLines($companyIds, $supplierId, $from, $to);
 
         // Running balance
         $run = (float)$opening;
@@ -132,12 +132,12 @@ class SupplierStatementsController extends Controller
 
     // ---------------- Helpers ----------------
 
-    private function computeOpeningBalance(int $companyId, int $supplierId, ?string $from): float
+    private function computeOpeningBalance(array $companyIds, int $supplierId, ?string $from): float
     {
         if (!$from) return 0.0;
 
         $bills = DB::table('finance_supplier_bills as b')
-            ->where('b.company_id', $companyId)
+            ->whereIn('b.company_id', $companyIds)
             ->where('b.supplier_id', $supplierId)
             ->whereNull('b.deleted_at')
             ->whereIn('b.status', ['posted','part_paid','paid'])
@@ -145,7 +145,7 @@ class SupplierStatementsController extends Controller
             ->sum('b.total_amount');
 
         $payments = DB::table('finance_supplier_payments as p')
-            ->where('p.company_id', $companyId)
+            ->whereIn('p.company_id', $companyIds)
             ->where('p.supplier_id', $supplierId)
             ->whereNull('p.deleted_at')
             ->where('p.status', 'posted')
@@ -153,7 +153,7 @@ class SupplierStatementsController extends Controller
             ->sum('p.amount');
 
         $credits = DB::table('finance_supplier_credits as c')
-            ->where('c.company_id', $companyId)
+            ->whereIn('c.company_id', $companyIds)
             ->where('c.supplier_id', $supplierId)
             ->whereNull('c.deleted_at')
             ->where('c.status', 'posted')
@@ -164,11 +164,11 @@ class SupplierStatementsController extends Controller
         return round(((float)$bills) - ((float)$payments) - ((float)$credits), 2);
     }
 
-    private function fetchLines(int $companyId, int $supplierId, ?string $from, ?string $to)
+    private function fetchLines(array $companyIds, int $supplierId, ?string $from, ?string $to)
     {
         // bills: +amount
         $bills = DB::table('finance_supplier_bills as b')
-            ->where('b.company_id', $companyId)
+            ->whereIn('b.company_id', $companyIds)
             ->where('b.supplier_id', $supplierId)
             ->whereNull('b.deleted_at')
             ->whereIn('b.status', ['posted','part_paid','paid'])
@@ -184,7 +184,7 @@ class SupplierStatementsController extends Controller
 
         // payments: -amount
         $payments = DB::table('finance_supplier_payments as p')
-            ->where('p.company_id', $companyId)
+            ->whereIn('p.company_id', $companyIds)
             ->where('p.supplier_id', $supplierId)
             ->whereNull('p.deleted_at')
             ->where('p.status', 'posted')
@@ -200,7 +200,7 @@ class SupplierStatementsController extends Controller
 
         // credits: -amount
         $credits = DB::table('finance_supplier_credits as c')
-            ->where('c.company_id', $companyId)
+            ->whereIn('c.company_id', $companyIds)
             ->where('c.supplier_id', $supplierId)
             ->whereNull('c.deleted_at')
             ->where('c.status', 'posted')

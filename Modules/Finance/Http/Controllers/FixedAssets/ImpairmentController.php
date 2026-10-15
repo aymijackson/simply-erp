@@ -23,9 +23,8 @@ class ImpairmentController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_impairments.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
         $accounts = DB::table('finance_accounts')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderBy('name')
             ->get(['id','code','name']);
@@ -37,9 +36,7 @@ class ImpairmentController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_impairments.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $rows = Impairment::where('company_id',$companyId)
+        $rows = Impairment::whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderByDesc('id')
             ->get();
@@ -51,7 +48,7 @@ class ImpairmentController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_impairments.create'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $data = $request->validate([
             'asset_id' => 'required|integer',
@@ -85,17 +82,15 @@ class ImpairmentController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_impairments.post'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $row = Impairment::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $row = Impairment::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         if ($row->status !== 'draft') {
             return response()->json(['ok'=>false,'message'=>'Only Draft impairments can be posted.'], 422);
         }
 
-        $asset = FixedAsset::with('category')->where('company_id',$companyId)->where('id',$row->asset_id)->firstOrFail();
+        $asset = FixedAsset::with('category')->where('company_id',$row->company_id)->where('id',$row->asset_id)->firstOrFail();
 
         try {
-            $jid = $svc->postImpairment($companyId, $row, $asset, $request->user()->id, $jps);
+            $jid = $svc->postImpairment($row->company_id, $row, $asset, $request->user()->id, $jps);
 
             // reduce asset cost by impairment amount (simple approach)
             $newCost = max(0, (float)$asset->purchase_cost - (float)$row->impair_amount);
@@ -120,10 +115,9 @@ class ImpairmentController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_impairments.void'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
         $data = $request->validate(['reason'=>'required|string|max:255']);
 
-        $row = Impairment::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $row = Impairment::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         if ($row->status !== 'posted') {
             return response()->json(['ok'=>false,'message'=>'Only posted impairments can be voided.'], 422);
         }
@@ -132,7 +126,7 @@ class ImpairmentController extends Controller
         }
 
         try {
-            $revId = $jps->reverseJournal($companyId, (int)$row->journal_entry_id, [
+            $revId = $jps->reverseJournal($row->company_id, (int)$row->journal_entry_id, [
                 'entry_date'=>now()->toDateString(),
                 'reference'=>'REV-FA-IMPAIR-'.$row->id,
                 'memo'=>'Void impairment #'.$row->id.' - '.$data['reason'],
@@ -142,7 +136,7 @@ class ImpairmentController extends Controller
             ]);
 
             // restore asset cost back (simple approach)
-            FixedAsset::where('company_id',$companyId)->where('id',$row->asset_id)->increment('purchase_cost', (float)$row->impair_amount);
+            FixedAsset::where('company_id',$row->company_id)->where('id',$row->asset_id)->increment('purchase_cost', (float)$row->impair_amount);
 
             $row->update([
                 'status'=>'voided',

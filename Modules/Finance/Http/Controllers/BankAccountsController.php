@@ -11,21 +11,17 @@ class BankAccountsController extends Controller
 {
     public function index()
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
-        return view('finance.bank_accounts.index', compact('companyId'));
+        return view('finance.bank_accounts.index');
     }
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-    
         $q = DB::table('finance_bank_accounts as b')
             ->leftJoin('companies as co', 'co.id', '=', 'b.company_id')
             ->leftJoin('finance_accounts as a', 'a.id', '=', 'b.gl_account_id')
             ->leftJoin('banks as bk', 'bk.id', '=', 'b.bank_id')
             ->leftJoin('currencies as c', 'c.code', '=', 'b.currency_code')
-            ->where('b.company_id', $companyId)
+            ->whereIn('b.company_id', current_company_ids())
             ->whereNull('b.deleted_at')
             ->select([
                 'b.id',
@@ -176,11 +172,10 @@ class BankAccountsController extends Controller
 
     public function glAccounts(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $term = trim((string)$request->get('q',''));
 
         $q = DB::table('finance_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('is_active', 1)
             ->orderBy('code')
             ->select(['id','code','name']);
@@ -203,7 +198,7 @@ class BankAccountsController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $data = $this->validateBankAccount($request);
     
         // If bank_id is set, sync bank_name from banks table (keeps legacy display consistent)
@@ -223,11 +218,10 @@ class BankAccountsController extends Controller
 
     public function update(Request $request, $bankAccount)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $data = $this->validateBankAccount($request);
-    
+
         $row = DB::table('finance_bank_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int)$bankAccount)
             ->whereNull('deleted_at')
             ->first();
@@ -249,10 +243,8 @@ class BankAccountsController extends Controller
 
     public function destroy($bankAccount)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('finance_bank_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int)$bankAccount)
             ->whereNull('deleted_at')
             ->first();
@@ -269,11 +261,10 @@ class BankAccountsController extends Controller
 
     public function setDefault(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $id = (int) $request->input('id');
 
         $row = DB::table('finance_bank_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', $id)
             ->whereNull('deleted_at')
             ->first();
@@ -282,9 +273,9 @@ class BankAccountsController extends Controller
             return response()->json(['message' => 'Bank/Cash account not found.'], 404);
         }
 
-        DB::transaction(function () use ($companyId, $id) {
+        DB::transaction(function () use ($row, $id) {
             DB::table('finance_bank_accounts')
-                ->where('company_id', $companyId)
+                ->where('company_id', $row->company_id)
                 ->update(['is_default' => false]);
 
             DB::table('finance_bank_accounts')
@@ -297,14 +288,13 @@ class BankAccountsController extends Controller
 
     public function bulkDelete(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $ids = $request->input('ids', []);
         if (!is_array($ids) || !count($ids)) return response()->json(['message'=>'No rows selected.'], 422);
 
         $ids = array_map('intval', $ids);
 
         DB::table('finance_bank_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereIn('id', $ids)
             ->update(['deleted_at'=>now()]);
 

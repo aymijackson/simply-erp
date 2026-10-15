@@ -22,9 +22,7 @@ class PettyCashReconciliationController extends Controller
         if ($request->ajax()) {
             $query = PettyCashReconciliation::query()
                 ->with(['account'])
-                ->when(Auth::user()->company_id ?? 1, function ($q) {
-                    $q->where('company_id', Auth::user()->company_id ?? 1);
-                });
+                ->whereIn('company_id', current_company_ids());
 
             if ($request->filled('petty_cash_account_id')) {
                 $query->where('petty_cash_account_id', $request->petty_cash_account_id);
@@ -137,9 +135,7 @@ class PettyCashReconciliationController extends Controller
 
         try {
             $account = PettyCashAccount::query()
-                ->when(Auth::user()->company_id ?? 1, function ($q) {
-                    $q->where('company_id', Auth::user()->company_id ?? 1);
-                })
+                ->whereIn('company_id', current_company_ids())
                 ->findOrFail($request->petty_cash_account_id);
 
             $openingBalance = (float) ($account->current_balance ?? 0);
@@ -167,7 +163,7 @@ class PettyCashReconciliationController extends Controller
             $variance = $counted - $systemBalance;
 
             $recon = PettyCashReconciliation::create([
-                'company_id' => Auth::user()->company_id ?? 1,
+                'company_id' => $account->company_id,
                 'petty_cash_account_id' => $account->id,
                 'reconciliation_no' => $this->generateReconciliationNo(),
                 'reconciliation_date' => $request->reconciliation_date,
@@ -205,7 +201,7 @@ class PettyCashReconciliationController extends Controller
     {
         $this->authorize('finance.petty_cash.reconciliation.view');
 
-        $row = PettyCashReconciliation::with(['account'])->findOrFail($id);
+        $row = PettyCashReconciliation::with(['account'])->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         return response()->json([
             'success' => true,
@@ -217,7 +213,7 @@ class PettyCashReconciliationController extends Controller
     {
         $this->authorize('finance.petty_cash.reconciliation.edit');
 
-        $row = PettyCashReconciliation::findOrFail($id);
+        $row = PettyCashReconciliation::whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if (!in_array($row->status, ['draft', 'rejected'])) {
             return response()->json([
@@ -245,7 +241,7 @@ class PettyCashReconciliationController extends Controller
         DB::beginTransaction();
 
         try {
-            $row = PettyCashReconciliation::with('account')->findOrFail($id);
+            $row = PettyCashReconciliation::with('account')->whereIn('company_id', current_company_ids())->findOrFail($id);
 
             if (!in_array($row->status, ['draft', 'rejected'])) {
                 throw new \Exception('Only draft or rejected reconciliations can be updated.');
@@ -284,7 +280,7 @@ class PettyCashReconciliationController extends Controller
         $this->authorize('finance.petty_cash.reconciliation.submit');
 
         try {
-            $row = PettyCashReconciliation::findOrFail($id);
+            $row = PettyCashReconciliation::whereIn('company_id', current_company_ids())->findOrFail($id);
 
             if ($row->status !== 'draft' && $row->status !== 'rejected') {
                 throw new \Exception('Only draft or rejected reconciliations can be submitted.');
@@ -314,7 +310,7 @@ class PettyCashReconciliationController extends Controller
         DB::beginTransaction();
 
         try {
-            $row = PettyCashReconciliation::with('account')->findOrFail($id);
+            $row = PettyCashReconciliation::with('account')->whereIn('company_id', current_company_ids())->findOrFail($id);
 
             if ($row->status !== 'submitted') {
                 throw new \Exception('Only submitted reconciliations can be approved.');
@@ -348,7 +344,7 @@ class PettyCashReconciliationController extends Controller
         $this->authorize('finance.petty_cash.reconciliation.approve');
 
         try {
-            $row = PettyCashReconciliation::findOrFail($id);
+            $row = PettyCashReconciliation::whereIn('company_id', current_company_ids())->findOrFail($id);
 
             if ($row->status !== 'submitted') {
                 throw new \Exception('Only submitted reconciliations can be rejected.');
@@ -377,7 +373,7 @@ class PettyCashReconciliationController extends Controller
         $this->authorize('finance.petty_cash.reconciliation.delete');
 
         try {
-            $row = PettyCashReconciliation::findOrFail($id);
+            $row = PettyCashReconciliation::whereIn('company_id', current_company_ids())->findOrFail($id);
 
             if (!in_array($row->status, ['draft', 'rejected'])) {
                 throw new \Exception('Only draft or rejected reconciliations can be deleted.');
@@ -416,9 +412,7 @@ class PettyCashReconciliationController extends Controller
         ]);
     
         $account = PettyCashAccount::query()
-            ->when(Auth::user()->company_id ?? 1, function ($q) {
-                $q->where('company_id', Auth::user()->company_id ?? 1);
-            })
+            ->whereIn('company_id', current_company_ids())
             ->findOrFail($request->petty_cash_account_id);
     
         $date = $request->reconciliation_date ?: now()->toDateString();

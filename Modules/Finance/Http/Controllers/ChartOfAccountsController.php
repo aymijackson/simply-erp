@@ -11,7 +11,7 @@ class ChartOfAccountsController extends Controller
 {
     public function index(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $types = DB::table('finance_account_types')
             ->orderBy('name')
@@ -22,12 +22,10 @@ class ChartOfAccountsController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $q = DB::table('finance_accounts as a')
             ->join('finance_account_types as t', 't.id', '=', 'a.account_type_id')
             ->leftJoin('finance_accounts as p', 'p.id', '=', 'a.parent_id')
-            ->where('a.company_id', $companyId)
+            ->whereIn('a.company_id', current_company_ids())
             ->select([
                 'a.id',
                 'a.code',
@@ -133,13 +131,12 @@ class ChartOfAccountsController extends Controller
 
     public function parentOptions(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $term = trim((string)$request->get('q', ''));
         $accountTypeId = $request->get('account_type_id');
-    
+
         $q = DB::table('finance_accounts as a')
             ->join('finance_account_types as t', 't.id', '=', 'a.account_type_id')
-            ->where('a.company_id', $companyId)
+            ->whereIn('a.company_id', current_company_ids())
             ->where('a.is_active', 1)
             ->select([
                 'a.id','a.code','a.name','a.is_control','a.account_type_id',
@@ -176,7 +173,7 @@ class ChartOfAccountsController extends Controller
     
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $data = $this->validateAccount($request, null);
 
         $exists = DB::table('finance_accounts')
@@ -207,11 +204,10 @@ class ChartOfAccountsController extends Controller
 
     public function update(Request $request, $account)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $data = $this->validateAccount($request, (int)$account);
 
         $row = DB::table('finance_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int)$account)
             ->first();
 
@@ -220,7 +216,7 @@ class ChartOfAccountsController extends Controller
         }
 
         $exists = DB::table('finance_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('code', $data['code'])
             ->where('id', '!=', (int)$account)
             ->exists();
@@ -253,10 +249,8 @@ class ChartOfAccountsController extends Controller
 
     public function destroy($account)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('finance_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int)$account)
             ->first();
 
@@ -275,7 +269,7 @@ class ChartOfAccountsController extends Controller
 
         // safety: block delete if has children
         $hasChildren = DB::table('finance_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('parent_id', (int)$account)
             ->exists();
 
@@ -290,7 +284,6 @@ class ChartOfAccountsController extends Controller
 
     public function bulkDelete(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $ids = $request->input('ids', []);
 
         if (!is_array($ids) || !count($ids)) {
@@ -303,7 +296,7 @@ class ChartOfAccountsController extends Controller
         $safeIds = [];
         foreach ($ids as $id) {
             $used = DB::table('finance_journal_entry_lines')->where('account_id', $id)->exists();
-            $hasChildren = DB::table('finance_accounts')->where('company_id', $companyId)->where('parent_id', $id)->exists();
+            $hasChildren = DB::table('finance_accounts')->whereIn('company_id', current_company_ids())->where('parent_id', $id)->exists();
             if (!$used && !$hasChildren) $safeIds[] = $id;
         }
 
@@ -312,7 +305,7 @@ class ChartOfAccountsController extends Controller
         }
 
         DB::table('finance_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereIn('id', $safeIds)
             ->delete();
 
@@ -321,8 +314,6 @@ class ChartOfAccountsController extends Controller
 
     private function validateAccount(Request $request, ?int $ignoreId): array
     {
-        $companyId = auth()->user()->company_id ?? 1;
-    
         $rules = [
             'account_type_id' => ['required','integer','exists:finance_account_types,id'],
             'code' => ['required','string','max:50'],
@@ -352,7 +343,7 @@ class ChartOfAccountsController extends Controller
             $parent = DB::table('finance_accounts as a')
                 ->join('finance_account_types as t', 't.id', '=', 'a.account_type_id')
                 ->where('a.id', $data['parent_id'])
-                ->where('a.company_id', $companyId)
+                ->whereIn('a.company_id', current_company_ids())
                 ->select('a.id', 'a.company_id', 'a.account_type_id', 't.category')
                 ->first();
     

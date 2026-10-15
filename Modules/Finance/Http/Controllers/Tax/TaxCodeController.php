@@ -13,9 +13,7 @@ class TaxCodeController extends Controller
     {
         abort_unless($request->user()->can('finance.tax.codes.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $rates = TaxRate::where('company_id', $companyId)
+        $rates = TaxRate::whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->where('is_active', 1)
             ->orderBy('name')
@@ -28,10 +26,8 @@ class TaxCodeController extends Controller
     {
         abort_unless($request->user()->can('finance.tax.codes.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
         $rows = TaxCode::with('rate:id,name,code,rate')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderByDesc('id')
             ->get();
@@ -61,9 +57,7 @@ class TaxCodeController extends Controller
     {
         abort_unless($request->user()->can('finance.tax.codes.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $row = TaxCode::where('company_id', $companyId)
+        $row = TaxCode::whereIn('company_id', current_company_ids())
             ->where('id', $id)
             ->firstOrFail();
 
@@ -74,7 +68,7 @@ class TaxCodeController extends Controller
     {
         abort_unless($request->user()->can('finance.tax.codes.create'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $data = $request->validate([
             'name' => 'required|string|max:120',
@@ -121,9 +115,7 @@ class TaxCodeController extends Controller
     {
         abort_unless($request->user()->can('finance.tax.codes.update'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $row = TaxCode::where('company_id', $companyId)
+        $row = TaxCode::whereIn('company_id', current_company_ids())
             ->where('id', $id)
             ->firstOrFail();
 
@@ -139,7 +131,7 @@ class TaxCodeController extends Controller
             'is_active' => 'nullable|boolean',
         ]);
 
-        $exists = TaxCode::where('company_id', $companyId)
+        $exists = TaxCode::where('company_id', $row->company_id)
             ->where('code', $data['code'])
             ->where('id', '!=', $row->id)
             ->whereNull('deleted_at')
@@ -150,7 +142,7 @@ class TaxCodeController extends Controller
         }
 
         if (!empty($data['rate_id'])) {
-            TaxRate::where('company_id', $companyId)->where('id', $data['rate_id'])->firstOrFail();
+            TaxRate::where('company_id', $row->company_id)->where('id', $data['rate_id'])->firstOrFail();
         }
 
         $row->update([
@@ -172,9 +164,7 @@ class TaxCodeController extends Controller
     {
         abort_unless($request->user()->can('finance.tax.codes.delete'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $row = TaxCode::where('company_id', $companyId)
+        $row = TaxCode::whereIn('company_id', current_company_ids())
             ->where('id', $id)
             ->firstOrFail();
 

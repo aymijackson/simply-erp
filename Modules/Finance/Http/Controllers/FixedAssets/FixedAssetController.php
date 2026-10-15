@@ -14,12 +14,10 @@ class FixedAssetController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_assets.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $categories = FixedAssetCategory::where('company_id',$companyId)->whereNull('deleted_at')->orderBy('name')->get();
+        $categories = FixedAssetCategory::whereIn('company_id', current_company_ids())->whereNull('deleted_at')->orderBy('name')->get();
 
         $accounts = DB::table('finance_accounts')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderBy('name')
             ->get(['id','code','name']);
@@ -31,10 +29,8 @@ class FixedAssetController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_assets.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
         $rows = FixedAsset::with('category:id,name')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderByDesc('id')
             ->get();
@@ -59,9 +55,7 @@ class FixedAssetController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_assets.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $asset = FixedAsset::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $asset = FixedAsset::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         return response()->json(['ok'=>true,'data'=>$asset]);
     }
 
@@ -69,7 +63,7 @@ class FixedAssetController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_assets.create'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $data = $request->validate([
             'category_id' => 'required|integer',
@@ -122,9 +116,7 @@ class FixedAssetController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_assets.update'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $asset = FixedAsset::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $asset = FixedAsset::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         if ($asset->status !== 'draft') {
             return response()->json(['ok'=>false,'message'=>'Only Draft assets can be edited.'], 422);
         }
@@ -156,7 +148,7 @@ class FixedAssetController extends Controller
             'invoice_no' => 'nullable|string|max:80',
         ]);
 
-        $cat = FixedAssetCategory::where('company_id',$companyId)->where('id',$data['category_id'])->firstOrFail();
+        $cat = FixedAssetCategory::where('company_id',$asset->company_id)->where('id',$data['category_id'])->firstOrFail();
         $data['salvage_value'] = $data['salvage_value'] ?? $cat->default_salvage_value ?? 0;
 
         // if user leaves these blank, apply category defaults
@@ -175,9 +167,7 @@ class FixedAssetController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_assets.delete'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $asset = FixedAsset::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $asset = FixedAsset::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         if ($asset->status !== 'draft') {
             return response()->json(['ok'=>false,'message'=>'Only Draft assets can be deleted.'], 422);
         }
@@ -190,9 +180,7 @@ class FixedAssetController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_assets.activate'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $asset = FixedAsset::with('category')->where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $asset = FixedAsset::with('category')->whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         if ($asset->status !== 'draft') {
             return response()->json(['ok'=>false,'message'=>'Asset is not in Draft state.'], 422);
         }
@@ -217,27 +205,25 @@ class FixedAssetController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_assets.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $asset = FixedAsset::with('category')->where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $asset = FixedAsset::with('category')->whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
 
         $deprPosted = (float)DB::table('finance_fixed_asset_depr_lines')
             ->join('finance_fixed_asset_depr_runs','finance_fixed_asset_depr_runs.id','=','finance_fixed_asset_depr_lines.depr_run_id')
             ->whereNull('finance_fixed_asset_depr_runs.deleted_at')
-            ->where('finance_fixed_asset_depr_runs.company_id',$companyId)
+            ->whereIn('finance_fixed_asset_depr_runs.company_id', current_company_ids())
             ->where('finance_fixed_asset_depr_runs.status','posted')
             ->where('finance_fixed_asset_depr_lines.asset_id',$asset->id)
             ->sum('finance_fixed_asset_depr_lines.amount');
 
         $txns = DB::table('finance_fixed_asset_transactions')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('asset_id',$asset->id)
             ->whereNull('deleted_at')
             ->orderByDesc('id')
             ->get();
 
         $accounts = DB::table('finance_accounts')
-            ->where('company_id',$companyId)
+            ->whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderBy('name')
             ->get(['id','code','name']);

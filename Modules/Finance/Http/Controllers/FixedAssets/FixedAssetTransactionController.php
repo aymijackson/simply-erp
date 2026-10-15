@@ -15,11 +15,9 @@ class FixedAssetTransactionController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_transactions.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
+        $asset = FixedAsset::whereIn('company_id', current_company_ids())->where('id',$assetId)->firstOrFail();
 
-        $asset = FixedAsset::where('company_id',$companyId)->where('id',$assetId)->firstOrFail();
-
-        $txns = FixedAssetTransaction::where('company_id',$companyId)
+        $txns = FixedAssetTransaction::whereIn('company_id', current_company_ids())
             ->where('asset_id',$asset->id)
             ->whereNull('deleted_at')
             ->orderByDesc('id')
@@ -32,7 +30,7 @@ class FixedAssetTransactionController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_transactions.create'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $asset = FixedAsset::with('category')->where('company_id',$companyId)->where('id',$assetId)->firstOrFail();
 
@@ -88,20 +86,18 @@ class FixedAssetTransactionController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_transactions.post'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $txn = FixedAssetTransaction::where('company_id',$companyId)->where('id',$txnId)->firstOrFail();
+        $txn = FixedAssetTransaction::whereIn('company_id', current_company_ids())->where('id',$txnId)->firstOrFail();
         if ($txn->status !== 'draft') {
             return response()->json(['ok'=>false,'message'=>'Only Draft transactions can be posted.'], 422);
         }
 
-        $asset = FixedAsset::with('category')->where('company_id',$companyId)->where('id',$txn->asset_id)->firstOrFail();
+        $asset = FixedAsset::with('category')->where('company_id',$txn->company_id)->where('id',$txn->asset_id)->firstOrFail();
 
         try {
             $jid = null;
 
             if ($txn->txn_type === 'acquisition') {
-                $jid = $fps->postAcquisition($companyId, $asset, $txn, $request->user()->id, $jps);
+                $jid = $fps->postAcquisition($txn->company_id, $asset, $txn, $request->user()->id, $jps);
 
                 // Optionally activate asset if still draft (some businesses do)
                 if ($asset->status === 'draft') {
@@ -110,7 +106,7 @@ class FixedAssetTransactionController extends Controller
             }
 
             if ($txn->txn_type === 'disposal') {
-                $jid = $fps->postDisposal($companyId, $asset, $txn, $request->user()->id, $jps);
+                $jid = $fps->postDisposal($txn->company_id, $asset, $txn, $request->user()->id, $jps);
 
                 $asset->update([
                     'status' => 'disposed',
@@ -139,13 +135,11 @@ class FixedAssetTransactionController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_transactions.void'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
         $data = $request->validate([
             'reason' => 'required|string|max:255',
         ]);
 
-        $txn = FixedAssetTransaction::where('company_id',$companyId)->where('id',$txnId)->firstOrFail();
+        $txn = FixedAssetTransaction::whereIn('company_id', current_company_ids())->where('id',$txnId)->firstOrFail();
         if ($txn->status !== 'posted') {
             return response()->json(['ok'=>false,'message'=>'Only posted transactions can be voided (will be reversed in GL).'], 422);
         }
@@ -154,7 +148,7 @@ class FixedAssetTransactionController extends Controller
         }
 
         try {
-            $revId = $jps->reverseJournal($companyId, (int)$txn->journal_entry_id, [
+            $revId = $jps->reverseJournal($txn->company_id, (int)$txn->journal_entry_id, [
                 'entry_date' => now()->toDateString(),
                 'reference' => 'REV-FA-TXN-'.$txn->id,
                 'memo' => 'Void FA transaction #'.$txn->id.' - '.$data['reason'],
@@ -174,7 +168,7 @@ class FixedAssetTransactionController extends Controller
 
             // If this was a disposal, re-open asset to active (business decision; sensible default)
             if ($txn->txn_type === 'disposal') {
-                FixedAsset::where('company_id',$companyId)->where('id',$txn->asset_id)->update([
+                FixedAsset::where('company_id',$txn->company_id)->where('id',$txn->asset_id)->update([
                     'status' => 'active',
                     'disposal_date' => null,
                     'disposal_proceeds' => null,

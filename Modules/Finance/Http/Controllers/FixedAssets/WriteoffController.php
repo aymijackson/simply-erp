@@ -21,9 +21,7 @@ class WriteoffController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_writeoffs.view'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $rows = Writeoff::where('company_id',$companyId)
+        $rows = Writeoff::whereIn('company_id', current_company_ids())
             ->whereNull('deleted_at')
             ->orderByDesc('id')
             ->get();
@@ -35,7 +33,7 @@ class WriteoffController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_writeoffs.create'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $data = $request->validate([
             'asset_id' => 'required|integer',
@@ -70,17 +68,15 @@ class WriteoffController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_writeoffs.post'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
-
-        $row = Writeoff::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $row = Writeoff::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         if ($row->status !== 'draft') {
             return response()->json(['ok'=>false,'message'=>'Only Draft write-offs can be posted.'], 422);
         }
 
-        $asset = FixedAsset::with('category')->where('company_id',$companyId)->where('id',$row->asset_id)->firstOrFail();
+        $asset = FixedAsset::with('category')->where('company_id',$row->company_id)->where('id',$row->asset_id)->firstOrFail();
 
         try {
-            $jid = $svc->postWriteoff($companyId, $row, $asset, $request->user()->id, $jps);
+            $jid = $svc->postWriteoff($row->company_id, $row, $asset, $request->user()->id, $jps);
 
             $asset->update([
                 'status'=>'written_off',
@@ -108,10 +104,9 @@ class WriteoffController extends Controller
     {
         abort_unless($request->user()->can('finance.fixed_asset_writeoffs.void'), 403);
 
-        $companyId = $request->user()->company_id ?? 1;
         $data = $request->validate(['reason'=>'required|string|max:255']);
 
-        $row = Writeoff::where('company_id',$companyId)->where('id',$id)->firstOrFail();
+        $row = Writeoff::whereIn('company_id', current_company_ids())->where('id',$id)->firstOrFail();
         if ($row->status !== 'posted') {
             return response()->json(['ok'=>false,'message'=>'Only posted write-offs can be voided.'], 422);
         }
@@ -120,7 +115,7 @@ class WriteoffController extends Controller
         }
 
         try {
-            $revId = $jps->reverseJournal($companyId, (int)$row->journal_entry_id, [
+            $revId = $jps->reverseJournal($row->company_id, (int)$row->journal_entry_id, [
                 'entry_date'=>now()->toDateString(),
                 'reference'=>'REV-FA-WRITEOFF-'.$row->id,
                 'memo'=>'Void write-off #'.$row->id.' - '.$data['reason'],
@@ -130,7 +125,7 @@ class WriteoffController extends Controller
             ]);
 
             // restore asset status (business default)
-            FixedAsset::where('company_id',$companyId)->where('id',$row->asset_id)->update([
+            FixedAsset::where('company_id',$row->company_id)->where('id',$row->asset_id)->update([
                 'status'=>'active',
                 'disposal_date'=>null,
                 'disposal_proceeds'=>null,

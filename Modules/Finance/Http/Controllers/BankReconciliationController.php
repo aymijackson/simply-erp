@@ -23,11 +23,9 @@ class BankReconciliationController extends Controller
     public function dt(Request $request)
     {
         abort_unless(auth()->user()->can('finance.budgets.view'), 403);
-    
-        $companyId = $request->user()->company_id ?? 1;
-    
+
         $q = BankReconciliation::query()
-            ->when($companyId, fn($x) => $x->where('company_id', $companyId))
+            ->whereIn('company_id', current_company_ids())
             ->with('bankAccount:id,name')
             ->latest('id');
 
@@ -42,10 +40,8 @@ class BankReconciliationController extends Controller
     {
         abort_unless(auth()->user()->can('finance.bank_reconciliation.create'), 403);
 
-        $companyId = auth()->user()->company_id ?? 1;
-
         $bankAccounts = BankAccount::query()
-            ->when($companyId, fn($x) => $x->where('company_id', $companyId))
+            ->whereIn('company_id', current_company_ids())
             ->where('is_active', 1)
             ->orderBy('name')
             ->get(['id','name']);
@@ -56,7 +52,7 @@ class BankReconciliationController extends Controller
     public function store(StoreBankReconciliationRequest $request, BankReconciliationService $svc)
     {
         $data = $request->validated();
-        $companyId = $request->user()->company_id ?? $request->input('company_id') ?? 1;
+        $companyId = current_company_id();
 
         $recon = BankReconciliation::query()->create([
             'company_id' => $companyId,
@@ -82,7 +78,7 @@ class BankReconciliationController extends Controller
     {
         abort_unless(auth()->user()->can('finance.bank_reconciliation.view'), 403);
 
-        $recon = BankReconciliation::query()->with('bankAccount')->findOrFail($id);
+        $recon = BankReconciliation::query()->with('bankAccount')->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         $systemClosing = $svc->computeSystemClosingBalance($recon);
         $difference = (float)$recon->statement_closing_balance - (float)$systemClosing;
@@ -94,7 +90,7 @@ class BankReconciliationController extends Controller
     {
         abort_unless(auth()->user()->can('finance.bank_reconciliation.view'), 403);
 
-        $recon = BankReconciliation::query()->findOrFail($id);
+        $recon = BankReconciliation::query()->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         $q = BankStatementLine::query()
             ->where('reconciliation_id', $recon->id)
@@ -112,7 +108,7 @@ class BankReconciliationController extends Controller
     {
         abort_unless(auth()->user()->can('finance.bank_reconciliation.view'), 403);
 
-        $recon = BankReconciliation::query()->findOrFail($id);
+        $recon = BankReconciliation::query()->whereIn('company_id', current_company_ids())->findOrFail($id);
         $lineId = (int)$request->get('statement_line_id');
 
         $line = BankStatementLine::query()
@@ -129,7 +125,7 @@ class BankReconciliationController extends Controller
     {
         abort_unless(auth()->user()->can('finance.bank_reconciliation.close'), 403);
 
-        $recon = BankReconciliation::query()->findOrFail($id);
+        $recon = BankReconciliation::query()->whereIn('company_id', current_company_ids())->findOrFail($id);
         $res = $svc->close($recon);
 
         return response()->json($res, $res['ok'] ? 200 : 422);
@@ -139,7 +135,7 @@ class BankReconciliationController extends Controller
     {
         abort_unless(auth()->user()->can('finance.bank_reconciliation.undo_close'), 403);
 
-        $recon = BankReconciliation::query()->findOrFail($id);
+        $recon = BankReconciliation::query()->whereIn('company_id', current_company_ids())->findOrFail($id);
         $svc->undoClose($recon);
 
         return response()->json(['ok' => true, 'message' => 'Reconciliation reopened.']);
