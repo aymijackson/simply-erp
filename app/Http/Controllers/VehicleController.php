@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Vehicle;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Yajra\DataTables\Facades\DataTables;
 
 class VehicleController extends Controller
@@ -19,6 +20,7 @@ class VehicleController extends Controller
         $q = Vehicle::query()
             ->with(['company:id,name'])
             ->select(['id','company_id','registration_no','make','model','color','year','vin','is_active','created_at'])
+            ->where(fn ($w) => $w->whereIn('company_id', current_company_ids())->orWhereNull('company_id'))
             ->orderByDesc('id');
 
         if ($request->filled('is_active')) $q->where('is_active', (int)$request->is_active);
@@ -37,7 +39,7 @@ class VehicleController extends Controller
     {
         $data = $request->validate([
             'registration_no' => ['required','string','max:60','unique:vehicles,registration_no'],
-            'company_id'      => ['nullable','integer','exists:companies,id'],
+            'company_id'      => ['nullable', Rule::in(user_company_ids())],
             'make'            => ['nullable','string','max:80'],
             'model'           => ['nullable','string','max:80'],
             'color'           => ['nullable','string','max:40'],
@@ -56,9 +58,11 @@ class VehicleController extends Controller
 
     public function update(Request $request, Vehicle $vehicle)
     {
+        $this->authorizeCompany($vehicle);
+
         $data = $request->validate([
             'registration_no' => ['required','string','max:60','unique:vehicles,registration_no,'.$vehicle->id],
-            'company_id'      => ['nullable','integer','exists:companies,id'],
+            'company_id'      => ['nullable', Rule::in(user_company_ids())],
             'make'            => ['nullable','string','max:80'],
             'model'           => ['nullable','string','max:80'],
             'color'           => ['nullable','string','max:40'],
@@ -77,6 +81,8 @@ class VehicleController extends Controller
 
     public function destroy(Vehicle $vehicle)
     {
+        $this->authorizeCompany($vehicle);
+
         // If you want: block delete if attached to drivers
         if ($vehicle->drivers()->exists()) {
             return response()->json(['message' => 'Cannot delete: vehicle is assigned to drivers. Deactivate instead.'], 422);
@@ -92,6 +98,7 @@ class VehicleController extends Controller
 
         $vehicles = Vehicle::query()
             ->where('is_active', true)
+            ->where(fn ($w) => $w->whereIn('company_id', current_company_ids())->orWhereNull('company_id'))
             ->when($q, function($qry) use ($q){
                 $qry->where('registration_no','like',"%{$q}%")
                     ->orWhere('make','like',"%{$q}%")
@@ -108,5 +115,19 @@ class VehicleController extends Controller
                 . (($v->make || $v->model) ? " • ".trim(($v->make ?? '').' '.($v->model ?? '')) : '')
             ),
         ]);
+    }
+
+    /**
+     * A null company_id means the vehicle hasn't been assigned to a
+     * specific company yet - treated as visible/editable regardless of
+     * the viewer's current scope, same as the nullable validation rule
+     * on store()/update() allows.
+     */
+    protected function authorizeCompany(Vehicle $vehicle): void
+    {
+        abort_unless(
+            $vehicle->company_id === null || in_array((int) $vehicle->company_id, current_company_ids(), true),
+            404
+        );
     }
 }

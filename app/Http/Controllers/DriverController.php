@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Driver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Yajra\DataTables\Facades\DataTables;
 
 class DriverController extends Controller
@@ -23,6 +24,7 @@ class DriverController extends Controller
                 'id','first_name','last_name','phone','email','license_no',
                 'company_id','user_id','is_active','created_at'
             ])
+            ->where(fn ($w) => $w->whereIn('company_id', current_company_ids())->orWhereNull('company_id'))
             ->orderByDesc('id');
 
         if ($request->filled('is_active')) {
@@ -61,7 +63,7 @@ class DriverController extends Controller
             'phone'      => ['nullable','string','max:40'],
             'email'      => ['nullable','email','max:191'],
             'license_no' => ['nullable','string','max:80'],
-            'company_id' => ['nullable','integer','exists:companies,id'],
+            'company_id' => ['nullable', Rule::in(user_company_ids())],
             'user_id'    => ['nullable','integer','exists:users,id','unique:drivers,user_id'],
             'is_active'  => ['nullable','boolean'],
             'vehicle_ids'   => ['nullable','array'],
@@ -95,13 +97,15 @@ class DriverController extends Controller
 
     public function update(Request $request, Driver $driver)
     {
+        $this->authorizeCompany($driver);
+
         $data = $request->validate([
             'first_name' => ['required','string','max:150'],
             'last_name'  => ['nullable','string','max:150'],
             'phone'      => ['nullable','string','max:40'],
             'email'      => ['nullable','email','max:191'],
             'license_no' => ['nullable','string','max:80'],
-            'company_id' => ['nullable','integer','exists:companies,id'],
+            'company_id' => ['nullable', Rule::in(user_company_ids())],
             'user_id'    => ['nullable','integer','exists:users,id','unique:drivers,user_id,'.$driver->id],
             'is_active'  => ['nullable','boolean'],
             'vehicle_ids'   => ['nullable','array'],
@@ -129,6 +133,8 @@ class DriverController extends Controller
 
     public function destroy(Driver $driver)
     {
+        $this->authorizeCompany($driver);
+
         // Optional safety: block delete if assigned to deliveries
         $hasDeliveries = DB::table('sales_deliveries')->where('driver_id', $driver->id)->exists();
         if ($hasDeliveries) {
@@ -146,6 +152,7 @@ class DriverController extends Controller
 
         $drivers = Driver::query()
             ->where('is_active', true)
+            ->where(fn ($w) => $w->whereIn('company_id', current_company_ids())->orWhereNull('company_id'))
             ->when($q, function($qry) use ($q){
                 $qry->where(function($w) use ($q){
                     $w->where('first_name','like',"%{$q}%")
@@ -163,5 +170,19 @@ class DriverController extends Controller
                 . ($d->phone ? " • {$d->phone}" : '')
             ),
         ]);
+    }
+
+    /**
+     * A null company_id means the driver hasn't been assigned to a
+     * specific company yet - treated as visible/editable regardless of
+     * the viewer's current scope, same as the nullable validation rule
+     * on store()/update() allows.
+     */
+    protected function authorizeCompany(Driver $driver): void
+    {
+        abort_unless(
+            $driver->company_id === null || in_array((int) $driver->company_id, current_company_ids(), true),
+            404
+        );
     }
 }
