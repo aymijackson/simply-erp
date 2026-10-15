@@ -17,12 +17,10 @@ class RequestForQuotationController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $base = DB::table('proc_request_for_quotations as r')
             ->leftJoin('proc_purchase_requisitions as pr', 'pr.id', '=', 'r.requisition_id')
             ->leftJoin('users as u', 'u.id', '=', 'r.created_by')
-            ->where('r.company_id', $companyId)
+            ->whereIn('r.company_id', current_company_ids())
             ->whereNull('r.deleted_at');
 
         $q = clone $base;
@@ -127,10 +125,8 @@ class RequestForQuotationController extends Controller
 
     public function createFromRequisition($requisitionId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $req = DB::table('proc_purchase_requisitions')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int)$requisitionId)
             ->whereNull('deleted_at')
             ->first();
@@ -195,10 +191,8 @@ class RequestForQuotationController extends Controller
 
     public function show($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $rfq = DB::table('proc_request_for_quotations')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int)$id)
             ->whereNull('deleted_at')
             ->first();
@@ -295,12 +289,10 @@ class RequestForQuotationController extends Controller
 
     public function details($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $rfq = DB::table('proc_request_for_quotations as r')
             ->leftJoin('proc_purchase_requisitions as pr', 'pr.id', '=', 'r.requisition_id')
             ->leftJoin('users as u', 'u.id', '=', 'r.created_by')
-            ->where('r.company_id', $companyId)
+            ->whereIn('r.company_id', current_company_ids())
             ->where('r.id', (int)$id)
             ->whereNull('r.deleted_at')
             ->first([
@@ -371,12 +363,10 @@ class RequestForQuotationController extends Controller
 
     public function pdf($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $rfq = DB::table('proc_request_for_quotations as r')
             ->leftJoin('proc_purchase_requisitions as pr', 'pr.id', '=', 'r.requisition_id')
             ->leftJoin('users as u', 'u.id', '=', 'r.created_by')
-            ->where('r.company_id', $companyId)
+            ->whereIn('r.company_id', current_company_ids())
             ->where('r.id', (int)$id)
             ->whereNull('r.deleted_at')
             ->first([
@@ -435,7 +425,7 @@ class RequestForQuotationController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $data = $this->validateRfq($request);
 
@@ -510,10 +500,8 @@ class RequestForQuotationController extends Controller
 
     public function update(Request $request, $id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('proc_request_for_quotations')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int)$id)
             ->whereNull('deleted_at')
             ->first();
@@ -594,10 +582,8 @@ class RequestForQuotationController extends Controller
 
     public function destroy($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('proc_request_for_quotations')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int)$id)
             ->whereNull('deleted_at')
             ->first();
@@ -631,10 +617,8 @@ class RequestForQuotationController extends Controller
 
     public function send($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $rfq = DB::table('proc_request_for_quotations')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int)$id)
             ->whereNull('deleted_at')
             ->first();
@@ -686,10 +670,8 @@ class RequestForQuotationController extends Controller
 
     public function close($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $rfq = DB::table('proc_request_for_quotations')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int)$id)
             ->whereNull('deleted_at')
             ->first();
@@ -723,10 +705,8 @@ class RequestForQuotationController extends Controller
 
     public function award($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $rfq = DB::table('proc_request_for_quotations')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int)$id)
             ->whereNull('deleted_at')
             ->first();
@@ -762,11 +742,10 @@ class RequestForQuotationController extends Controller
 
     public function select2Requisitions(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string)$request->get('q', ''));
 
         $rows = DB::table('proc_purchase_requisitions')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('status', 'approved')
             ->whereNull('deleted_at')
             ->when($q !== '', function ($x) use ($q) {
@@ -830,12 +809,11 @@ class RequestForQuotationController extends Controller
 
     public function select2TaxCodes(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string)$request->get('q', ''));
 
         $rows = DB::table('finance_tax_codes as tc')
             ->leftJoin('finance_tax_rates as tr', 'tr.id', '=', 'tc.rate_id')
-            ->where('tc.company_id', $companyId)
+            ->whereIn('tc.company_id', current_company_ids())
             ->where('tc.is_active', 1)
             ->when($q !== '', function ($x) use ($q) {
                 $x->where(function ($w) use ($q) {

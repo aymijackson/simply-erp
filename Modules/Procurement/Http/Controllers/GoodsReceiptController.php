@@ -48,6 +48,7 @@ class GoodsReceiptController extends Controller
     {
         $query = GoodsReceipt::query()
             ->with(['purchaseOrder', 'supplier', 'deliveryLocation'])
+            ->whereIn('company_id', current_company_ids())
             ->when($request->status, fn ($q) => $q->where('status', $request->status))
             ->when($request->receipt_status, fn ($q) => $q->where('receipt_status', $request->receipt_status))
             ->when($request->date_from, fn ($q) => $q->whereDate('receipt_date', '>=', $request->date_from))
@@ -357,7 +358,7 @@ class GoodsReceiptController extends Controller
             'lines.product',
             'lines.productVariant',
             'lines.unit',
-        ])->findOrFail($id);
+        ])->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         return response()->json([
             'goods_receipt' => [
@@ -470,7 +471,7 @@ class GoodsReceiptController extends Controller
 
     public function update(Request $request, $id)
     {
-        $grn = GoodsReceipt::with('lines')->findOrFail($id);
+        $grn = GoodsReceipt::with('lines')->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if ($grn->status !== self::GRN_STATUS_DRAFT) {
             return response()->json([
@@ -527,7 +528,7 @@ class GoodsReceiptController extends Controller
 
     public function destroy($id)
     {
-        $grn = GoodsReceipt::findOrFail($id);
+        $grn = GoodsReceipt::whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if ($grn->status !== self::GRN_STATUS_DRAFT) {
             return response()->json([
@@ -544,7 +545,7 @@ class GoodsReceiptController extends Controller
 
     public function approve($id)
     {
-        $grn = GoodsReceipt::with('lines')->findOrFail($id);
+        $grn = GoodsReceipt::with('lines')->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if ($grn->status !== self::GRN_STATUS_DRAFT) {
             return response()->json([
@@ -698,7 +699,7 @@ class GoodsReceiptController extends Controller
 
     public function cancel($id)
     {
-        $grn = GoodsReceipt::findOrFail($id);
+        $grn = GoodsReceipt::whereIn('company_id', current_company_ids())->findOrFail($id);
 
         if (!in_array($grn->status, [self::GRN_STATUS_DRAFT, self::GRN_STATUS_APPROVED])) {
             return response()->json([
@@ -864,10 +865,9 @@ class GoodsReceiptController extends Controller
         if (
             Schema::hasColumn('proc_goods_receipts', 'company_id') &&
             Schema::hasTable('companies') &&
-            Auth::user() &&
-            isset(Auth::user()->company_id)
+            Auth::user()
         ) {
-            return Auth::user()->company_id;
+            return current_company_id() ?? Auth::user()->company_id ?? 1;
         }
 
         return 1;
@@ -899,12 +899,11 @@ class GoodsReceiptController extends Controller
 
     public function select2PurchaseOrders(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string)$request->get('q', ''));
 
         $rows = DB::table('proc_purchase_orders as po')
             ->leftJoin('suppliers as s', 's.id', '=', 'po.supplier_id')
-            ->where('po.company_id', $companyId)
+            ->whereIn('po.company_id', current_company_ids())
             ->whereNull('po.deleted_at')
             ->whereIn('po.status', ['approved', 'issued', 'partially_received'])
             ->whereExists(function ($x) {

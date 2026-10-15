@@ -17,11 +17,9 @@ class PurchaseRequisitionController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $base = DB::table('proc_purchase_requisitions as pr')
             ->leftJoin('users as u', 'u.id', '=', 'pr.requested_by')
-            ->where('pr.company_id', $companyId)
+            ->whereIn('pr.company_id', current_company_ids())
             ->whereNull('pr.deleted_at');
 
         $q = clone $base;
@@ -127,10 +125,8 @@ class PurchaseRequisitionController extends Controller
 
     public function show($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('proc_purchase_requisitions')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $id)
             ->whereNull('deleted_at')
             ->first();
@@ -196,12 +192,10 @@ class PurchaseRequisitionController extends Controller
 
     public function details($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('proc_purchase_requisitions as pr')
             ->leftJoin('users as u1', 'u1.id', '=', 'pr.requested_by')
             ->leftJoin('users as u2', 'u2.id', '=', 'pr.approved_by')
-            ->where('pr.company_id', $companyId)
+            ->whereIn('pr.company_id', current_company_ids())
             ->where('pr.id', (int) $id)
             ->whereNull('pr.deleted_at')
             ->first([
@@ -263,12 +257,10 @@ class PurchaseRequisitionController extends Controller
 
     public function pdf($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('proc_purchase_requisitions as pr')
             ->leftJoin('users as u1', 'u1.id', '=', 'pr.requested_by')
             ->leftJoin('users as u2', 'u2.id', '=', 'pr.approved_by')
-            ->where('pr.company_id', $companyId)
+            ->whereIn('pr.company_id', current_company_ids())
             ->where('pr.id', (int) $id)
             ->whereNull('pr.deleted_at')
             ->first([
@@ -315,7 +307,7 @@ class PurchaseRequisitionController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $userId    = auth()->id();
 
         $data = $this->validateRequisition($request);
@@ -370,10 +362,8 @@ class PurchaseRequisitionController extends Controller
 
     public function update(Request $request, $id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('proc_purchase_requisitions')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $id)
             ->whereNull('deleted_at')
             ->first();
@@ -435,10 +425,8 @@ class PurchaseRequisitionController extends Controller
 
     public function destroy($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('proc_purchase_requisitions')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $id)
             ->whereNull('deleted_at')
             ->first();
@@ -472,10 +460,8 @@ class PurchaseRequisitionController extends Controller
 
     public function submit($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('proc_purchase_requisitions')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $id)
             ->whereNull('deleted_at')
             ->first();
@@ -509,10 +495,8 @@ class PurchaseRequisitionController extends Controller
 
     public function approve($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('proc_purchase_requisitions')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $id)
             ->whereNull('deleted_at')
             ->first();
@@ -548,10 +532,8 @@ class PurchaseRequisitionController extends Controller
 
     public function reject($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $row = DB::table('proc_purchase_requisitions')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->where('id', (int) $id)
             ->whereNull('deleted_at')
             ->first();
@@ -628,12 +610,11 @@ class PurchaseRequisitionController extends Controller
 
     public function select2TaxCodes(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
 
         $rows = DB::table('finance_tax_codes as tc')
             ->leftJoin('finance_tax_rates as tr', 'tr.id', '=', 'tc.rate_id')
-            ->where('tc.company_id', $companyId)
+            ->whereIn('tc.company_id', current_company_ids())
             ->where('tc.is_active', 1)
             ->when($q !== '', function ($x) use ($q) {
                 $x->where(function ($w) use ($q) {
@@ -671,11 +652,10 @@ class PurchaseRequisitionController extends Controller
 
     public function select2Locations(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
 
         $rows = DB::table('locations')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->when($q !== '', fn ($x) => $x->where('name', 'like', "%{$q}%"))
             ->orderBy('name')
             ->limit(30)
@@ -691,11 +671,10 @@ class PurchaseRequisitionController extends Controller
 
     public function select2Stores(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
 
         $rows = DB::table('location_stores')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->when($q !== '', fn ($x) => $x->where('name', 'like', "%{$q}%"))
             ->orderBy('name')
             ->limit(30)
