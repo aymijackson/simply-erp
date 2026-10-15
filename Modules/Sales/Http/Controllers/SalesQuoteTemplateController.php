@@ -10,11 +10,6 @@ use Yajra\DataTables\Facades\DataTables;
 
 class SalesQuoteTemplateController extends Controller
 {
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     public function index()
     {
         return view('sales.quotes.templates.index');
@@ -27,7 +22,7 @@ class SalesQuoteTemplateController extends Controller
 
     public function datatable(Request $request)
     {
-        $q = SalesQuoteTemplate::where('company_id', $this->companyId($request))
+        $q = SalesQuoteTemplate::whereIn('company_id', current_company_ids())
             ->withCount('lines')
             ->orderByDesc('id');
 
@@ -44,7 +39,7 @@ class SalesQuoteTemplateController extends Controller
     public function store(Request $request)
     {
         $data = $this->validateTemplate($request);
-        $companyId = $this->companyId($request);
+        $companyId = current_company_id();
 
         $template = DB::transaction(function () use ($data, $companyId) {
             $tpl = SalesQuoteTemplate::create(array_merge($data['header'], ['company_id' => $companyId]));
@@ -59,7 +54,7 @@ class SalesQuoteTemplateController extends Controller
 
     public function edit(SalesQuoteTemplate $template)
     {
-        abort_unless($template->company_id == $this->companyId(request()), 404);
+        abort_unless(in_array((int) $template->company_id, current_company_ids(), true), 404);
 
         return view('sales.quotes.templates.form', [
             'template' => $template,
@@ -69,7 +64,7 @@ class SalesQuoteTemplateController extends Controller
 
     public function update(Request $request, SalesQuoteTemplate $template)
     {
-        abort_unless($template->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $template->company_id, current_company_ids(), true), 404);
 
         $data = $this->validateTemplate($request);
 
@@ -86,7 +81,7 @@ class SalesQuoteTemplateController extends Controller
 
     public function destroy(Request $request, SalesQuoteTemplate $template)
     {
-        abort_unless($template->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $template->company_id, current_company_ids(), true), 404);
         $template->delete();
 
         return response()->json(['message' => 'Template deleted.']);
@@ -100,7 +95,7 @@ class SalesQuoteTemplateController extends Controller
      */
     public function data(Request $request, SalesQuoteTemplate $template)
     {
-        abort_unless($template->company_id == $this->companyId($request), 404);
+        abort_unless(in_array((int) $template->company_id, current_company_ids(), true), 404);
 
         return response()->json($this->buildPrefill($template) + [
             'default_vat_rate' => $template->default_vat_rate,
@@ -115,7 +110,7 @@ class SalesQuoteTemplateController extends Controller
     {
         $term = trim((string) $request->get('q', ''));
 
-        $rows = SalesQuoteTemplate::where('company_id', $this->companyId($request))
+        $rows = SalesQuoteTemplate::whereIn('company_id', current_company_ids())
             ->when($term !== '', fn ($q) => $q->where('name', 'like', "%{$term}%"))
             ->orderBy('name')
             ->limit(20)

@@ -17,11 +17,6 @@ use Yajra\DataTables\Facades\DataTables;
 
 class BoqController extends Controller
 {
-    private function companyId(Request $r): int
-    {
-        return (int) ($r->user()->company_id ?? 1);
-    }
-
     public function index()
     {
         return view('sales.boqs.index');
@@ -29,10 +24,8 @@ class BoqController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = $this->companyId($request);
-
         $q = Boq::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->with('customer:id,name')
             ->withSum('lines', 'amount')
             ->orderByDesc('id');
@@ -55,7 +48,7 @@ class BoqController extends Controller
     public function store(Request $request)
     {
         $data = $this->validateBoq($request);
-        $companyId = $this->companyId($request);
+        $companyId = current_company_id();
         $rawProject = $request->input('project_id');
 
         $boq = DB::transaction(function () use ($data, $companyId, $rawProject) {
@@ -140,7 +133,7 @@ class BoqController extends Controller
         }
 
         $data = $this->validateBoq($request);
-        $companyId = $this->companyId($request);
+        $companyId = current_company_id();
         $rawProject = $request->input('project_id');
 
         DB::transaction(function () use ($data, $boq, $companyId, $rawProject) {
@@ -215,10 +208,9 @@ class BoqController extends Controller
 
     public function lineSourceSelect2(Request $request)
     {
-        $companyId = $this->companyId($request);
         $term = trim((string) $request->get('q', ''));
 
-        $catalog = SalesQuoteCatalogItem::where('company_id', $companyId)
+        $catalog = SalesQuoteCatalogItem::whereIn('company_id', current_company_ids())
             ->where('is_active', true)
             ->when($term !== '', function ($q) use ($term) {
                 $like = '%'.$term.'%';
@@ -266,11 +258,10 @@ class BoqController extends Controller
 
     public function projectSelect2(Request $request)
     {
-        $companyId = $this->companyId($request);
         $q = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->when($q !== '', fn ($query) => $query->where('project_name', 'like', "%{$q}%"))
             ->orderBy('project_name')
             ->limit(30)
@@ -431,8 +422,7 @@ class BoqController extends Controller
 
     protected function authorizeCompany(Boq $boq): void
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        abort_unless((int) $boq->company_id === (int) $companyId, 404);
+        abort_unless(in_array((int) $boq->company_id, current_company_ids(), true), 404);
     }
 
     protected function validateBoq(Request $request): array

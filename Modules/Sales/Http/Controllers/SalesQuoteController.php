@@ -29,10 +29,8 @@ class SalesQuoteController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $q = SalesQuote::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->with('customer:id,name')
             ->select(['id', 'quote_no', 'customer_id', 'quote_date', 'currency_code', 'status', 'total_amount', 'created_at'])
             ->orderByDesc('id');
@@ -71,7 +69,7 @@ class SalesQuoteController extends Controller
     public function store(Request $request)
     {
         $data = $this->validateQuote($request);
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
 
         $quote = DB::transaction(function () use ($data, $companyId) {
             $header = $this->resolveSiteForHeader($data['header']);
@@ -353,11 +351,10 @@ class SalesQuoteController extends Controller
 
     public function select2(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = $request->get('q', '');
 
         $quotes = SalesQuote::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->when($q, fn ($qry) => $qry->where('quote_no', 'like', "%{$q}%"))
             ->orderByDesc('id')
             ->limit(20)
@@ -371,12 +368,11 @@ class SalesQuoteController extends Controller
 
     public function select2TaxCodes(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
 
         $rows = DB::table('finance_tax_codes as tc')
             ->leftJoin('finance_tax_rates as tr', 'tr.id', '=', 'tc.rate_id')
-            ->where('tc.company_id', $companyId)
+            ->whereIn('tc.company_id', current_company_ids())
             ->where('tc.is_active', 1)
             ->whereNull('tc.deleted_at')
             ->when($q !== '', function ($x) use ($q) {
@@ -533,10 +529,9 @@ class SalesQuoteController extends Controller
      */
     public function lineSourceSelect2(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $term = trim((string) $request->get('q', ''));
 
-        $catalog = SalesQuoteCatalogItem::where('company_id', $companyId)
+        $catalog = SalesQuoteCatalogItem::whereIn('company_id', current_company_ids())
             ->where('is_active', true)
             ->when($term !== '', function ($q) use ($term) {
                 $like = '%'.$term.'%';
@@ -737,8 +732,7 @@ class SalesQuoteController extends Controller
 
     protected function authorizeCompany(SalesQuote $quote): void
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        abort_unless((int) $quote->company_id === (int) $companyId, 404);
+        abort_unless(in_array((int) $quote->company_id, current_company_ids(), true), 404);
     }
 
     protected function changeStatus(SalesQuote $quote, string $from, string $to, string $stampField, string $userField, string $desc)
