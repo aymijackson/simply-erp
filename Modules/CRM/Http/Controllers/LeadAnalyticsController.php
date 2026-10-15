@@ -17,6 +17,7 @@ class LeadAnalyticsController extends BaseController
 
     private function applyFilters($q, Request $r): void
     {
+        $q->whereIn('company_id', current_company_ids());
         if ($r->filled('company_id')) $q->where('company_id', $r->company_id);
         if ($r->filled('status'))     $q->where('status', $r->status);
         if ($r->filled('assigned_to'))$q->where('assigned_to', $r->assigned_to);

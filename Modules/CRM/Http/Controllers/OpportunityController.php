@@ -30,6 +30,7 @@ class OpportunityController extends BaseController
     {
         $q = Opportunity::query()
             ->with(['customer:id,name,email', 'owner:id,first_name,last_name'])
+            ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
             ->select('opportunities.*');
 
         if ($request->filled('customer_id')) $q->where('customer_id', $request->customer_id);

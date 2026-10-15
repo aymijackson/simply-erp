@@ -16,6 +16,8 @@ class CustomersAnalyticsController extends BaseController
 
     private function applyFilters($q, Request $r): void
     {
+        $q->whereIn('company_id', current_company_ids());
+
         // Generic search (name/email/phone)
         if ($r->filled('q')) {
             $term = trim($r->q);

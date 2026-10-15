@@ -109,7 +109,8 @@ class CustomerSegmentationController extends BaseController
                 $cfg['warm_interactions_30d_min'],
                 $cfg['new_days_max'],
                 $cfg['dormant_days_min'],
-            ]);
+            ])
+            ->whereIn('c.company_id', current_company_ids());
 
         // Filters (from your UI)
         if ($request->filled('segment')) {

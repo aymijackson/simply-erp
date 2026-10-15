@@ -14,7 +14,7 @@ class LeadController extends Controller
 {
     public function index()
     {
-        $companies = Company::select('id','name')->orderBy('name')->get();
+        $companies = Company::select('id','name')->whereIn('id', user_company_ids())->orderBy('name')->get();
         $employees = Employee::select('id','first_name','last_name')->orderBy('first_name')->get();
 
         return view('crm.leads.index', compact('companies','employees'));
@@ -24,8 +24,9 @@ class LeadController extends Controller
     {
         $query = Lead::query()
             ->with(['company:id,name', 'assignedEmployee:id,first_name,last_name'])
+            ->whereIn('company_id', current_company_ids())
             ->select('leads.*');
-    
+
         // optional filters
         if ($request->filled('status')) {
             $query->where('status', $request->status);
@@ -81,19 +82,18 @@ class LeadController extends Controller
     public function store(Request $request)
     {
         // store/update validation rules
-        $request->validate([
-            'lead_name'      => 'required|string|max:255',
-            'email'          => 'nullable|email|max:255',
-            'phone'          => 'nullable|string|max:50',
-            'company_id'     => 'required|exists:companies,id', // required now
-            'position'       => 'nullable|string|max:100',
-            'source'         => 'nullable|string|max:100',
-            'status'         => 'required|string|in:new,contacted,qualified,converted,closed',
-            'follow_up_date' => 'nullable|date',
-            'assigned_to'    => 'nullable|exists:employees,id',
-            'notes'          => 'nullable|string',
+        $data = $request->validate([
+            'lead_name'      => ['required', 'string', 'max:255'],
+            'email'          => ['nullable', 'email', 'max:255'],
+            'phone'          => ['nullable', 'string', 'max:50'],
+            'company_id'     => ['required', Rule::in(user_company_ids())],
+            'position'       => ['nullable', 'string', 'max:100'],
+            'source'         => ['nullable', 'string', 'max:100'],
+            'status'         => ['required', 'string', Rule::in(['new','contacted','qualified','converted','closed'])],
+            'follow_up_date' => ['nullable', 'date'],
+            'assigned_to'    => ['nullable', 'exists:employees,id'],
+            'notes'          => ['nullable', 'string'],
         ]);
-
 
         $lead = Lead::create($data);
 
@@ -119,11 +119,13 @@ class LeadController extends Controller
 
     public function update(Request $request, Lead $lead)
     {
+        $this->authorizeCompany($lead);
+
         $data = $request->validate([
             'lead_name'       => ['required','string','max:255'],
             'email'           => ['nullable','email','max:255'],
             'phone'           => ['nullable','string','max:50'],
-            'company_id'     =>  ['required','exists:companies,id'], // required now
+            'company_id'     =>  ['required', Rule::in(user_company_ids())],
             'position'        => ['nullable','string','max:100'],
             'source'          => ['nullable','string','max:100'],
             'status'          => ['required', Rule::in(['new','contacted','qualified','converted','closed'])],
@@ -160,6 +162,8 @@ class LeadController extends Controller
 
     public function destroy(Lead $lead)
     {
+        $this->authorizeCompany($lead);
+
         $meta = $lead->only([
             'id','lead_name','email','status','company_id','company','assigned_to','follow_up_date','created_by','updated_by'
         ]);
@@ -183,9 +187,9 @@ class LeadController extends Controller
             'ids.*' => ['integer','exists:leads,id'],
         ]);
 
-        $rows = Lead::whereIn('id', $data['ids'])->get(['id','lead_name','email','status','assigned_to','company_id']);
+        $rows = Lead::whereIn('id', $data['ids'])->whereIn('company_id', current_company_ids())->get(['id','lead_name','email','status','assigned_to','company_id']);
 
-        Lead::whereIn('id', $data['ids'])->delete();
+        Lead::whereIn('id', $rows->pluck('id'))->delete();
 
         $this->audit(
             action: 'bulk_deleted',
@@ -199,6 +203,11 @@ class LeadController extends Controller
         );
 
         return response()->json(['message' => 'Selected leads deleted successfully.']);
+    }
+
+   protected function authorizeCompany(Lead $lead): void
+    {
+        abort_unless(in_array((int) $lead->company_id, current_company_ids(), true), 404);
     }
 
    private function audit(string $action, ?string $description = null, $subject = null, array $meta = []): void

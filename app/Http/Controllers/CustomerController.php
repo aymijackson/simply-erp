@@ -93,6 +93,17 @@ class CustomerController extends Controller
         );
     }
 
+    /**
+     * Guards every nested-resource method (contacts/addresses/sites/
+     * opportunities/invoices/interactions/support-tickets) against reaching
+     * another company's customer by ID even though the nested record itself
+     * is already correctly scoped by customer_id.
+     */
+    protected function authorizeCompany(Customer $customer): void
+    {
+        abort_unless(in_array((int) $customer->company_id, current_company_ids(), true), 404);
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // SELECT2
     // ─────────────────────────────────────────────────────────────────────────
@@ -102,6 +113,7 @@ class CustomerController extends Controller
         $term = $r->q;
 
         $q = Customer::query()
+            ->whereIn('company_id', current_company_ids())
             ->when($r->filled('q'), fn($qq) => $qq->where('name', 'like', "%{$term}%"))
             ->orderBy('name')
             ->limit(15)
@@ -116,7 +128,7 @@ class CustomerController extends Controller
 
     public function index()
     {
-        $companies = Company::orderBy('name')->get(['id', 'name']);
+        $companies = Company::whereIn('id', user_company_ids())->orderBy('name')->get(['id', 'name']);
 
         $this->audit('view', 'Viewed customers index');
 
@@ -136,7 +148,7 @@ class CustomerController extends Controller
             'contacts',
             'addresses.country',
             'addresses.state',
-        ])->findOrFail($id);
+        ])->whereIn('company_id', current_company_ids())->findOrFail($id);
 
         $countries = Country::orderBy('name')->get(['id', 'name']);
         $states    = State::where('country_id', optional($customer->addresses->first())->country_id ?? 0)
@@ -158,8 +170,8 @@ class CustomerController extends Controller
 
     public function edit($id)
     {
-        $customer  = Customer::with('company:id,name')->findOrFail($id);
-        $companies = Company::orderBy('name')->get(['id', 'name']);
+        $customer  = Customer::with('company:id,name')->whereIn('company_id', current_company_ids())->findOrFail($id);
+        $companies = Company::whereIn('id', user_company_ids())->orderBy('name')->get(['id', 'name']);
 
         return view('customers.edit', compact('customer', 'companies'));
     }
@@ -171,7 +183,7 @@ class CustomerController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'company_id'        => ['required', 'exists:companies,id'],
+            'company_id'        => ['required', Rule::in(user_company_ids())],
             'name'              => ['required', 'string', 'max:255'],
             'email'             => ['nullable', 'email', 'max:255'],
             'phone'             => ['nullable', 'string', 'max:20'],
@@ -201,8 +213,10 @@ class CustomerController extends Controller
 
     public function update(Request $request, Customer $customer)
     {
+        $this->authorizeCompany($customer);
+
         $validated = $request->validate([
-            'company_id'        => ['required', 'exists:companies,id'],
+            'company_id'        => ['required', Rule::in(user_company_ids())],
             'name'              => ['required', 'string', 'max:255'],
             'email'             => ['nullable', 'email', 'max:255'],
             'phone'             => ['nullable', 'string', 'max:20'],
@@ -235,7 +249,7 @@ class CustomerController extends Controller
 
     public function destroy($id)
     {
-        $customer = Customer::with('company:id,name')->findOrFail($id);
+        $customer = Customer::with('company:id,name')->whereIn('company_id', current_company_ids())->findOrFail($id);
         $meta     = ['customer_id' => $customer->id, 'name' => $customer->name];
         $customer->delete();
 
@@ -255,7 +269,7 @@ class CustomerController extends Controller
             'ids.*' => ['integer', 'exists:customers,id'],
         ]);
 
-        $count = Customer::whereIn('id', $data['ids'])->delete();
+        $count = Customer::whereIn('id', $data['ids'])->whereIn('company_id', current_company_ids())->delete();
 
         $this->audit('bulk.deleted', "Bulk deleted {$count} customer(s)", null, ['ids' => $data['ids']]);
 
@@ -268,7 +282,7 @@ class CustomerController extends Controller
 
     public function datatable()
     {
-        $query = Customer::with('company:id,name')->select('customers.*');
+        $query = Customer::with('company:id,name')->whereIn('company_id', current_company_ids())->select('customers.*');
 
         return DataTables::of($query)
             ->addColumn('checkbox', fn($r) =>
@@ -303,6 +317,8 @@ class CustomerController extends Controller
 
     public function contactsDatatable(Customer $customer)
     {
+        $this->authorizeCompany($customer);
+
         $query = CustomerContact::where('customer_id', $customer->id);
 
         return DataTables::of($query)
@@ -326,6 +342,8 @@ class CustomerController extends Controller
 
     public function storeContact(Request $request, Customer $customer)
     {
+        $this->authorizeCompany($customer);
+
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:150'],
             'last_name'  => ['nullable', 'string', 'max:150'],
@@ -353,6 +371,7 @@ class CustomerController extends Controller
 
     public function updateContact(Request $request, Customer $customer, CustomerContact $contact)
     {
+        $this->authorizeCompany($customer);
         abort_unless($contact->customer_id == $customer->id, 403);
 
         $validated = $request->validate([
@@ -378,6 +397,7 @@ class CustomerController extends Controller
 
     public function destroyContact(Customer $customer, CustomerContact $contact)
     {
+        $this->authorizeCompany($customer);
         abort_unless($contact->customer_id === $customer->id, 403);
         $contact->delete();
 
@@ -390,6 +410,8 @@ class CustomerController extends Controller
 
     public function addressesDatatable(Customer $customer)
     {
+        $this->authorizeCompany($customer);
+
         $query = CustomerAddress::with(['country', 'state'])
             ->where('customer_id', $customer->id);
 
@@ -413,6 +435,8 @@ class CustomerController extends Controller
 
     public function storeAddress(Request $request, Customer $customer)
     {
+        $this->authorizeCompany($customer);
+
         $validated = $request->validate([
             'type'        => ['required', Rule::in(['billing','shipping','headquarters','other'])],
             'line1'       => ['required', 'string', 'max:255'],
@@ -441,6 +465,7 @@ class CustomerController extends Controller
 
     public function updateAddress(Request $request, Customer $customer, CustomerAddress $address)
     {
+        $this->authorizeCompany($customer);
         abort_unless($address->customer_id == $customer->id, 403);
 
         $validated = $request->validate([
@@ -468,6 +493,7 @@ class CustomerController extends Controller
 
     public function destroyAddress(Customer $customer, CustomerAddress $address)
     {
+        $this->authorizeCompany($customer);
         abort_unless($address->customer_id === $customer->id, 403);
         $address->delete();
 
@@ -481,6 +507,8 @@ class CustomerController extends Controller
 
     public function sitesDatatable(Customer $customer)
     {
+        $this->authorizeCompany($customer);
+
         $query = CustomerSite::where('customer_id', $customer->id);
 
         return DataTables::of($query)
@@ -500,6 +528,8 @@ class CustomerController extends Controller
 
     public function sitesSelect2(Customer $customer)
     {
+        $this->authorizeCompany($customer);
+
         $sites = CustomerSite::where('customer_id', $customer->id)
             ->orderByDesc('is_default')
             ->orderBy('name')
@@ -515,6 +545,8 @@ class CustomerController extends Controller
 
     public function storeSite(Request $request, Customer $customer)
     {
+        $this->authorizeCompany($customer);
+
         $validated = $request->validate([
             'name'       => ['nullable', 'string', 'max:255'],
             'location'   => ['required', 'string', 'max:255'],
@@ -537,6 +569,7 @@ class CustomerController extends Controller
 
     public function updateSite(Request $request, Customer $customer, CustomerSite $site)
     {
+        $this->authorizeCompany($customer);
         abort_unless($site->customer_id == $customer->id, 403);
 
         $validated = $request->validate([
@@ -559,6 +592,7 @@ class CustomerController extends Controller
 
     public function destroySite(Customer $customer, CustomerSite $site)
     {
+        $this->authorizeCompany($customer);
         abort_unless($site->customer_id === $customer->id, 403);
         $site->delete();
 
@@ -571,6 +605,8 @@ class CustomerController extends Controller
 
     public function opportunitiesDatatable($customerId)
     {
+        abort_unless(Customer::whereIn('company_id', current_company_ids())->where('id', $customerId)->exists(), 404);
+
         $query = Opportunity::query()
             ->where('customer_id', $customerId)
             ->select(['id','title','value','stage','probability','close_date','owner_id','notes']);
@@ -590,6 +626,8 @@ class CustomerController extends Controller
 
     public function invoicesDatatable($customerId)
     {
+        abort_unless(Customer::whereIn('company_id', current_company_ids())->where('id', $customerId)->exists(), 404);
+
         $query = DB::table('invoices')
             ->where('customer_id', $customerId)
             ->select(['id','invoice_number','total_amount','payment_status','due_date','created_at']);
@@ -607,6 +645,8 @@ class CustomerController extends Controller
 
     public function interactionsDatatable($customerId)
     {
+        abort_unless(Customer::whereIn('company_id', current_company_ids())->where('id', $customerId)->exists(), 404);
+
         $query = DB::table('interactions')
             ->where('interactable_type', Customer::class)
             ->where('interactable_id', $customerId)
@@ -631,6 +671,8 @@ class CustomerController extends Controller
 
     public function supportTicketsDatatable($customerId)
     {
+        abort_unless(Customer::whereIn('company_id', current_company_ids())->where('id', $customerId)->exists(), 404);
+
         $query = SupportTicket::query()
             ->where('customer_id', $customerId)
             ->select(['id','ticket_no','subject','priority','category','channel','status','assigned_to','created_at']);
