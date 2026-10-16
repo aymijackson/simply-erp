@@ -155,6 +155,38 @@ $(function () {
         modal.show();
     });
 
+    function populateEmployeeForm(e) {
+        $('#employee_id').val(e.id);
+        $('#employee_code').val(e.employee_code);
+        $('#first_name').val(e.first_name);
+        $('#last_name').val(e.last_name);
+        $('#email').val(e.email);
+        $('#phone').val(e.phone);
+        $('#position').val(e.position);
+        $('#date_of_birth').val(e.date_of_birth ? e.date_of_birth.substring(0, 10) : '');
+        $('#date_hired').val(e.date_hired ? e.date_hired.substring(0, 10) : '');
+        $('#company_id').val(e.company_id);
+        $('#department_id').val(e.department_id);
+        $('#user_id').val(e.user_id || '');
+        $('#employeeModalLabel').text('Edit Employee');
+    }
+
+    // Deep link from the Employee show page's "Edit Employee" button
+    // (?edit={id}) - that page has no edit form of its own, this list's
+    // modal is the only one, so fetch the employee via the existing JSON
+    // edit() endpoint and open it pre-filled.
+    const editId = new URLSearchParams(window.location.search).get('edit');
+    if (editId) {
+        $.getJSON(`/admin/hrm/employees/${editId}/edit`)
+            .done(function (res) {
+                populateEmployeeForm(res.employee);
+                modal.show();
+            })
+            .fail(function () {
+                Swal.fire('Error', 'Could not load that employee for editing.', 'error');
+            });
+    }
+
     $('#employeeForm').on('submit', function (e) {
         e.preventDefault();
         const id = $('#employee_id').val();

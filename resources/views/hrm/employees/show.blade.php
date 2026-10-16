@@ -63,7 +63,7 @@
             </a>
 
             @can('hrm.employees.edit')
-                <a href="{{ route('admin.hrm.employees.edit', $employee->id) }}" class="btn btn-primary">
+                <a href="{{ route('admin.hrm.employees.index') }}?edit={{ $employee->id }}" class="btn btn-primary">
                     <i class="fas fa-edit me-1"></i> Edit Employee
                 </a>
             @endcan
