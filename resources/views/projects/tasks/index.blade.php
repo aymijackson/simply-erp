@@ -120,7 +120,7 @@
 </div>
 
 @include('projects.tasks.partials.modal')
-@include('projects.tasks.partials.detail')
+@include('projects.tasks.partials.detail', ['documentCategories' => $documentCategories, 'documentTypes' => $documentTypes])
 @endsection
 
 @push('styles')

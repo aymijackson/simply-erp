@@ -33,7 +33,11 @@ class ProjectTaskController extends BaseController
             $presetProject = Project::whereIn('company_id', current_company_ids())->find($request->project_id);
         }
 
-        return view('projects.tasks.index', ['presetProject' => $presetProject]);
+        return view('projects.tasks.index', [
+            'presetProject' => $presetProject,
+            'documentCategories' => \Modules\Document\Models\DocumentCategory::active()->orderBy('name')->get(),
+            'documentTypes' => \Modules\Document\Models\DocumentType::active()->orderBy('name')->get(),
+        ]);
     }
 
     public function datatable(Request $request)

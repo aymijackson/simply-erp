@@ -142,8 +142,19 @@
                     </div>
 
                     <div class="tab-pane fade" id="td_documents">
-                        <p class="text-muted small">Documents are managed in the Document module; link a document to this task from there (linkable type: Project Task). Linked documents appear below.</p>
-                        <table class="table table-sm table-bordered"><thead><tr><th>Title</th><th>File</th><th>Uploaded</th></tr></thead><tbody id="td_documents_body"></tbody></table>
+                        <div class="d-flex justify-content-end gap-2 mb-2">
+                            @can('documents.create')
+                                <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#td_uploadDocumentModal">
+                                    <i class="fas fa-upload me-1"></i> Upload &amp; Attach
+                                </button>
+                            @endcan
+                            @can('documents.links.create')
+                                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#td_attachExistingDocumentModal">
+                                    <i class="fas fa-paperclip me-1"></i> Attach Existing
+                                </button>
+                            @endcan
+                        </div>
+                        <table class="table table-sm table-bordered"><thead><tr><th>Title</th><th>File</th><th>Uploaded</th><th></th></tr></thead><tbody id="td_documents_body"></tbody></table>
                     </div>
                 </div>
             </div>
@@ -171,9 +182,132 @@
     </div>
 </div>
 
+@can('documents.create')
+<div class="modal fade" id="td_uploadDocumentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+        <form id="td_uploadDocumentForm" action="{{ route('admin.documents.store') }}" method="POST" enctype="multipart/form-data" class="modal-content">
+            @csrf
+            <input type="hidden" name="linkable_type" value="Modules\Projects\Models\ProjectTask">
+            <input type="hidden" name="linkable_id" id="td_upload_linkable_id" value="">
+            <input type="hidden" name="auto_attach" value="1">
+
+            <div class="modal-header">
+                <h5 class="modal-title">Upload and Attach Document</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Title <span class="text-danger">*</span></label>
+                        <input type="text" name="title" class="form-control" required>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <label class="form-label">Category</label>
+                        <select name="category_id" class="form-select">
+                            <option value="">-- Select --</option>
+                            @foreach($documentCategories as $category)
+                                <option value="{{ $category->id }}">{{ $category->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <label class="form-label">Type</label>
+                        <select name="type_id" class="form-select">
+                            <option value="">-- Select --</option>
+                            @foreach($documentTypes as $type)
+                                <option value="{{ $type->id }}">{{ $type->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Status</label>
+                        <select name="status" class="form-select" required>
+                            <option value="draft">Draft</option>
+                            <option value="active" selected>Active</option>
+                            <option value="archived">Archived</option>
+                            <option value="obsolete">Obsolete</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Confidentiality</label>
+                        <select name="confidentiality_level" class="form-select" required>
+                            <option value="public">Public</option>
+                            <option value="internal" selected>Internal</option>
+                            <option value="restricted">Restricted</option>
+                            <option value="confidential">Confidential</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Relation Type</label>
+                        <input type="text" name="relation_type" class="form-control" placeholder="e.g. design_drawing, boq">
+                    </div>
+                    <div class="col-md-12 mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea name="description" class="form-control" rows="2"></textarea>
+                    </div>
+                    <div class="col-md-12 mb-3">
+                        <label class="form-label">File <span class="text-danger">*</span></label>
+                        <input type="file" name="file" class="form-control" required>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" data-bs-dismiss="modal" class="btn btn-light">Close</button>
+                <button type="submit" class="btn btn-primary">Upload &amp; Attach</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endcan
+
+@can('documents.links.create')
+<div class="modal fade" id="td_attachExistingDocumentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <form action="{{ route('admin.document-links.store') }}" method="POST" class="modal-content">
+            @csrf
+            <input type="hidden" name="linkable_type" value="Modules\Projects\Models\ProjectTask">
+            <input type="hidden" name="linkable_id" id="td_attach_linkable_id" value="">
+
+            <div class="modal-header">
+                <h5 class="modal-title">Attach Existing Document</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">Document</label>
+                    <select name="document_id" class="form-select" required>
+                        <option value="">-- Select Document --</option>
+                        @foreach(\Modules\Document\Models\Document::where('is_latest', 1)->orderByDesc('id')->limit(300)->get() as $doc)
+                            <option value="{{ $doc->id }}">{{ $doc->document_no }} - {{ $doc->title }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Relation Type</label>
+                    <input type="text" name="relation_type" class="form-control" placeholder="e.g. design_drawing, boq">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Remarks</label>
+                    <input type="text" name="remarks" class="form-control" placeholder="Optional note">
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" data-bs-dismiss="modal" class="btn btn-light">Close</button>
+                <button type="submit" class="btn btn-primary">Attach</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endcan
+
 @push('scripts')
 <script>
 const taskDetailBaseUrl = "{{ url('admin/project-tasks') }}";
+const canDeleteDocumentLinks = @json(auth()->user()->can('documents.links.delete'));
 let currentTaskId = null;
 let currentTask = null;
 
@@ -206,6 +340,9 @@ function statusBadgeHtml(status) {
 }
 
 function renderTaskDetail(t) {
+    $('#td_upload_linkable_id').val(t.id);
+    $('#td_attach_linkable_id').val(t.id);
+
     $('#td_task_name').text(t.task_name);
     $('#td_task_code').text(t.task_code || '');
     $('#td_status_badge').html(statusBadgeHtml(t.status));
@@ -341,9 +478,26 @@ function renderDocuments(t) {
     const body = $('#td_documents_body').empty();
     (t.document_links || []).forEach(l => {
         const doc = l.document || {};
-        body.append(`<tr><td>${doc.title || '—'}</td><td>${doc.original_file_name || '—'}</td><td>${fmtDt(doc.created_at)}</td></tr>`);
+        const viewUrl = doc.id ? `{{ url('admin/documents') }}/${doc.id}` : null;
+        const detachBtn = canDeleteDocumentLinks
+            ? `<button class="btn btn-sm btn-outline-danger td-detach-document" data-link="${l.id}"><i class="fas fa-unlink"></i></button>`
+            : '';
+        body.append(`<tr>
+            <td>${viewUrl ? `<a href="${viewUrl}" target="_blank">${doc.title || '—'}</a>` : (doc.title || '—')}</td>
+            <td>${doc.original_file_name || '—'}</td>
+            <td>${fmtDt(doc.created_at)}</td>
+            <td>${detachBtn}</td>
+        </tr>`);
     });
 }
+
+$(document).on('click', '.td-detach-document', async function(){
+    const linkId = $(this).data('link');
+    const r = await swalAsk({icon:'warning', title:'Detach this document?', showCancelButton:true, confirmButtonText:'Yes, detach'});
+    if (!r.isConfirmed) return;
+    $.ajax({ url: `{{ url('admin/document-links') }}/${linkId}`, method: 'DELETE' })
+        .always(() => td_reloadAndRerender());
+});
 
 function td_reloadAndRerender() {
     $.get(`${taskDetailBaseUrl}/${currentTaskId}`).done(function (res) {
