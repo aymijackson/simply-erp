@@ -82,6 +82,9 @@
                 <button class="btn btn-outline-secondary" id="resetBtn">
                     <i class="fas fa-undo"></i> Reset
                 </button>
+                <button class="btn btn-outline-info" id="myTasksBtn" type="button">
+                    <i class="fas fa-user"></i> My Tasks
+                </button>
 
                 <div class="alert alert-info mb-0 flex-grow-1">
                     <i class="fas fa-info-circle me-1"></i>
@@ -213,6 +216,12 @@ $('#resetBtn').on('click', function(){
     $('#f_from').val('');
     $('#f_to').val('');
     $('#f_q').val('');
+    refreshDT();
+});
+
+$('#myTasksBtn').on('click', function(){
+    $('#f_assigned_to').empty();
+    setSelect2Value($('#f_assigned_to'), {{ auth()->id() }}, @json(auth()->user()->name));
     refreshDT();
 });
 
@@ -379,6 +388,10 @@ $(function(){
 
     @if($presetProject)
         setSelect2Value($('#f_project_id'), {{ $presetProject->id }}, @json(trim(($presetProject->project_code ?? '').' - '.$presetProject->project_name)));
+    @endif
+
+    @if($presetAssignee)
+        setSelect2Value($('#f_assigned_to'), {{ $presetAssignee->id }}, @json($presetAssignee->name));
     @endif
 
     s2($('#project_id'), projectsUrl, 'Select project...');

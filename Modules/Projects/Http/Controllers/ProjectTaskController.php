@@ -33,8 +33,14 @@ class ProjectTaskController extends BaseController
             $presetProject = Project::whereIn('company_id', current_company_ids())->find($request->project_id);
         }
 
+        $presetAssignee = null;
+        if ($request->filled('assigned_to')) {
+            $presetAssignee = \App\Models\User::whereIn('company_id', user_company_ids())->find($request->assigned_to);
+        }
+
         return view('projects.tasks.index', [
             'presetProject' => $presetProject,
+            'presetAssignee' => $presetAssignee,
             'documentCategories' => \Modules\Document\Models\DocumentCategory::active()->orderBy('name')->get(),
             'documentTypes' => \Modules\Document\Models\DocumentType::active()->orderBy('name')->get(),
         ]);

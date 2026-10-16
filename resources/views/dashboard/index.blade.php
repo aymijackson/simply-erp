@@ -157,6 +157,67 @@
         </div>
     </div>
 
+    {{-- MY OPEN TASKS --}}
+    @if($myTasks['pending'] + $myTasks['in_progress'] + $myTasks['overdue'] > 0 || $myTasks['tasks']->isNotEmpty())
+        <div class="row g-4 mb-4">
+            <div class="col-12">
+                <div class="card shadow-sm border-0">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <span class="fw-bold">My Open Tasks</span>
+                        <a href="{{ route('admin.project_tasks.index') }}?assigned_to={{ auth()->id() }}" class="small">View all my tasks &rarr;</a>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <div class="d-flex justify-content-between py-2 border-bottom">
+                                    <span>Pending</span>
+                                    <strong>{{ $myTasks['pending'] }}</strong>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="d-flex justify-content-between py-2 border-bottom">
+                                    <span>In Progress / Blocked</span>
+                                    <strong class="text-primary">{{ $myTasks['in_progress'] }}</strong>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="d-flex justify-content-between py-2 border-bottom">
+                                    <span>Overdue</span>
+                                    <strong class="text-danger">{{ $myTasks['overdue'] }}</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Task</th>
+                                        <th>Project</th>
+                                        <th>Status</th>
+                                        <th>Due Date</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse($myTasks['tasks'] as $task)
+                                        <tr>
+                                            <td>{{ $task->task_code }} &mdash; {{ $task->task_name }}</td>
+                                            <td>{{ $task->project->project_name ?? '—' }}</td>
+                                            <td><span class="badge bg-secondary">{{ strtoupper($task->status) }}</span></td>
+                                            <td>{{ optional($task->due_date)->format('d-m-Y') ?: '—' }}</td>
+                                        </tr>
+                                    @empty
+                                        <tr><td colspan="4" class="text-center text-muted">No open tasks assigned to you</td></tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
     {{-- CHARTS --}}
     <div class="row g-4 mb-4">
         <div class="col-xl-8">

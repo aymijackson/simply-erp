@@ -50,6 +50,8 @@ class DashboardController extends Controller
             'overdue_tasks'             => $this->getOverdueTasksList(),
         ];
 
+        $myTasks = $this->getMyTasksSummary();
+
         $recentActivities = [
             'sales_invoices'   => $this->getRecentSalesInvoices($companyId),
             'supplier_bills'   => $this->getRecentSupplierBills($companyId),
@@ -66,7 +68,8 @@ class DashboardController extends Controller
             'ticketStatus',
             'topCostProjects',
             'attentionItems',
-            'recentActivities'
+            'recentActivities',
+            'myTasks'
         ));
     }
 
@@ -319,6 +322,40 @@ class DashboardController extends Controller
             ->orderBy('due_date')
             ->limit(8)
             ->get();
+    }
+
+    /**
+     * The logged-in user's own open tasks, independent of which company is
+     * currently selected in the switcher (a person's task list shouldn't
+     * disappear just because they're viewing a different company's data) -
+     * scoped by user_company_ids() rather than current_company_ids().
+     */
+    protected function getMyTasksSummary(): array
+    {
+        if (!$this->hasTable('project_tasks') || !auth()->check()) {
+            return ['pending' => 0, 'in_progress' => 0, 'overdue' => 0, 'tasks' => collect()];
+        }
+
+        $base = \Modules\Projects\Models\ProjectTask::query()
+            ->whereHas('assignees', fn ($q) => $q->where('users.id', auth()->id()))
+            ->whereIn('company_id', user_company_ids());
+
+        $pending = (clone $base)->where('status', 'pending')->count();
+        $inProgress = (clone $base)->whereIn('status', ['in_progress', 'blocked'])->count();
+        $overdue = (clone $base)
+            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->whereNotNull('due_date')
+            ->whereDate('due_date', '<', now()->toDateString())
+            ->count();
+
+        $tasks = (clone $base)
+            ->with('project:id,project_name')
+            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->orderBy('due_date')
+            ->limit(8)
+            ->get();
+
+        return ['pending' => $pending, 'in_progress' => $inProgress, 'overdue' => $overdue, 'tasks' => $tasks];
     }
 
     protected function getProjectsOverBudget(int $companyId): int
