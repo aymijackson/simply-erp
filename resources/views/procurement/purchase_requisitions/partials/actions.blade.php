@@ -2,6 +2,11 @@
   $status = strtolower($json['status'] ?? 'draft');
   $isDraft = $status === 'draft';
   $isSubmitted = $status === 'submitted';
+  $isApproved = $status === 'approved';
+  $canFulfill = $isApproved
+    && ($json['fulfillment_type'] ?? 'from_supplier') === 'from_stock'
+    && empty($json['stock_issue_id']);
+  $canCancel = in_array($status, ['draft', 'submitted', 'approved']);
 @endphp
 
 <div class="btn-group btn-group-sm">
@@ -49,6 +54,22 @@
     @if($isDraft)
       <button class="btn btn-outline-danger btn-del-req" data-id="{{ $json['id'] }}" title="Delete">
         <i class="fas fa-trash"></i>
+      </button>
+    @endif
+  @endcan
+
+  @can('procurement.requisitions.fulfill')
+    @if($canFulfill)
+      <button class="btn btn-outline-success btn-fulfill-req" data-id="{{ $json['id'] }}" title="Fulfill from Stock">
+        <i class="fas fa-dolly"></i>
+      </button>
+    @endif
+  @endcan
+
+  @can('procurement.requisitions.cancel')
+    @if($canCancel)
+      <button class="btn btn-outline-danger btn-cancel-req" data-id="{{ $json['id'] }}" title="Cancel">
+        <i class="fas fa-ban"></i>
       </button>
     @endif
   @endcan

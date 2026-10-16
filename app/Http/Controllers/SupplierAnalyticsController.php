@@ -9,6 +9,11 @@ use Yajra\DataTables\Facades\DataTables;
 
 class SupplierAnalyticsController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.supplier_analytics.view');
+    }
+
     private function audit(string $action, ?string $description = null, $subject = null, array $meta = []): void
     {
         // choose a correct module key for analytics

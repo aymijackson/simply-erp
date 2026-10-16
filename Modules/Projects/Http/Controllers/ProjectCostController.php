@@ -13,6 +13,16 @@ use Modules\Projects\Models\ProjectTask;
 
 class ProjectCostController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:projects.projects.costs.view')->only([
+            'index', 'datatable', 'lookupProjects', 'lookupTasks', 'lookupMilestones', 'lookupComponents',
+        ]);
+        $this->middleware('permission:projects.projects.costs.create')->only(['store']);
+        $this->middleware('permission:projects.projects.costs.edit')->only(['update']);
+        $this->middleware('permission:projects.projects.costs.delete')->only(['destroy']);
+    }
+
     public function index()
     {
         return view('projects.costs.index');

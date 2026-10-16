@@ -13,9 +13,17 @@ use Modules\Document\Models\Document;
 use Modules\Document\Models\DocumentAudit;
 use Modules\Document\Models\DocumentType;
 
-#[PermissionMiddleware('documents.versions.create')]
 class DocumentVersionController extends Controller
 {
+    /**
+     * Previously declared as a PHP attribute (#[PermissionMiddleware(...)]),
+     * which looks like protection but does nothing - nothing in this app
+     * reflects on controller attributes. Real constructor middleware.
+     */
+    public function __construct()
+    {
+        $this->middleware('permission:documents.versions.create')->only(['store']);
+    }
 
     public function store(Request $request, $id)
     {

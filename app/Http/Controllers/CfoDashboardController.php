@@ -7,6 +7,11 @@ use Illuminate\Support\Facades\Schema;
 
 class CfoDashboardController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.dashboard.cfo.view');
+    }
+
     public function index()
     {
         $companyId = auth()->user()->company_id ?? 1;

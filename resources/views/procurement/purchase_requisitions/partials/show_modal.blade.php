@@ -53,6 +53,23 @@
             <small class="text-muted d-block">Notes</small>
             <div class="fw-bold" id="vw_notes">—</div>
           </div>
+
+          <div class="col-md-3">
+            <small class="text-muted d-block">Department</small>
+            <div class="fw-bold" id="vw_department">—</div>
+          </div>
+          <div class="col-md-3">
+            <small class="text-muted d-block">Fulfillment</small>
+            <div class="fw-bold" id="vw_fulfillment">—</div>
+          </div>
+          <div class="col-md-3">
+            <small class="text-muted d-block">Source Store</small>
+            <div class="fw-bold" id="vw_from_store">—</div>
+          </div>
+          <div class="col-md-3">
+            <small class="text-muted d-block">Stock Issue</small>
+            <div class="fw-bold" id="vw_stock_issue">—</div>
+          </div>
         </div>
 
         <div class="table-responsive">
@@ -60,6 +77,7 @@
             <thead class="bg-light">
               <tr>
                 <th>Product</th>
+                <th>Variant</th>
                 <th>Description</th>
                 <th>Unit</th>
                 <th class="text-end">Qty</th>
@@ -73,15 +91,15 @@
             <tbody id="vw_lines"></tbody>
             <tfoot>
               <tr>
-                <th colspan="7" class="text-end">Subtotal</th>
+                <th colspan="8" class="text-end">Subtotal</th>
                 <th colspan="2" class="text-end" id="vw_subtotal">0.00</th>
               </tr>
               <tr>
-                <th colspan="7" class="text-end">Tax Total</th>
+                <th colspan="8" class="text-end">Tax Total</th>
                 <th colspan="2" class="text-end" id="vw_tax_total">0.00</th>
               </tr>
               <tr>
-                <th colspan="7" class="text-end">Grand Total</th>
+                <th colspan="8" class="text-end">Grand Total</th>
                 <th colspan="2" class="text-end" id="vw_total_amount">0.00</th>
               </tr>
             </tfoot>

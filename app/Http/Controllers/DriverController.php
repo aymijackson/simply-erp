@@ -11,6 +11,14 @@ use Yajra\DataTables\Facades\DataTables;
 
 class DriverController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.master_data.drivers.view')->only(['index', 'datatable', 'select2']);
+        $this->middleware('permission:core.master_data.drivers.create')->only(['store']);
+        $this->middleware('permission:core.master_data.drivers.edit')->only(['update']);
+        $this->middleware('permission:core.master_data.drivers.delete')->only(['destroy']);
+    }
+
     public function index()
     {
         return view('drivers.index');

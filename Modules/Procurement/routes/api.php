@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Procurement\Http\Controllers\ProcurementController;
 
 /*
  *--------------------------------------------------------------------------
@@ -12,8 +11,7 @@ use Modules\Procurement\Http\Controllers\ProcurementController;
  * routes are loaded by the RouteServiceProvider within a group which
  * is assigned the "api" middleware group. Enjoy building your API!
  *
+ * The scaffolded "procurement" API resource route/controller were never
+ * used and have been removed.
+ *
 */
-
-Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
-    Route::apiResource('procurement', ProcurementController::class)->names('procurement');
-});

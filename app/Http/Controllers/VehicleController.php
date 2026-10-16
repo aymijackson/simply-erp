@@ -10,6 +10,14 @@ use Yajra\DataTables\Facades\DataTables;
 
 class VehicleController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.master_data.vehicles.view')->only(['index', 'datatable', 'select2']);
+        $this->middleware('permission:core.master_data.vehicles.create')->only(['store']);
+        $this->middleware('permission:core.master_data.vehicles.edit')->only(['update']);
+        $this->middleware('permission:core.master_data.vehicles.delete')->only(['destroy']);
+    }
+
     public function index()
     {
         return view('vehicles.index');

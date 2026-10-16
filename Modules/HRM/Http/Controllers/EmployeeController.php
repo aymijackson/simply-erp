@@ -15,6 +15,45 @@ use Yajra\DataTables\DataTables;
 
 class EmployeeController extends Controller
 {
+    /**
+     * The inline auth()->user()?->can(...) checks scattered through this
+     * controller (e.g. in employeeAttendanceDatatable/employeeLeaveDatatable)
+     * only ever decided whether an edit/delete/approve button rendered in a
+     * datatable row - the actual store/update/destroy/approve/reject
+     * endpoints behind those buttons had no backend check at all. Real
+     * route-level middleware for every mutating action, grouped by the
+     * sub-area it edits (Employees / Attendance / Leave); Payroll and
+     * Performance here are read-only row listings (no store/update/destroy
+     * actions live in this controller for those), so only their view
+     * permission applies - the buttons that edit/delete payroll or
+     * performance rows link out to PayrollController/PerformanceController,
+     * gated separately there.
+     */
+    public function __construct()
+    {
+        $this->middleware('permission:hrm.employees.view')->only(['select2', 'index', 'show', 'datatable']);
+        $this->middleware('permission:hrm.employees.create')->only(['store']);
+        $this->middleware('permission:hrm.employees.edit')->only(['edit', 'update']);
+        $this->middleware('permission:hrm.employees.delete')->only(['destroy', 'bulkDelete']);
+
+        $this->middleware('permission:hrm.attendance.view')
+            ->only(['attendancesIndex', 'attendancesDatatable', 'employeeAttendanceDatatable']);
+        $this->middleware('permission:hrm.attendance.create')->only(['storeAttendance']);
+        $this->middleware('permission:hrm.attendance.edit')->only(['editAttendance', 'updateAttendance']);
+        $this->middleware('permission:hrm.attendance.delete')->only(['destroyAttendance', 'bulkDeleteAttendances']);
+
+        $this->middleware('permission:hrm.leaves.view')
+            ->only(['leavesIndex', 'leavesDatatable', 'employeeLeaveDatatable']);
+        $this->middleware('permission:hrm.leave.create')->only(['storeLeave']);
+        $this->middleware('permission:hrm.leave.edit')->only(['editLeave', 'updateLeave']);
+        $this->middleware('permission:hrm.leave.delete')->only(['destroyLeave', 'bulkDeleteLeave']);
+        $this->middleware('permission:hrm.leave.approve')->only(['approveLeave']);
+        $this->middleware('permission:hrm.leave.reject')->only(['rejectLeave']);
+
+        $this->middleware('permission:hrm.payroll.view')->only(['employeePayrollDatatable']);
+        $this->middleware('permission:hrm.performance.view')->only(['employeePerformanceDatatable']);
+    }
+
     // =========================================================
     // AUDIT HELPER
     // =========================================================

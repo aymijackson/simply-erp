@@ -10,6 +10,17 @@ use Modules\Finance\Services\Posting\BankTransactionPostingService;
 
 class BankTransactionsController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:finance.bank_transactions.view')
+            ->only(['index', 'datatable', 'bankAccounts', 'glAccounts']);
+        $this->middleware('permission:finance.bank_transactions.create')->only(['store']);
+        $this->middleware('permission:finance.bank_transactions.edit')->only(['update']);
+        $this->middleware('permission:finance.bank_transactions.delete')->only(['destroy', 'bulkDelete']);
+        $this->middleware('permission:finance.bank_transactions.post')->only(['post']);
+        $this->middleware('permission:finance.bank_transactions.unpost')->only(['unpost']);
+    }
+
     public function index()
     {
         return view('finance.bank_transactions.index');

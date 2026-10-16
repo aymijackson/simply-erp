@@ -8,6 +8,13 @@ use Illuminate\Support\Facades\DB;
 
 class FiscalPeriodController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:finance.periods.view')->only(['index']);
+        $this->middleware('permission:finance.periods.close')->only(['close']);
+        $this->middleware('permission:finance.periods.reopen')->only(['reopen']);
+    }
+
     public function index(Request $request)
     {
         $companyId = current_company_id();

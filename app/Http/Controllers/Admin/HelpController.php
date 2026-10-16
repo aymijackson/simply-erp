@@ -9,6 +9,11 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
 class HelpController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.help.view');
+    }
+
     public function salesModule()
     {
         return view('help.sales-module');

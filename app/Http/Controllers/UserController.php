@@ -14,6 +14,15 @@ use Yajra\DataTables\Facades\DataTables;
 
 class UserController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.master_data.users.view|core.parameters.users.view')
+            ->only(['index', 'select2', 'list', 'show', 'edit', 'permissionsDetails']);
+        $this->middleware('permission:core.master_data.users.create')->only(['create', 'store']);
+        $this->middleware('permission:core.master_data.users.edit')->only(['update']);
+        $this->middleware('permission:core.master_data.users.delete')->only(['destroy', 'bulkDelete']);
+    }
+
     public function index()
     {
         $roles       = Role::query()->select('id','name')->orderBy('name')->get();

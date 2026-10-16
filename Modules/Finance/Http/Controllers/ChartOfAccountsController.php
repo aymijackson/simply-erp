@@ -9,6 +9,14 @@ use Illuminate\Support\Facades\Validator;
 
 class ChartOfAccountsController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:finance.chart_of_accounts.view')->only(['index', 'datatable', 'parentOptions']);
+        $this->middleware('permission:finance.chart_of_accounts.create')->only(['store']);
+        $this->middleware('permission:finance.chart_of_accounts.edit')->only(['update']);
+        $this->middleware('permission:finance.chart_of_accounts.delete')->only(['destroy', 'bulkDelete']);
+    }
+
     public function index(Request $request)
     {
         $companyId = current_company_id();

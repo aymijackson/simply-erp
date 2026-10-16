@@ -11,6 +11,13 @@ use Illuminate\Support\Facades\Validator;
 
 class WorkflowController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.workflows.view')->only(['index', 'datatable', 'show', 'logs']);
+        $this->middleware('permission:core.workflows.manage')
+            ->only(['store', 'update', 'destroy', 'bulkDelete', 'toggle']);
+    }
+
     public function index()
     {
         return view('workflows.index');

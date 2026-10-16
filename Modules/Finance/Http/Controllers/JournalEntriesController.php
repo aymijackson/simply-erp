@@ -11,6 +11,18 @@ use Modules\Finance\Models\FinanceJournalEntryLine;
 
 class JournalEntriesController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:finance.journals.view')
+            ->only(['index', 'datatable', 'show', 'lines', 'glAccounts', 'bankAccounts', 'currencies']);
+        $this->middleware('permission:finance.journals.create')->only(['store']);
+        $this->middleware('permission:finance.journals.edit')->only(['update']);
+        $this->middleware('permission:finance.journals.delete')->only(['destroy']);
+        $this->middleware('permission:finance.journals.post')->only(['post']);
+        $this->middleware('permission:finance.journals.reverse')->only(['reverse']);
+        $this->middleware('permission:finance.journals.void')->only(['void']);
+    }
+
     public function index()
     {
         $companyId = current_company_id();

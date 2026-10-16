@@ -10,6 +10,11 @@ use Modules\Projects\Models\ProjectBudget;
 
 class ProjectProfitabilityDashboardController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:reports.projects.view');
+    }
+
     public function index()
     {
         return view('projects.profitability.index');

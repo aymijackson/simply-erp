@@ -754,6 +754,24 @@ $(document).on('click', '.btn-view-po', function(){
 
       $('#vw_pdf_link').attr('href', `${baseUrl}/${id}/pdf`);
 
+      const $budgetAlert = $('#vw_budget_alert');
+      const b = h.budget || {};
+      if (b.checked) {
+        const cls = b.ok ? 'alert-success' : 'alert-danger';
+        $budgetAlert
+          .removeClass('alert-success alert-danger alert-secondary')
+          .addClass(cls)
+          .removeClass('d-none')
+          .html(
+            `<i class="fas ${b.ok ? 'fa-check-circle' : 'fa-exclamation-triangle'} me-1"></i>` +
+            `Department budget (FY ${b.fiscal_year}): allocated ${Number(b.allocated).toFixed(2)}, ` +
+            `used ${Number(b.used).toFixed(2)}, remaining ${Number(b.remaining).toFixed(2)}.` +
+            (b.ok ? '' : ' This PO would exceed the remaining budget.')
+          );
+      } else {
+        $budgetAlert.addClass('d-none');
+      }
+
       const statusLc = (h.status || '').toLowerCase();
       const anyReceived = lines.some(l => Number(l.received_qty || 0) > 0);
       renderProcurementStepper(document.getElementById('vw_stepper'), [

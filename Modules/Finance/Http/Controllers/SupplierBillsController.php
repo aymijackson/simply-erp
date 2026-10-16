@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Modules\Finance\Services\ThreeWayMatchService;
 
 class SupplierBillsController extends Controller
 {
@@ -379,7 +380,22 @@ class SupplierBillsController extends Controller
         return response()->json(['message' => 'Selected bills deleted.']);
     }
 
-    public function post($billId)
+    public function matchCheck($billId, ThreeWayMatchService $matchService)
+    {
+        $exists = DB::table('finance_supplier_bills')
+            ->whereIn('company_id', current_company_ids())
+            ->where('id', (int) $billId)
+            ->whereNull('deleted_at')
+            ->exists();
+
+        if (!$exists) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        return response()->json($matchService->checkBill((int) $billId));
+    }
+
+    public function post($billId, ThreeWayMatchService $matchService)
     {
         $bill = DB::table('finance_supplier_bills')
             ->whereIn('company_id', current_company_ids())
@@ -399,9 +415,22 @@ class SupplierBillsController extends Controller
             return response()->json(['message' => 'Bill total must be greater than zero.'], 422);
         }
 
+        $match = $matchService->checkBill((int) $billId);
+
+        if ($match['checked'] && !$match['ok']) {
+            $issues = collect($match['lines'])
+                ->flatMap(fn ($l) => $l['issues'])
+                ->values();
+
+            return response()->json([
+                'message' => '3-way match failed: ' . $issues->first(),
+                'match' => $match,
+            ], 422);
+        }
+
         $companyId = (int) $bill->company_id;
 
-        return DB::transaction(function () use ($companyId, $billId) {
+        return DB::transaction(function () use ($companyId, $billId, $matchService) {
             if (!class_exists(\Modules\Finance\Services\Posting\SupplierBillPostingService::class)) {
                 throw new \RuntimeException('SupplierBillPostingService not found. Please create posting service.');
             }
@@ -417,6 +446,8 @@ class SupplierBillsController extends Controller
                     'journal_entry_id' => $jeId,
                     'updated_at' => now(),
                 ]);
+
+            $matchService->applyBilledQty((int) $billId);
 
             return response()->json(['message' => 'Bill posted.']);
         });

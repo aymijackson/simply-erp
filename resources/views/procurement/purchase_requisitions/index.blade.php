@@ -30,6 +30,7 @@
   }
 
   .requisition-lines-table .col-product     { min-width: 240px; width: 240px; }
+  .requisition-lines-table .col-variant     { min-width: 180px; width: 180px; }
   .requisition-lines-table .col-description { min-width: 180px; width: 180px; }
   .requisition-lines-table .col-unit        { min-width: 120px; width: 120px; }
   .requisition-lines-table .col-qty         { min-width: 90px;  width: 90px; }
@@ -101,6 +102,15 @@
         </div>
 
         <div class="col-md-2">
+          <label class="text-muted small">Fulfillment</label>
+          <select class="form-control" id="f_fulfillment">
+            <option value="">All</option>
+            <option value="from_supplier">From Supplier</option>
+            <option value="from_stock">From Stock</option>
+          </select>
+        </div>
+
+        <div class="col-md-2">
           <label class="text-muted small">From</label>
           <input type="date" class="form-control" id="f_from">
         </div>
@@ -147,6 +157,7 @@
               <th style="width:120px;">Needed By</th>
               <th style="width:110px;">Priority</th>
               <th style="width:130px;">Status</th>
+              <th style="width:130px;">Fulfillment</th>
               <th>Requested By</th>
               <th style="width:140px;" class="text-end">Total</th>
               <th style="width:250px;">Actions</th>
@@ -176,6 +187,7 @@ const unitsUrl     = "{{ route('admin.procurement.purchase_requisitions.lookups.
 const taxCodesUrl  = "{{ route('admin.procurement.purchase_requisitions.lookups.tax_codes') }}";
 const locationsUrl = "{{ route('admin.procurement.purchase_requisitions.lookups.locations') }}";
 const storesUrl    = "{{ route('admin.procurement.purchase_requisitions.lookups.stores') }}";
+const variantsUrl  = "{{ route('admin.procurement.purchase_requisitions.lookups.product_variants') }}";
 
 let DT = null;
 
@@ -216,6 +228,7 @@ function initDT(){
       data: function(d){
         d.status = $('#f_status').val();
         d.priority = $('#f_priority').val();
+        d.fulfillment_type = $('#f_fulfillment').val();
         d.date_from = $('#f_from').val();
         d.date_to = $('#f_to').val();
         d.q = $('#f_q').val();
@@ -228,6 +241,7 @@ function initDT(){
       {data:'needed_by_date'},
       {data:'priority', orderable:false, searchable:false},
       {data:'status', orderable:false, searchable:false},
+      {data:'fulfillment_type', orderable:false, searchable:false},
       {data:'requested_by'},
       {data:'total_amount', className:'text-end'},
       {data:'actions', orderable:false, searchable:false},
@@ -245,6 +259,7 @@ $('#applyBtn').on('click', refreshDT);
 $('#resetBtn').on('click', function(){
   $('#f_status').val('');
   $('#f_priority').val('');
+  $('#f_fulfillment').val('');
   $('#f_from').val('');
   $('#f_to').val('');
   $('#f_q').val('');
@@ -269,6 +284,35 @@ function initS2($el, url, placeholder){
   });
 }
 
+function initVariantS2($el, $productSelect){
+  $el.select2({
+    theme:'bootstrap-5',
+    width:'100%',
+    placeholder:'Variant...',
+    allowClear:true,
+    dropdownParent: $('#reqModal'),
+    ajax:{
+      url: variantsUrl,
+      dataType:'json',
+      delay:200,
+      data: p => ({ q:p.term||'', product_id: $productSelect.val() || '' }),
+      processResults:d=>d,
+      cache:true
+    }
+  });
+}
+
+function isFromStock(){
+  return $('#fulfillment_type').val() === 'from_stock';
+}
+
+function toggleFulfillmentUI(){
+  const stock = isFromStock();
+  $('#fromStoreWrap').toggleClass('d-none', !stock);
+  $('#fromStockHint').toggleClass('d-none', !stock);
+  $('.requisition-lines-table .col-variant').toggleClass('d-none', !stock);
+}
+
 function setS2Value($el, id, text, extraData = {}){
   if(!id){
     $el.val(null).trigger('change');
@@ -287,7 +331,11 @@ function resetModal(){
   $('#reqForm')[0].reset();
   $('#req_id').val('');
   $('#req_status_badge').html('');
+  $('#department_id').val('');
+  $('#fulfillment_type').val('from_supplier');
+  setS2Value($('#from_store_id'), null);
   $('#linesTbody').html('');
+  toggleFulfillmentUI();
   addLine();
   recalcTotals();
 }
@@ -299,6 +347,9 @@ function addLine(line=null){
     <tr data-row="${idx}">
       <td class="col-product">
         <select class="form-control product-select" name="lines[${idx}][product_id]"></select>
+      </td>
+      <td class="col-variant d-none">
+        <select class="form-control variant-select" name="lines[${idx}][product_variant_id]"></select>
       </td>
       <td class="col-description">
         <input type="text" class="form-control" name="lines[${idx}][description]" value="${line?.description ?? ''}" placeholder="Description">
@@ -340,6 +391,12 @@ function addLine(line=null){
     setS2Value($product, line.product_id, line.product_label);
   }
 
+  const $variant = tr.find('.variant-select');
+  initVariantS2($variant, $product);
+  if(line?.product_variant_id && line?.variant_label){
+    setS2Value($variant, line.product_variant_id, line.variant_label);
+  }
+
   const $unit = tr.find('.unit-select');
   initS2($unit, unitsUrl, 'Unit...');
   if(line?.unit_id && line?.unit_label){
@@ -357,8 +414,18 @@ function addLine(line=null){
     });
   }
 
+  if (isFromStock()) {
+    tr.find('.col-variant').removeClass('d-none');
+  }
+
   recalcTotals();
 }
+
+$(document).on('select2:select select2:clear', '.product-select', function(){
+  $(this).closest('tr').find('.variant-select').val(null).trigger('change');
+});
+
+$('#fulfillment_type').on('change', toggleFulfillmentUI);
 
 function recalcTotals(){
   let subtotal = 0;
@@ -434,6 +501,9 @@ $('#saveReqBtn').on('click', function(){
     priority: $('#priority').val(),
     reference: $('#reference').val() || null,
     notes: $('#notes').val() || null,
+    department_id: $('#department_id').val() || null,
+    fulfillment_type: $('#fulfillment_type').val(),
+    from_store_id: $('#from_store_id').val() || null,
     lines: []
   };
 
@@ -441,6 +511,7 @@ $('#saveReqBtn').on('click', function(){
     const $tr = $(this);
     payload.lines.push({
       product_id: $tr.find('.product-select').val() || null,
+      product_variant_id: $tr.find('.variant-select').val() || null,
       description: $tr.find('input[name*="[description]"]').val() || null,
       unit_id: $tr.find('.unit-select').val() || null,
       qty: $tr.find('.ln-qty').val(),
@@ -454,6 +525,10 @@ $('#saveReqBtn').on('click', function(){
   if(!payload.requisition_date) return toastErr('Requisition date is required.');
   if(!payload.priority) return toastErr('Priority is required.');
   if(!payload.lines.length) return toastErr('Add at least one line.');
+  if(payload.fulfillment_type === 'from_stock'){
+    if(!payload.from_store_id) return toastErr('Select a source store for stock fulfillment.');
+    if(payload.lines.some(l => !l.product_variant_id)) return toastErr('Every line needs a specific product variant for stock fulfillment.');
+  }
 
   $.ajax({url, method, data: payload})
     .done(res=>{
@@ -478,6 +553,10 @@ $(document).on('click', '.btn-edit-req', function(){
       $('#priority').val(req.priority || 'normal');
       $('#reference').val(req.reference || '');
       $('#notes').val(req.notes || '');
+      $('#department_id').val(req.department_id || '');
+      $('#fulfillment_type').val(req.fulfillment_type || 'from_supplier');
+      toggleFulfillmentUI();
+      setS2Value($('#from_store_id'), req.from_store_id || null, req.from_store_label);
       $('#req_status_badge').html(req.status ? `<span class="badge bg-secondary">${String(req.status).toUpperCase()}</span>` : '');
 
       $('#linesTbody').html('');
@@ -536,6 +615,30 @@ $(document).on('click', '.btn-reject-req', function(){
     });
 });
 
+$(document).on('click', '.btn-cancel-req', function(){
+  const id = $(this).data('id');
+  confirmBox({title:'Cancel requisition?', text:'This permanently cancels the requisition. It cannot be un-cancelled.'})
+    .then(r=>{
+      if(!r.isConfirmed) return;
+      $.post(`${baseUrl}/${id}/cancel`)
+        .done(res=>{ toastOk(res.message || 'Cancelled'); refreshDT(); })
+        .fail(xhr=> toastErr(xhr?.responseJSON?.message || 'Cancel failed.'));
+    });
+});
+
+$(document).on('click', '.btn-fulfill-req', function(){
+  const id = $(this).data('id');
+  confirmBox({
+    title:'Fulfill from stock?',
+    text:'This creates a draft Stock Issue for the requisitioned items. You will still need to approve and post it in Inventory > Stock Issues.'
+  }).then(r=>{
+    if(!r.isConfirmed) return;
+    $.post(`${baseUrl}/${id}/fulfill-from-stock`)
+      .done(res=>{ toastOk(res.message || 'Fulfilled'); refreshDT(); })
+      .fail(xhr=> toastErr(xhr?.responseJSON?.message || 'Fulfillment failed.'));
+  });
+});
+
 $(document).on('click', '.btn-view-req', function(){
   const id = $(this).data('id');
 
@@ -554,6 +657,10 @@ $(document).on('click', '.btn-view-req', function(){
       $('#vw_approved_at').text(h.approved_at || '—');
       $('#vw_reference').text(h.reference || '—');
       $('#vw_notes').text(h.notes || '—');
+      $('#vw_department').text(h.department || '—');
+      $('#vw_fulfillment').text(h.fulfillment_type === 'from_stock' ? 'From Stock' : 'From Supplier');
+      $('#vw_from_store').text(h.from_store || '—');
+      $('#vw_stock_issue').text(h.stock_issue_no ? `${h.stock_issue_no} (${h.stock_issue_status || '—'})` : '—');
 
       $('#vw_subtotal').text(Number(h.subtotal || 0).toFixed(2));
       $('#vw_tax_total').text(Number(h.tax_total || 0).toFixed(2));
@@ -565,11 +672,11 @@ $(document).on('click', '.btn-view-req', function(){
         { key: 'draft',     label: 'Draft',     reached: true },
         { key: 'submitted', label: 'Submitted', reached: ['submitted', 'approved', 'rejected'].includes(statusLc) },
         { key: 'approved',  label: 'Approved',  reached: !!h.approved_at },
-      ], statusLc === 'rejected' ? 'Rejected' : null);
+      ], statusLc === 'rejected' ? 'Rejected' : (statusLc === 'cancelled' ? 'Cancelled' : null));
 
       let html = '';
       if(!lines.length){
-        html = `<tr><td colspan="9" class="text-center text-muted">No lines found</td></tr>`;
+        html = `<tr><td colspan="10" class="text-center text-muted">No lines found</td></tr>`;
       } else {
         lines.forEach(function(l){
           const product = l.product_id
@@ -587,6 +694,7 @@ $(document).on('click', '.btn-view-req', function(){
           html += `
             <tr>
               <td>${product}</td>
+              <td>${l.variant_sku || '—'}</td>
               <td>${l.description || '—'}</td>
               <td>${unit}</td>
               <td class="text-end">${Number(l.qty || 0).toFixed(4)}</td>
@@ -610,6 +718,7 @@ $(document).on('click', '.btn-view-req', function(){
 
 $(function(){
   initDT();
+  initS2($('#from_store_id'), storesUrl, 'Source store...');
 });
 </script>
 @endpush

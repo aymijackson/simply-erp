@@ -9,6 +9,11 @@ use Illuminate\Support\Facades\DB;
 
 class SalesAnalyticsController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:sales.analytics.view');
+    }
+
     public function index()
     {
         return view('sales.analytics.index');

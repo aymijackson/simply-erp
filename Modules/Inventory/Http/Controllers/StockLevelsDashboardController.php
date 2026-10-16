@@ -9,6 +9,11 @@ use Illuminate\Support\Facades\DB;
 
 class StockLevelsDashboardController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:inventory.stock.levels.view');
+    }
+
     public function index()
     {
         return view('inventory.stock.levels.dashboard.index', [

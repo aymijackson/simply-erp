@@ -20,6 +20,29 @@ use DataTables;
 class LocationController extends Controller
 {
     /**
+     * Only the mutating update* actions are gated here. select2 and the
+     * various search/fetch/datatable read helpers are deliberately left
+     * open to any authenticated user: several of them (select2 itself,
+     * shelvesByStore) are documented/confirmed shared lookups reused by
+     * OTHER modules' own create/edit forms (e.g. Inventory, Procurement) -
+     * gating them under a narrow core.locations or core.storage permission
+     * would silently break those unrelated, already-working forms for any
+     * role that has Procurement/Inventory permissions but not Core ones.
+     * The actual mutations (editing a block/floor/room/store/shelf record)
+     * are not shared the same way, so they're safe to gate narrowly.
+     */
+    public function __construct()
+    {
+        $this->middleware('permission:core.locations.locations.edit')->only(['update']);
+        $this->middleware('permission:core.locations.blocks.edit')->only(['updateBlock']);
+        $this->middleware('permission:core.locations.floors.view')->only(['locationBlockFloorsDatatable']);
+        $this->middleware('permission:core.locations.floors.edit')->only(['updateFloor', 'editFloor']);
+        $this->middleware('permission:core.locations.rooms.edit')->only(['updateRoom']);
+        $this->middleware('permission:core.storage.stores.edit')->only(['updateStore']);
+        $this->middleware('permission:core.storage.shelves.edit')->only(['updateShelf']);
+    }
+
+    /**
      * Generic site/building picker (the top of the Location -> Block ->
      * Floor -> Room hierarchy) - e.g. for assigning a Location to a
      * Project. Procurement's Purchase Order/Requisition controllers have

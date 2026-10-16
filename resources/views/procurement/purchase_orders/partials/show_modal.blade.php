@@ -12,6 +12,8 @@
       <div class="modal-body">
         <div id="vw_stepper" class="mb-4"></div>
 
+        <div id="vw_budget_alert" class="alert d-none mb-3"></div>
+
         <div class="row g-3 mb-3">
           <div class="col-md-3">
             <small class="text-muted d-block">PO No</small>

@@ -7,6 +7,11 @@ use Illuminate\Support\Facades\Schema;
 
 class CeoDashboardController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.dashboard.ceo.view');
+    }
+
     public function index()
     {
         $companyId = auth()->user()->company_id ?? 1;

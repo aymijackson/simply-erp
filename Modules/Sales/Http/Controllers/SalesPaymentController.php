@@ -17,6 +17,20 @@ use Modules\Finance\Services\Posting\SalesPaymentPostingService;
 
 class SalesPaymentController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:sales.payments.view')->only([
+            'index', 'datatable', 'show', 'allocations',
+            'select2UnpaidInvoices', 'print', 'pdf', 'verifyReceipt',
+        ]);
+        $this->middleware('permission:sales.payments.create')->only(['create', 'store']);
+        $this->middleware('permission:sales.payments.edit')->only(['edit', 'update']);
+        $this->middleware('permission:sales.payments.delete')->only(['destroy']);
+        $this->middleware('permission:sales.payments.post')->only(['post']);
+        $this->middleware('permission:sales.payments.void')->only(['void']);
+        $this->middleware('permission:sales.payments.allocate')->only(['saveAllocations']);
+    }
+
     public function index()
     {
         return view('sales.payments.index');

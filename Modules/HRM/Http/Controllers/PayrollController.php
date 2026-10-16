@@ -14,6 +14,14 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
 class PayrollController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:hrm.payroll.view')->only(['index', 'datatable', 'export', 'slip']);
+        $this->middleware('permission:hrm.payroll.create')->only(['generateMonthly', 'store']);
+        $this->middleware('permission:hrm.payroll.edit')->only(['update', 'togglePaidStatus']);
+        $this->middleware('permission:hrm.payroll.delete')->only(['destroy', 'bulkDelete']);
+    }
+
     public function index()
     {
         $employees = Employee::all();

@@ -457,7 +457,7 @@ class StockIssueController extends Controller
     protected function validated(Request $request): array
     {
         $validator = Validator::make($request->all(), [
-            'issue_type'                 => ['required', 'in:normal,supp_return,bom,sales,scrap,transfer'],
+            'issue_type'                 => ['required', 'in:normal,supp_return,bom,sales,scrap,transfer,requisition'],
             'from_store_id'              => ['required', 'integer', 'exists:location_stores,id'],
             'reference'                  => ['nullable', 'string', 'max:255'],
             'reason'                     => ['nullable', 'string', 'max:255'],

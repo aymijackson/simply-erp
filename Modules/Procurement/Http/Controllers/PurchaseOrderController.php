@@ -7,6 +7,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Modules\Procurement\Services\BudgetService;
 
 class PurchaseOrderController extends Controller
 {
@@ -417,6 +418,7 @@ class PurchaseOrderController extends Controller
                 'cancelled_by' => $row->cancelled_by_name,
                 'created_at' => $row->created_at,
                 'updated_at' => $row->updated_at,
+                'budget' => app(BudgetService::class)->checkPurchaseOrderApproval($row),
             ],
             'lines' => $lines,
         ]);
@@ -599,8 +601,38 @@ class PurchaseOrderController extends Controller
         return response()->json(['message' => 'Purchase Order deleted.']);
     }
 
-    public function approve($id)
+    public function approve($id, BudgetService $budgetService)
     {
+        $row = DB::table('proc_purchase_orders')
+            ->whereIn('company_id', current_company_ids())
+            ->where('id', (int) $id)
+            ->whereNull('deleted_at')
+            ->first();
+
+        if (!$row) {
+            return response()->json(['message' => 'Purchase order not found.'], 404);
+        }
+
+        if ($row->status !== 'draft') {
+            return response()->json(['message' => 'This purchase order cannot move to the requested status.'], 422);
+        }
+
+        $budget = $budgetService->checkPurchaseOrderApproval($row);
+
+        if (!$budget['ok']) {
+            return response()->json([
+                'message' => sprintf(
+                    'Approving this PO (%s) would exceed the department\'s %d budget. Allocated: %s, already used: %s, remaining: %s.',
+                    number_format($budget['po_amount'], 2),
+                    $budget['fiscal_year'],
+                    number_format($budget['allocated'], 2),
+                    number_format($budget['used'], 2),
+                    number_format($budget['remaining'], 2)
+                ),
+                'budget' => $budget,
+            ], 422);
+        }
+
         return $this->changeStatus($id, ['draft'], 'approved', 'approved_at', 'approved_by', 'Purchase Order approved');
     }
 

@@ -10,6 +10,14 @@ use Illuminate\Validation\Rule;
 
 class TrainingController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:hrm.training.view')->only(['index', 'datatable', 'edit']);
+        $this->middleware('permission:hrm.training.create')->only(['store']);
+        $this->middleware('permission:hrm.training.edit')->only(['update']);
+        $this->middleware('permission:hrm.training.delete')->only(['destroy', 'bulkDelete']);
+    }
+
     public function index()
     {
         $employees = Employee::select('id', 'first_name', 'last_name')->get();

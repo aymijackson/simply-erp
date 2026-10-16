@@ -9,6 +9,11 @@ use Illuminate\Support\Facades\DB;
 
 class StockAgingController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:inventory.stock.aging.view');
+    }
+
     public function index() { return view('inventory.stock.aging.index'); }
 
     public function datatable(Request $request)

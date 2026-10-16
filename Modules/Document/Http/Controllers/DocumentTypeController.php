@@ -9,13 +9,24 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 
-#[PermissionMiddleware('documents.types.view')]
-#[PermissionMiddleware('documents.types.create')]
-#[PermissionMiddleware('documents.types.edit')]
-#[PermissionMiddleware('documents.types.delete')]
-
 class DocumentTypeController extends Controller
 {
+    /**
+     * Previously declared as PHP attributes (#[PermissionMiddleware(...)]),
+     * which looks like protection but does nothing - nothing in this app
+     * reflects on controller attributes. Real constructor middleware, using
+     * the permission names that actually exist in the seeder
+     * (documents.types.view.index, matching the .view.index convention
+     * used by Documents/Categories' own index actions - the attribute had
+     * said just ".view", which was never seeded).
+     */
+    public function __construct()
+    {
+        $this->middleware('permission:documents.types.view.index')->only(['index']);
+        $this->middleware('permission:documents.types.create')->only(['store']);
+        $this->middleware('permission:documents.types.edit')->only(['update']);
+        $this->middleware('permission:documents.types.delete')->only(['destroy']);
+    }
 
     public function index()
     {

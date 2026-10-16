@@ -8,14 +8,23 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Yajra\DataTables\Facades\DataTables;
-use Spatie\Permission\Middlewares\PermissionMiddleware;
 
-#[PermissionMiddleware('documents.categories.view.index')]
-#[PermissionMiddleware('documents.categories.create')]
-#[PermissionMiddleware('documents.categories.edit')]
-#[PermissionMiddleware('documents.categories.delete')]
 class DocumentCategoryController extends Controller
 {
+    /**
+     * Previously declared as PHP attributes (#[PermissionMiddleware(...)]),
+     * which looks like protection but does nothing - nothing in this app
+     * reflects on controller attributes, and the import here was even the
+     * wrong namespace (Middlewares, plural). Real constructor middleware.
+     */
+    public function __construct()
+    {
+        $this->middleware('permission:documents.categories.view.index')->only(['index']);
+        $this->middleware('permission:documents.categories.create')->only(['store']);
+        $this->middleware('permission:documents.categories.edit')->only(['update']);
+        $this->middleware('permission:documents.categories.delete')->only(['destroy']);
+    }
+
     public function index(Request $request)
     {
         if ($request->ajax()) {

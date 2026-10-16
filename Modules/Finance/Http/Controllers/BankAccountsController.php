@@ -9,6 +9,14 @@ use Illuminate\Support\Facades\Validator;
 
 class BankAccountsController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:finance.bank_accounts.view')->only(['index', 'datatable', 'glAccounts']);
+        $this->middleware('permission:finance.bank_accounts.create')->only(['store']);
+        $this->middleware('permission:finance.bank_accounts.edit')->only(['update', 'setDefault']);
+        $this->middleware('permission:finance.bank_accounts.delete')->only(['destroy', 'bulkDelete']);
+    }
+
     public function index()
     {
         return view('finance.bank_accounts.index');

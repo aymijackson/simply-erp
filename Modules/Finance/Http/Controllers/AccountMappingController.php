@@ -11,6 +11,12 @@ use Modules\Finance\Models\FinanceAccount;
 
 class AccountMappingController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:finance.accounts.mappings.view')->only(['index']);
+        $this->middleware('permission:finance.accounts.mappings.manage')->only(['upsert']);
+    }
+
     public function index()
     {
         $companyId = current_company_id();

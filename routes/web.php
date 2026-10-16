@@ -136,6 +136,7 @@ use Modules\Inventory\Http\Controllers\UnitController;
 use Modules\Inventory\Http\Controllers\InventoryWorkflowController;
 use Modules\Inventory\Http\Controllers\InventoryFlushController;
 
+use Modules\Procurement\Http\Controllers\DepartmentBudgetController;
 use Modules\Procurement\Http\Controllers\GoodsReceiptController;
 use Modules\Procurement\Http\Controllers\ProcurementGuideController;
 use Modules\Procurement\Http\Controllers\PurchaseRequisitionController;
@@ -1204,8 +1205,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         });
         Route::prefix('reports/account-drilldown/')->name('reports.account_drilldown.')->group(function () {
             Route::get('{account}',
-                        [ProfitLossController::class,'drilldown'])->name('reports.account.drilldown');
-                        
+                        [ProfitLossController::class,'drilldown'])
+                        ->name('reports.account.drilldown')
+                        ->middleware('permission:finance.reports.profit_loss.view');
         });
 
         Route::prefix('reports/ar-ageing')->name('reports.ar_ageing.')->group(function(){
@@ -1332,6 +1334,8 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             Route::get('load-source',[SupplierBillsController::class,'loadSource']);
             
             Route::get('{id}/lines', [SupplierBillsController::class,'lines'])->name('lines');
+            Route::get('{id}/match-check', [SupplierBillsController::class,'matchCheck'])
+                ->name('match_check')->middleware('permission:finance.ap.view');
             Route::post('{id}/post', [SupplierBillsController::class,'post'])->name('post');
             Route::post('{id}/void', [SupplierBillsController::class,'void'])->name('void');
 
@@ -1944,72 +1948,171 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
      Route::prefix('procurement')->name('procurement.')->group(function () {
 
         Route::prefix('goods-receipts')->name('goods_receipts.')->group(function () {
-            Route::get('/', [GoodsReceiptController::class, 'index'])->name('index');
-            Route::get('/datatable', [GoodsReceiptController::class, 'datatable'])->name('datatable');
-        
-            Route::get('/create-from-purchase-order/{purchaseOrder}', [GoodsReceiptController::class, 'createFromPurchaseOrder'])->name('create_from_purchase_order');
-        
-            Route::get('/{id}', [GoodsReceiptController::class, 'show'])->name('show');
-            Route::get('/{id}/details', [GoodsReceiptController::class, 'details'])->name('details');
-            Route::get('/{id}/pdf', [GoodsReceiptController::class, 'pdf'])->name('pdf');
-        
-            Route::post('/', [GoodsReceiptController::class, 'store'])->name('store');
-            
+            Route::get('/', [GoodsReceiptController::class, 'index'])
+                ->middleware('permission:procurement.goods_receipts.view')
+                ->name('index');
+            Route::get('/datatable', [GoodsReceiptController::class, 'datatable'])
+                ->middleware('permission:procurement.goods_receipts.view')
+                ->name('datatable');
+
+            Route::get('/create-from-purchase-order/{purchaseOrder}', [GoodsReceiptController::class, 'createFromPurchaseOrder'])
+                ->middleware('permission:procurement.goods_receipts.create')
+                ->name('create_from_purchase_order');
+
+            Route::get('/{id}', [GoodsReceiptController::class, 'show'])
+                ->middleware('permission:procurement.goods_receipts.view')
+                ->name('show');
+            Route::get('/{id}/details', [GoodsReceiptController::class, 'details'])
+                ->middleware('permission:procurement.goods_receipts.view')
+                ->name('details');
+            Route::get('/{id}/pdf', [GoodsReceiptController::class, 'pdf'])
+                ->middleware('permission:procurement.goods_receipts.view')
+                ->name('pdf');
+
+            Route::post('/', [GoodsReceiptController::class, 'store'])
+                ->middleware('permission:procurement.goods_receipts.create')
+                ->name('store');
+
             Route::post('{id}/approve', [GoodsReceiptController::class, 'approve'])
+                ->middleware('permission:procurement.goods_receipts.approve')
                 ->name('approve');
-        
+
             Route::post('{id}/post', [GoodsReceiptController::class, 'post'])
+                ->middleware('permission:procurement.goods_receipts.post')
                 ->name('post');
-        
+
             Route::post('{id}/cancel', [GoodsReceiptController::class, 'cancel'])
+                ->middleware('permission:procurement.goods_receipts.cancel')
                 ->name('cancel');
-        
-            Route::put('/{id}', [GoodsReceiptController::class, 'update'])->name('update');
-            Route::delete('/{id}', [GoodsReceiptController::class, 'destroy'])->name('destroy');
-        
-            Route::post('/{id}/receive', [GoodsReceiptController::class, 'receive'])->name('receive');
-            Route::post('/{id}/cancel', [GoodsReceiptController::class, 'cancel'])->name('cancel');
-        
-            Route::get('/lookups/purchase-orders', [GoodsReceiptController::class, 'select2PurchaseOrders'])->name('lookups.purchase_orders');
-            Route::get('/lookups/suppliers', [GoodsReceiptController::class, 'lookupSuppliers'])->name('lookups.suppliers');
-            Route::get('/lookups/locations', [GoodsReceiptController::class, 'lookupLocations'])->name('lookups.locations');
-            Route::get('/lookups/stores', [GoodsReceiptController::class, 'lookupStores'])->name('lookups.stores');
+
+            Route::put('/{id}', [GoodsReceiptController::class, 'update'])
+                ->middleware('permission:procurement.goods_receipts.edit')
+                ->name('update');
+            Route::delete('/{id}', [GoodsReceiptController::class, 'destroy'])
+                ->middleware('permission:procurement.goods_receipts.delete')
+                ->name('destroy');
+
+            Route::post('/{id}/receive', [GoodsReceiptController::class, 'receive'])
+                ->middleware('permission:procurement.goods_receipts.post')
+                ->name('receive');
+
+            Route::get('/lookups/purchase-orders', [GoodsReceiptController::class, 'select2PurchaseOrders'])
+                ->middleware('permission:procurement.goods_receipts.view')
+                ->name('lookups.purchase_orders');
+            Route::get('/lookups/suppliers', [GoodsReceiptController::class, 'lookupSuppliers'])
+                ->middleware('permission:procurement.goods_receipts.view')
+                ->name('lookups.suppliers');
+            Route::get('/lookups/locations', [GoodsReceiptController::class, 'lookupLocations'])
+                ->middleware('permission:procurement.goods_receipts.view')
+                ->name('lookups.locations');
+            Route::get('/lookups/stores', [GoodsReceiptController::class, 'lookupStores'])
+                ->middleware('permission:procurement.goods_receipts.view')
+                ->name('lookups.stores');
             Route::get('/lookups/product-variants', [GoodsReceiptController::class, 'lookupProductVariants'])
+                ->middleware('permission:procurement.goods_receipts.view')
                 ->name('lookups.product_variants');
         });
         
+        Route::prefix('department-budgets')->name('department_budgets.')->group(function () {
+            Route::get('/', [DepartmentBudgetController::class, 'index'])
+                ->middleware('permission:procurement.department_budgets.view')
+                ->name('index');
+
+            Route::get('/datatable', [DepartmentBudgetController::class, 'datatable'])
+                ->middleware('permission:procurement.department_budgets.view')
+                ->name('datatable');
+
+            Route::get('/status', [DepartmentBudgetController::class, 'status'])
+                ->middleware('permission:procurement.department_budgets.view')
+                ->name('status');
+
+            Route::post('/', [DepartmentBudgetController::class, 'store'])
+                ->middleware('permission:procurement.department_budgets.create')
+                ->name('store');
+
+            Route::put('/{id}', [DepartmentBudgetController::class, 'update'])
+                ->middleware('permission:procurement.department_budgets.edit')
+                ->name('update');
+
+            Route::delete('/{id}', [DepartmentBudgetController::class, 'destroy'])
+                ->middleware('permission:procurement.department_budgets.delete')
+                ->name('destroy');
+        });
+
         Route::prefix('guide')->name('guide.')->group(function () {
             Route::get('/', [ProcurementGuideController::class, 'index'])
                 ->name('index')->middleware(['can:procurement.guide.view']);
         });
 
         Route::prefix('purchase-orders')->name('purchase_orders.')->group(function () {
-            Route::get('/', [PurchaseOrderController::class, 'index'])->name('index');
-            Route::get('/datatable', [PurchaseOrderController::class, 'datatable'])->name('datatable');
-        
-            Route::get('/create-from-quotation/{quotation}', [PurchaseOrderController::class, 'createFromQuotation'])->name('create_from_quotation');
-        
-            Route::get('/{id}', [PurchaseOrderController::class, 'show'])->name('show');
-            Route::get('/{id}/details', [PurchaseOrderController::class, 'details'])->name('details');
-            Route::get('/{id}/pdf', [PurchaseOrderController::class, 'pdf'])->name('pdf');
-        
-            Route::post('/', [PurchaseOrderController::class, 'store'])->name('store');
-            Route::put('/{id}', [PurchaseOrderController::class, 'update'])->name('update');
-            Route::delete('/{id}', [PurchaseOrderController::class, 'destroy'])->name('destroy');
-        
-            Route::post('/{id}/approve', [PurchaseOrderController::class, 'approve'])->name('approve');
-            Route::post('/{id}/issue', [PurchaseOrderController::class, 'issue'])->name('issue');
-            Route::post('/{id}/close', [PurchaseOrderController::class, 'close'])->name('close');
-            Route::post('/{id}/cancel', [PurchaseOrderController::class, 'cancel'])->name('cancel');
-        
-            Route::get('/lookups/suppliers', [PurchaseOrderController::class, 'select2Suppliers'])->name('lookups.suppliers');
-            Route::get('/lookups/supplier-contacts', [PurchaseOrderController::class, 'select2SupplierContacts'])->name('lookups.supplier_contacts');
-            Route::get('/lookups/quotations', [PurchaseOrderController::class, 'select2Quotations'])->name('lookups.quotations');
-            Route::get('/lookups/locations', [PurchaseOrderController::class, 'select2Locations'])->name('lookups.locations');
-            Route::get('/lookups/stores', [PurchaseOrderController::class, 'select2Stores'])->name('lookups.stores');
-            Route::get('/lookups/products', [PurchaseOrderController::class, 'select2Products'])->name('lookups.products');
-            Route::get('/lookups/units', [PurchaseOrderController::class, 'select2Units'])->name('lookups.units');
-            Route::get('/lookups/tax-codes', [PurchaseOrderController::class, 'select2TaxCodes'])->name('lookups.tax_codes');
+            Route::get('/', [PurchaseOrderController::class, 'index'])
+                ->middleware('permission:procurement.purchase_orders.view')
+                ->name('index');
+            Route::get('/datatable', [PurchaseOrderController::class, 'datatable'])
+                ->middleware('permission:procurement.purchase_orders.view')
+                ->name('datatable');
+
+            Route::get('/create-from-quotation/{quotation}', [PurchaseOrderController::class, 'createFromQuotation'])
+                ->middleware('permission:procurement.purchase_orders.create')
+                ->name('create_from_quotation');
+
+            Route::get('/{id}', [PurchaseOrderController::class, 'show'])
+                ->middleware('permission:procurement.purchase_orders.view')
+                ->name('show');
+            Route::get('/{id}/details', [PurchaseOrderController::class, 'details'])
+                ->middleware('permission:procurement.purchase_orders.view')
+                ->name('details');
+            Route::get('/{id}/pdf', [PurchaseOrderController::class, 'pdf'])
+                ->middleware('permission:procurement.purchase_orders.pdf')
+                ->name('pdf');
+
+            Route::post('/', [PurchaseOrderController::class, 'store'])
+                ->middleware('permission:procurement.purchase_orders.create')
+                ->name('store');
+            Route::put('/{id}', [PurchaseOrderController::class, 'update'])
+                ->middleware('permission:procurement.purchase_orders.edit')
+                ->name('update');
+            Route::delete('/{id}', [PurchaseOrderController::class, 'destroy'])
+                ->middleware('permission:procurement.purchase_orders.delete')
+                ->name('destroy');
+
+            Route::post('/{id}/approve', [PurchaseOrderController::class, 'approve'])
+                ->middleware('permission:procurement.purchase_orders.approve')
+                ->name('approve');
+            Route::post('/{id}/issue', [PurchaseOrderController::class, 'issue'])
+                ->middleware('permission:procurement.purchase_orders.issue')
+                ->name('issue');
+            Route::post('/{id}/close', [PurchaseOrderController::class, 'close'])
+                ->middleware('permission:procurement.purchase_orders.close')
+                ->name('close');
+            Route::post('/{id}/cancel', [PurchaseOrderController::class, 'cancel'])
+                ->middleware('permission:procurement.purchase_orders.cancel')
+                ->name('cancel');
+
+            Route::get('/lookups/suppliers', [PurchaseOrderController::class, 'select2Suppliers'])
+                ->middleware('permission:procurement.purchase_orders.view')
+                ->name('lookups.suppliers');
+            Route::get('/lookups/supplier-contacts', [PurchaseOrderController::class, 'select2SupplierContacts'])
+                ->middleware('permission:procurement.purchase_orders.view')
+                ->name('lookups.supplier_contacts');
+            Route::get('/lookups/quotations', [PurchaseOrderController::class, 'select2Quotations'])
+                ->middleware('permission:procurement.purchase_orders.view')
+                ->name('lookups.quotations');
+            Route::get('/lookups/locations', [PurchaseOrderController::class, 'select2Locations'])
+                ->middleware('permission:procurement.purchase_orders.view')
+                ->name('lookups.locations');
+            Route::get('/lookups/stores', [PurchaseOrderController::class, 'select2Stores'])
+                ->middleware('permission:procurement.purchase_orders.view')
+                ->name('lookups.stores');
+            Route::get('/lookups/products', [PurchaseOrderController::class, 'select2Products'])
+                ->middleware('permission:procurement.purchase_orders.view')
+                ->name('lookups.products');
+            Route::get('/lookups/units', [PurchaseOrderController::class, 'select2Units'])
+                ->middleware('permission:procurement.purchase_orders.view')
+                ->name('lookups.units');
+            Route::get('/lookups/tax-codes', [PurchaseOrderController::class, 'select2TaxCodes'])
+                ->middleware('permission:procurement.purchase_orders.view')
+                ->name('lookups.tax_codes');
         });
 
         Route::prefix('purchase-requisitions')->name('purchase_requisitions.')->group(function () {
@@ -2049,9 +2152,21 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                 ->middleware('permission:procurement.requisitions.approve')
                 ->name('reject');
 
+            Route::post('/{id}/fulfill-from-stock', [PurchaseRequisitionController::class, 'fulfillFromStock'])
+                ->middleware('permission:procurement.requisitions.fulfill')
+                ->name('fulfill_from_stock');
+
+            Route::post('/{id}/cancel', [PurchaseRequisitionController::class, 'cancel'])
+                ->middleware('permission:procurement.requisitions.cancel')
+                ->name('cancel');
+
             Route::get('/lookups/products', [PurchaseRequisitionController::class, 'select2Products'])
                 ->middleware('permission:procurement.requisitions.view')
                 ->name('lookups.products');
+
+            Route::get('/lookups/product-variants', [PurchaseRequisitionController::class, 'select2ProductVariants'])
+                ->middleware('permission:procurement.requisitions.view')
+                ->name('lookups.product_variants');
 
             Route::get('/lookups/units', [PurchaseRequisitionController::class, 'select2Units'])
                 ->middleware('permission:procurement.requisitions.view')
@@ -2126,6 +2241,10 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             Route::post('/{id}/award', [RequestForQuotationController::class, 'award'])
                 ->middleware('permission:procurement.rfqs.award')
                 ->name('award');
+
+            Route::post('/{id}/cancel', [RequestForQuotationController::class, 'cancel'])
+                ->middleware('permission:procurement.rfqs.cancel')
+                ->name('cancel');
         
             Route::get('/lookups/requisitions', [RequestForQuotationController::class, 'select2Requisitions'])
                 ->middleware('permission:procurement.rfqs.view')
@@ -2154,28 +2273,64 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
            
 
         Route::prefix('supplier-quotations')->name('supplier_quotations.')->group(function () {
-            Route::get('/', [SupplierQuotationController::class, 'index'])->name('index');
-            Route::get('/datatable', [SupplierQuotationController::class, 'datatable'])->name('datatable');
-        
-            Route::get('/create-from-rfq/{rfq}', [SupplierQuotationController::class, 'createFromRfq'])->name('create_from_rfq');
-            Route::get('/{id}', [SupplierQuotationController::class, 'show'])->name('show');
-            Route::get('/{id}/details', [SupplierQuotationController::class, 'details'])->name('details');
-            Route::get('/{id}/pdf', [SupplierQuotationController::class, 'pdf'])->name('pdf');
-            
-            Route::post('/', [SupplierQuotationController::class, 'store'])->name('store');
-            Route::put('/{id}', [SupplierQuotationController::class, 'update'])->name('update');
-            Route::delete('/{id}', [SupplierQuotationController::class, 'destroy'])->name('destroy');
-        
-            Route::post('/{id}/submit', [SupplierQuotationController::class, 'submit'])->name('submit');
-            Route::post('/{id}/review', [SupplierQuotationController::class, 'review'])->name('review');
-            Route::post('/{id}/accept', [SupplierQuotationController::class, 'accept'])->name('accept');
-            Route::post('/{id}/reject', [SupplierQuotationController::class, 'reject'])->name('reject');
-        
-            Route::get('/lookups/rfqs', [SupplierQuotationController::class, 'select2Rfqs'])->name('lookups.rfqs');
-            Route::get('/lookups/rfq-suppliers', [SupplierQuotationController::class, 'select2RfqSuppliers'])->name('lookups.rfq_suppliers');
-            Route::get('/lookups/products', [SupplierQuotationController::class, 'select2Products'])->name('lookups.products');
-            Route::get('/lookups/units', [SupplierQuotationController::class, 'select2Units'])->name('lookups.units');
-            Route::get('/lookups/tax-codes', [SupplierQuotationController::class, 'select2TaxCodes'])->name('lookups.tax_codes');
+            Route::get('/', [SupplierQuotationController::class, 'index'])
+                ->middleware('permission:procurement.supplier_quotations.view')
+                ->name('index');
+            Route::get('/datatable', [SupplierQuotationController::class, 'datatable'])
+                ->middleware('permission:procurement.supplier_quotations.view')
+                ->name('datatable');
+
+            Route::get('/create-from-rfq/{rfq}', [SupplierQuotationController::class, 'createFromRfq'])
+                ->middleware('permission:procurement.supplier_quotations.create')
+                ->name('create_from_rfq');
+            Route::get('/{id}', [SupplierQuotationController::class, 'show'])
+                ->middleware('permission:procurement.supplier_quotations.view')
+                ->name('show');
+            Route::get('/{id}/details', [SupplierQuotationController::class, 'details'])
+                ->middleware('permission:procurement.supplier_quotations.view')
+                ->name('details');
+            Route::get('/{id}/pdf', [SupplierQuotationController::class, 'pdf'])
+                ->middleware('permission:procurement.supplier_quotations.pdf')
+                ->name('pdf');
+
+            Route::post('/', [SupplierQuotationController::class, 'store'])
+                ->middleware('permission:procurement.supplier_quotations.create')
+                ->name('store');
+            Route::put('/{id}', [SupplierQuotationController::class, 'update'])
+                ->middleware('permission:procurement.supplier_quotations.edit')
+                ->name('update');
+            Route::delete('/{id}', [SupplierQuotationController::class, 'destroy'])
+                ->middleware('permission:procurement.supplier_quotations.delete')
+                ->name('destroy');
+
+            Route::post('/{id}/submit', [SupplierQuotationController::class, 'submit'])
+                ->middleware('permission:procurement.supplier_quotations.submit')
+                ->name('submit');
+            Route::post('/{id}/review', [SupplierQuotationController::class, 'review'])
+                ->middleware('permission:procurement.supplier_quotations.review')
+                ->name('review');
+            Route::post('/{id}/accept', [SupplierQuotationController::class, 'accept'])
+                ->middleware('permission:procurement.supplier_quotations.accept')
+                ->name('accept');
+            Route::post('/{id}/reject', [SupplierQuotationController::class, 'reject'])
+                ->middleware('permission:procurement.supplier_quotations.reject')
+                ->name('reject');
+
+            Route::get('/lookups/rfqs', [SupplierQuotationController::class, 'select2Rfqs'])
+                ->middleware('permission:procurement.supplier_quotations.view')
+                ->name('lookups.rfqs');
+            Route::get('/lookups/rfq-suppliers', [SupplierQuotationController::class, 'select2RfqSuppliers'])
+                ->middleware('permission:procurement.supplier_quotations.view')
+                ->name('lookups.rfq_suppliers');
+            Route::get('/lookups/products', [SupplierQuotationController::class, 'select2Products'])
+                ->middleware('permission:procurement.supplier_quotations.view')
+                ->name('lookups.products');
+            Route::get('/lookups/units', [SupplierQuotationController::class, 'select2Units'])
+                ->middleware('permission:procurement.supplier_quotations.view')
+                ->name('lookups.units');
+            Route::get('/lookups/tax-codes', [SupplierQuotationController::class, 'select2TaxCodes'])
+                ->middleware('permission:procurement.supplier_quotations.view')
+                ->name('lookups.tax_codes');
         });
         
     });
@@ -3364,6 +3519,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
           
           Route::prefix('raw-materials')
                ->name('raw-materials.')
+               ->middleware('permission:inventory.products.view')
                ->group(function () {
                Route::get('/', [ProductController::class, 'raw_materials'])
                     ->name('list'); 
@@ -3410,7 +3566,7 @@ Route::prefix('products')
         | Documentation
         |--------------------------------------------------------------------------
         */
-        Route::prefix('docs')->name('docs.')->group(function () {
+        Route::prefix('docs')->name('docs.')->middleware('permission:inventory.products.view')->group(function () {
             Route::get('/workflow', fn() => view('inventory.products.docs.workflow'))->name('workflow');
             Route::get('/privileges', fn() => view('inventory.products.docs.privileges'))->name('privileges');
         });
@@ -3749,14 +3905,13 @@ Route::prefix('products')
                                    ->name('datatable');
                          });
 
-                         Route::get('/', 'index')->name('index');
-                         Route::get('/datatable','datatable')->name('datatable');
-                         Route::get('/totals', 'totals')->name('totals');
+                         Route::get('/', [StockLevelController::class, 'index'])->name('index');
+                         Route::get('/datatable', [StockLevelController::class, 'datatable'])->name('datatable');
+                         Route::get('/totals', [StockLevelController::class, 'totals'])->name('totals');
                     });
 
                     Route::prefix('/transfers')
                          ->name('transfers.')
-                         //->middleware(['auth','permission:inventory.transfer'])
                          ->group(function () {
                              
                               Route::prefix('/dashboard')->name('dashboard.')->group(function () {

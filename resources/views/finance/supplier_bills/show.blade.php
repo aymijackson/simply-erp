@@ -63,6 +63,15 @@
     </div>
 
     <div class="col-lg-8">
+      @if($bill->status === 'draft')
+        <div id="matchCard" class="card mb-3 d-none">
+          <div class="card-body">
+            <h6 class="fw-semibold mb-2">3-Way Match (PO vs Goods Receipt vs Bill)</h6>
+            <div id="matchBody"></div>
+          </div>
+        </div>
+      @endif
+
       <div class="card">
         <div class="card-body">
           <h6 class="fw-semibold mb-2">Line Items</h6>
@@ -125,5 +134,28 @@ $('#btnVoidBill').on('click', function(){
         .fail(xhr => Swal.fire('Error', xhr.responseJSON?.message || 'Failed', 'error'));
     });
 });
+
+@if($bill->status === 'draft')
+$.get(`{{ url('admin/finance/supplier-bills/'.$bill->id.'/match-check') }}`)
+  .done(function(res){
+    if (!res.checked) return;
+
+    const $card = $('#matchCard');
+    const $body = $('#matchBody');
+    let html = '';
+
+    res.lines.forEach(function(l){
+      if (l.ok) {
+        html += `<div class="alert alert-success py-2 mb-2"><i class="fas fa-check-circle me-1"></i> Line matches PO #${l.purchase_order_line_id}: qty ${Number(l.bill_qty).toFixed(2)} @ ${Number(l.bill_unit_cost).toFixed(2)} (ordered ${Number(l.po_ordered_qty).toFixed(2)}, received ${Number(l.po_received_qty).toFixed(2)}).</div>`;
+      } else {
+        html += `<div class="alert alert-danger py-2 mb-2"><i class="fas fa-exclamation-triangle me-1"></i> <b>PO line #${l.purchase_order_line_id}</b><ul class="mb-0">` +
+          l.issues.map(i => `<li>${i}</li>`).join('') + '</ul></div>';
+      }
+    });
+
+    $body.html(html);
+    $card.removeClass('d-none');
+  });
+@endif
 </script>
 @endpush

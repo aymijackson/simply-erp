@@ -14,6 +14,30 @@ use Yajra\DataTables\Facades\DataTables;
 
 class SupplierController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.master_data.suppliers.view')->only([
+            'select2', 'countriesSelect2', 'statesSelect2', 'citiesSelect2',
+            'index', 'datatable', 'metrics', 'show',
+            'showContactsDatatable', 'showAddressesDatatable',
+            'suppliersAddressesIndex', 'suppliersAddressesDatatable',
+            'suppliersContactsIndex', 'suppliersContactsDatatable',
+            'exportCsv', 'exportPdf', 'exportExcel',
+        ]);
+        $this->middleware('permission:core.master_data.suppliers.create')->only([
+            'store', 'showContactsStore',
+            'storeSupplierAddressForSupplier', 'storeSuppliersAddress', 'storeSuppliersContact',
+        ]);
+        $this->middleware('permission:core.master_data.suppliers.edit')->only([
+            'update', 'updateSupplierContactForSupplier',
+            'updateSupplierAddressForSupplier', 'updateSuppliersAddress', 'updateSuppliersContact',
+        ]);
+        $this->middleware('permission:core.master_data.suppliers.delete')->only([
+            'destroy', 'bulkDelete', 'deleteSupplierContactForSupplier', 'deleteSupplierAddressForSupplier',
+            'deleteSuppliersAddress', 'bulkDeleteSuppliersAddresses', 'deleteSuppliersContact', 'bulkDeleteSuppliersContacts',
+        ]);
+    }
+
     /* ===========================
      * Helpers (Filters + Audit)
      * =========================== */

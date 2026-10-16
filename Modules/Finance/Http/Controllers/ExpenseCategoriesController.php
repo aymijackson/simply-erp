@@ -9,6 +9,14 @@ use Illuminate\Support\Facades\Validator;
 
 class ExpenseCategoriesController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:finance.expense_categories.view')->only(['index', 'datatable', 'glAccounts']);
+        $this->middleware('permission:finance.expense_categories.create')->only(['store']);
+        $this->middleware('permission:finance.expense_categories.edit')->only(['update']);
+        $this->middleware('permission:finance.expense_categories.delete')->only(['destroy', 'bulkDelete']);
+    }
+
     public function index()
     {
         $companyId = current_company_id();

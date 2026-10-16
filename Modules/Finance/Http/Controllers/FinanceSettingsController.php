@@ -8,6 +8,12 @@ use Illuminate\Support\Facades\DB;
 
 class FinanceSettingsController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:finance.settings.view')->only(['index']);
+        $this->middleware('permission:finance.settings.edit')->only(['save']);
+    }
+
     public function index()
     {
         if (!$this->tableExists('setting_groups') || !$this->tableExists('settings')) {

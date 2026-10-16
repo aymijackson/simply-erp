@@ -9,6 +9,12 @@ use Modules\Finance\Services\YearEndCloseService;
 
 class YearCloseController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:finance.year_close.view')->only(['index']);
+        $this->middleware('permission:finance.year_close.run')->only(['run']);
+    }
+
     public function index()
     {
         $companyId = current_company_id();

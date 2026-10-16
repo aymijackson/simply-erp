@@ -27,6 +27,9 @@ class PurchaseRequisition extends Model
         'subtotal',
         'tax_total',
         'total_amount',
+        'fulfillment_type',
+        'from_store_id',
+        'stock_issue_id',
     ];
 
     protected $casts = [
@@ -41,5 +44,30 @@ class PurchaseRequisition extends Model
     public function lines()
     {
         return $this->hasMany(PurchaseRequisitionLine::class, 'purchase_requisition_id');
+    }
+
+    public function department()
+    {
+        return $this->belongsTo(\App\Models\Department::class, 'department_id');
+    }
+
+    public function requestedByUser()
+    {
+        return $this->belongsTo(\App\Models\User::class, 'requested_by');
+    }
+
+    public function approvedByUser()
+    {
+        return $this->belongsTo(\App\Models\User::class, 'approved_by');
+    }
+
+    public function fromStore()
+    {
+        return $this->belongsTo(\App\Models\LocationStore::class, 'from_store_id');
+    }
+
+    public function stockIssue()
+    {
+        return $this->belongsTo(\Modules\Inventory\Models\StockIssue::class, 'stock_issue_id');
     }
 }

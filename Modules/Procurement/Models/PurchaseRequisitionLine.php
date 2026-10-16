@@ -38,4 +38,9 @@ class PurchaseRequisitionLine extends Model
     {
         return $this->belongsTo(PurchaseRequisition::class, 'purchase_requisition_id');
     }
+
+    public function variant()
+    {
+        return $this->belongsTo(\Modules\Inventory\Models\Product\ProductVariant::class, 'product_variant_id');
+    }
 }

@@ -14,6 +14,19 @@ use Modules\Projects\Models\ProjectTimesheet;
 
 class ProjectTimesheetController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:projects.projects.timesheets.view')->only([
+            'index', 'datatable', 'lookupProjects', 'lookupTasks', 'lookupMilestones', 'lookupEmployees',
+        ]);
+        $this->middleware('permission:projects.projects.timesheets.create')->only(['store']);
+        $this->middleware('permission:projects.projects.timesheets.edit')->only(['update']);
+        $this->middleware('permission:projects.projects.timesheets.delete')->only(['destroy']);
+        $this->middleware('permission:projects.projects.timesheets.submit')->only(['submit']);
+        $this->middleware('permission:projects.projects.timesheets.approve')->only(['approve']);
+        $this->middleware('permission:projects.projects.timesheets.reject')->only(['reject']);
+    }
+
     public function index()
     {
         return view('projects.timesheets.index');

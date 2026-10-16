@@ -13,6 +13,18 @@ use Modules\Sales\Models\SalesInvoice;
 
 class SalesCreditNoteController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:sales.credit_notes.view')->only([
+            'index', 'datatable', 'show', 'select2Invoices', 'invoiceLines', 'select2TaxCodes',
+        ]);
+        $this->middleware('permission:sales.credit_notes.create')->only(['create', 'store']);
+        $this->middleware('permission:sales.credit_notes.edit')->only(['edit', 'update']);
+        $this->middleware('permission:sales.credit_notes.delete')->only(['destroy']);
+        $this->middleware('permission:sales.credit_notes.post')->only(['post']);
+        $this->middleware('permission:sales.credit_notes.void')->only(['void']);
+    }
+
     public function index()
     {
         return view('sales.credit_notes.index');

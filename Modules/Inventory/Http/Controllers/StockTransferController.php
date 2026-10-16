@@ -19,7 +19,15 @@ use Modules\Inventory\Exports\StockTransferExport;
 
 class StockTransferController extends Controller
 {
-    public function __construct(private TransferService $svc) { }
+    public function __construct(private TransferService $svc)
+    {
+        $this->middleware('permission:inventory.stock.transfers.view')
+            ->only(['index', 'datatable', 'export', 'fetch_variants', 'fetch_stores', 'fetch_store_variants', 'fetch_store_variant_qty']);
+        $this->middleware('permission:inventory.stock.transfers.create')->only(['create', 'store']);
+        $this->middleware('permission:inventory.stock.transfers.edit')->only(['edit', 'update']);
+        $this->middleware('permission:inventory.stock.transfers.delete')->only(['destroy']);
+        $this->middleware('permission:inventory.stock.transfers.post')->only(['post']);
+    }
 
      /**
      * GET /admin/api/variants?q=abc

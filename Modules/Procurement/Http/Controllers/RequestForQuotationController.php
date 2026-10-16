@@ -139,6 +139,10 @@ class RequestForQuotationController extends Controller
             return response()->json(['message' => 'Only approved requisitions can be converted to RFQ.'], 422);
         }
 
+        if (($req->fulfillment_type ?? 'from_supplier') === 'from_stock') {
+            return response()->json(['message' => 'This requisition is marked for internal stock fulfillment, not supplier sourcing.'], 422);
+        }
+
         $lines = DB::table('proc_purchase_requisition_lines as l')
             ->leftJoin('products as p', 'p.id', '=', 'l.product_id')
             ->leftJoin('units as u', 'u.id', '=', 'l.unit_id')
@@ -703,6 +707,41 @@ class RequestForQuotationController extends Controller
         return response()->json(['message' => 'RFQ closed.']);
     }
 
+    public function cancel($id)
+    {
+        $rfq = DB::table('proc_request_for_quotations')
+            ->whereIn('company_id', current_company_ids())
+            ->where('id', (int)$id)
+            ->whereNull('deleted_at')
+            ->first();
+
+        if (!$rfq) {
+            return response()->json(['message' => 'RFQ not found.'], 404);
+        }
+
+        if (!in_array($rfq->status, ['draft', 'sent', 'closed'])) {
+            return response()->json(['message' => 'Only draft, sent, or closed RFQs can be cancelled.'], 422);
+        }
+
+        DB::table('proc_request_for_quotations')
+            ->where('id', $rfq->id)
+            ->update([
+                'status' => 'cancelled',
+                'updated_at' => now(),
+            ]);
+
+        $this->auditLog(
+            'procurement.rfqs',
+            'cancel',
+            'RequestForQuotation',
+            (int)$rfq->id,
+            'RFQ cancelled',
+            ['rfq_no' => $rfq->rfq_no, 'old_status' => $rfq->status]
+        );
+
+        return response()->json(['message' => 'RFQ cancelled.']);
+    }
+
     public function award($id)
     {
         $rfq = DB::table('proc_request_for_quotations')
@@ -747,6 +786,7 @@ class RequestForQuotationController extends Controller
         $rows = DB::table('proc_purchase_requisitions')
             ->whereIn('company_id', current_company_ids())
             ->where('status', 'approved')
+            ->where('fulfillment_type', 'from_supplier')
             ->whereNull('deleted_at')
             ->when($q !== '', function ($x) use ($q) {
                 $x->where(function ($w) use ($q) {

@@ -11,6 +11,22 @@ use DataTables;
 
 class CompanyController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.master_data.companies.view|core.parameters.companies.view')
+            ->only(['select2', 'index']);
+        $this->middleware('permission:core.master_data.companies.create')->only(['store']);
+        $this->middleware('permission:core.master_data.companies.edit')->only(['edit', 'update']);
+        $this->middleware('permission:core.master_data.companies.delete')->only(['destroy', 'bulkDelete']);
+
+        $this->middleware('permission:core.master_data.departments.view|core.parameters.departments.view')
+            ->only(['DepartmentsIndex', 'departmentsDatatable']);
+        $this->middleware('permission:core.master_data.departments.create')->only(['storeDepartment']);
+        $this->middleware('permission:core.master_data.departments.edit')->only(['editDepartment', 'updateDepartment']);
+        $this->middleware('permission:core.master_data.departments.delete')
+            ->only(['destroyDepartment', 'bulkDeleteDepartment']);
+    }
+
     /**
      * Central audit helper (same style as your inventory controller)
      */

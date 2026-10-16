@@ -14,15 +14,27 @@ use Modules\Document\Models\DocumentAudit;
 use Modules\Document\Models\DocumentCategory;
 use Modules\Document\Models\DocumentType;
 
-#[PermissionMiddleware('documents.view.index')]
-#[PermissionMiddleware('documents.create')]
-#[PermissionMiddleware('documents.store')]
-#[PermissionMiddleware('documents.edit')]
-#[PermissionMiddleware('documents.delete')]
-#[PermissionMiddleware('documents.preview')]
-
 class DocumentController extends Controller
 {
+    /**
+     * These were previously declared as PHP attributes
+     * (#[PermissionMiddleware(...)]) on the class, which looks like
+     * protection but does nothing - nothing in this app reflects on
+     * controller attributes, so store/update/destroy etc. had zero backend
+     * authorization. Real constructor middleware, matching the pattern
+     * used everywhere else in the app.
+     */
+    public function __construct()
+    {
+        $this->middleware('permission:documents.view.index')->only(['index', 'show', 'rowTemplate']);
+        $this->middleware('permission:documents.create')->only(['store']);
+        $this->middleware('permission:documents.edit')->only(['update']);
+        $this->middleware('permission:documents.delete')->only(['destroy']);
+        $this->middleware('permission:documents.preview')->only(['preview']);
+        $this->middleware('permission:documents.download')->only(['download']);
+        $this->middleware('permission:documents.audit.view')->only(['auditData']);
+    }
+
 
     public function index(Request $request)
     {

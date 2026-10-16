@@ -3,6 +3,7 @@
   $isDraft = $status === 'draft';
   $isSent = $status === 'sent';
   $isClosed = $status === 'closed';
+  $canCancel = in_array($status, ['draft', 'sent', 'closed']);
 @endphp
 
 <div class="btn-group btn-group-sm">
@@ -55,6 +56,14 @@
     @if($isDraft)
       <button class="btn btn-outline-danger btn-del-rfq" data-id="{{ $json['id'] }}" title="Delete">
         <i class="fas fa-trash"></i>
+      </button>
+    @endif
+  @endcan
+
+  @can('procurement.rfqs.cancel')
+    @if($canCancel)
+      <button class="btn btn-outline-danger btn-cancel-rfq" data-id="{{ $json['id'] }}" title="Cancel">
+        <i class="fas fa-ban"></i>
       </button>
     @endif
   @endcan

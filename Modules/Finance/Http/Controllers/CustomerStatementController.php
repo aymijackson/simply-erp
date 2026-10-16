@@ -8,6 +8,12 @@ use Illuminate\Support\Facades\DB;
 
 class CustomerStatementController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:finance.customer_statement.view')
+            ->only(['index', 'customers', 'summary', 'rows']);
+    }
+
     public function index(Request $request)
     {
         $initialCustomer = null;

@@ -153,15 +153,21 @@
     </a>
     <div id="collapseDashboardVariants" class="collapse" data-bs-parent="#accordionSidebar">
       <div class="bg-white py-2 collapse-inner rounded">
+        @can('core.dashboard.ceo.view')
         <a class="collapse-item" href="{{ route('admin.dashboard.ceo') }}">
           <i class="fas fa-chalkboard"></i><span>CEO Dashboard</span>
         </a>
+        @endcan
+        @can('core.dashboard.cfo.view')
         <a class="collapse-item" href="{{ route('admin.dashboard.cfo') }}">
           <i class="fas fa-coins"></i><span>CFO Dashboard</span>
         </a>
+        @endcan
+        @can('core.dashboard.coo.view')
         <a class="collapse-item" href="{{ route('admin.dashboard.coo') }}">
           <i class="fas fa-industry"></i><span>COO Dashboard</span>
         </a>
+        @endcan
         <a class="collapse-item" href="{{ route('admin.control_center') }}">
           <i class="fas fa-satellite-dish"></i><span>Control Center</span>
         </a>
@@ -310,8 +316,7 @@
     @canany([
       'sales.orders.view',
       'sales.delivery.view',
-      'sales.delivery.create',
-      'sales.delivery.store',
+      'sales.deliveries.create',
       'sales.invoices.view',
       'sales.payments.view',
       'sales.credit_notes.view'
@@ -366,11 +371,11 @@
                 <i class="fas fa-truck"></i><span>Delivery Notes</span>
               </a>
             @endcan
-            @canany(['sales.delivery.create','sales.delivery.store'])
+            @can('sales.deliveries.create')
               <a class="collapse-item" href="{{ route('admin.sales.deliveries.create') }}">
                 <i class="fas fa-plus"></i><span>Create Delivery Note</span>
               </a>
-            @endcanany
+            @endcan
             @can('sales.invoices.view')
               <a class="collapse-item" href="{{ route('admin.sales.invoices.index') }}">
                 <i class="fas fa-file-invoice-dollar"></i><span>Invoices</span>
@@ -387,9 +392,11 @@
               </a>
             @endcan
 
+            @can('core.help.view')
             <a class="collapse-item" href="{{ route('admin.help.sales-module') }}">
               <i class="fas fa-book"></i><span>Sales Guide</span>
             </a>
+            @endcan
           </div>
         </div>
       </li>
@@ -420,9 +427,10 @@
     @canany([
         'procurement.requisitions.view',
         'procurement.rfqs.view',
-        'procurement.quotations.view',
+        'procurement.supplier_quotations.view',
         'procurement.purchase_orders.view',
-        'procurement.goods_receipts.view'
+        'procurement.goods_receipts.view',
+        'procurement.department_budgets.view'
     ])
       <div class="sidebar-heading">Procurement</div>
       <li class="nav-item">
@@ -454,6 +462,11 @@
             @can('procurement.goods_receipts.view')
             <a class="collapse-item" href="{{ route('admin.procurement.goods_receipts.index') }}">
                 <i class="fas fa-truck-loading me-2"></i> Goods Receipts
+            </a>
+            @endcan
+            @can('procurement.department_budgets.view')
+            <a class="collapse-item" href="{{ route('admin.procurement.department_budgets.index') }}">
+                <i class="fas fa-wallet me-2"></i> Department Budgets
             </a>
             @endcan
             @can('procurement.guide.view')
@@ -687,9 +700,11 @@
               <a class="collapse-item" href="{{ route('admin.inventory.returns.supplier.index') }}">
                 <i class="fas fa-truck-loading"></i><span>Supplier Returns</span>
               </a>
+              @can('core.supplier_analytics.view')
               <a class="collapse-item" href="{{ route('admin.supplier_analytics.index') }}">
                 <i class="fas fa-chart-bar"></i><span>Supp-Ret. Analytics</span>
               </a>
+              @endcan
             @endcan
           </div>
         </div>
@@ -1534,20 +1549,22 @@
       </a>
       <div id="collapseSettings" class="collapse" data-bs-parent="#accordionSidebar">
         <div class="bg-white py-2 collapse-inner rounded">
-          @can('core.master_data.customers.view')
+          @can('core.settings.view')
             <a class="collapse-item" href="{{ route('admin.settings.index') }}">
               <i class="fas fa-sliders-h"></i><span>All Settings</span>
             </a>
           @endcan
-          @can('core.master_data.companies.view')
+          @can('core.settings.view')
             <a class="collapse-item" href="{{ route('admin.setting_groups.index') }}">
               <i class="fas fa-layer-group"></i><span>Setting Groups</span>
             </a>
           @endcan
+          @can('core.workflows.view')
           <a class="collapse-item" href="{{ route('admin.workflows.index') }}">
               <i class="fas fa-random"></i>
               <span>Workflow Automation</span>
           </a>
+          @endcan
           @can('finance.data_flush.view')
             <a class="collapse-item" href="{{ route('admin.finance.data_flush.index') }}">
               <i class="fas fa-broom me-1 text-danger"></i><span class="text-danger">Flush Finance Data </span>

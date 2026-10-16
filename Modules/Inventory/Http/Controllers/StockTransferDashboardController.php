@@ -13,6 +13,12 @@ use Modules\Inventory\Exports\StockTransferDashboardExport;
 
 class StockTransferDashboardController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:inventory.stock.transfers.dashboard.view')->only(['index', 'data']);
+        $this->middleware('permission:inventory.stock.transfers.dashboard.export')->only(['export']);
+    }
+
     public function index()
     {
         return view('inventory.stock.transfers.dashboard.index', [

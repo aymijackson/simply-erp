@@ -15,6 +15,15 @@ use Modules\Projects\Models\ProjectTask;
 
 class ProjectBudgetController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:projects.projects.budgets.view')
+            ->only(['index', 'datatable', 'lines', 'lookupProjects', 'lookupTasks', 'lookupMilestones']);
+        $this->middleware('permission:projects.projects.budgets.create')->only(['store']);
+        $this->middleware('permission:projects.projects.budgets.edit')->only(['update']);
+        $this->middleware('permission:projects.projects.budgets.delete')->only(['destroy']);
+    }
+
     public function index()
     {
         return view('projects.budgets.index');

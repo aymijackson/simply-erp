@@ -16,6 +16,13 @@ use Yajra\DataTables\Facades\DataTables;
 
 class StockAdjustmentController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:inventory.stock.adjustments.view')
+            ->only(['index', 'datatable', 'create', 'fetchVariants']);
+        $this->middleware('permission:inventory.stock.adjustments.create')->only(['store']);
+    }
+
     public function index()
     {
         return view('inventory.stock.adjustments.index');

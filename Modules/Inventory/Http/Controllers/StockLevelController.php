@@ -10,6 +10,13 @@ use Illuminate\Http\Request;
 
 class StockLevelController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:inventory.stock.levels.view')->only(['index', 'datatable', 'totals']);
+        $this->middleware('permission:inventory.stock.levels.low.view')
+            ->only(['lowStockLevelsIndex', 'lowStockLevelsDatatable']);
+    }
+
     /* blade page */
     public function index()
     {

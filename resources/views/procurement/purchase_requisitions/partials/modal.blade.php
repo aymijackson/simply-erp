@@ -45,12 +45,40 @@
               <input type="text" class="form-control" id="reference" placeholder="Internal ref...">
             </div>
 
+            <div class="col-lg-3 col-md-6">
+              <label class="text-muted small">Department</label>
+              <select class="form-control" id="department_id">
+                <option value="">-- None --</option>
+                @foreach($departments ?? [] as $dept)
+                  <option value="{{ $dept->id }}">{{ $dept->name }}</option>
+                @endforeach
+              </select>
+            </div>
+
+            <div class="col-lg-3 col-md-6">
+              <label class="text-muted small">Fulfillment <span class="text-danger">*</span></label>
+              <select class="form-control" id="fulfillment_type">
+                <option value="from_supplier" selected>From Supplier (purchase)</option>
+                <option value="from_stock">From Stock (internal issue)</option>
+              </select>
+            </div>
+
+            <div class="col-lg-3 col-md-6 d-none" id="fromStoreWrap">
+              <label class="text-muted small">Source Store <span class="text-danger">*</span></label>
+              <select class="form-control" id="from_store_id" style="width:100%"></select>
+            </div>
+
             <div class="col-12">
               <label class="text-muted small">Notes</label>
               <textarea class="form-control" id="notes" rows="2" placeholder="Optional..."></textarea>
             </div>
 
             <div class="col-12">
+              <div class="alert alert-info d-none mb-2" id="fromStockHint">
+                <i class="fas fa-info-circle me-1"></i>
+                Each line needs a specific product variant - stock is issued at variant level, not product level.
+              </div>
+
               <div class="d-flex justify-content-between align-items-center mt-2 mb-2">
                 <h6 class="mb-0">Requisition Lines</h6>
                 <button type="button" class="btn btn-outline-primary btn-sm" id="addLineBtn">
@@ -63,6 +91,7 @@
                   <thead class="bg-light">
                     <tr>
                       <th class="col-product">Product</th>
+                      <th class="col-variant d-none">Variant</th>
                       <th class="col-description">Description</th>
                       <th class="col-unit">Unit</th>
                       <th class="col-qty text-end">Qty</th>

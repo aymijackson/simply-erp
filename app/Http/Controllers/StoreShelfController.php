@@ -10,6 +10,14 @@ use Yajra\DataTables\Facades\DataTables;
 
 class StoreShelfController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.storage.shelves.view')->only(['index', 'list']);
+        $this->middleware('permission:core.storage.shelves.create')->only(['store']);
+        $this->middleware('permission:core.storage.shelves.edit')->only(['edit', 'update']);
+        $this->middleware('permission:core.storage.shelves.delete')->only(['destroy', 'bulkDelete']);
+    }
+
     public function index()
     {
         $stores = LocationStore::orderBy('name')->get(['id', 'name']);

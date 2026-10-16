@@ -7,6 +7,11 @@ use Illuminate\Support\Facades\Schema;
 
 class CooDashboardController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.dashboard.coo.view');
+    }
+
     public function index()
     {
         $companyId = auth()->user()->company_id ?? 1;

@@ -11,6 +11,13 @@ use Illuminate\Support\Facades\Validator;
 
 class SettingController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.settings.view')->only(['index', 'datatable', 'show']);
+        $this->middleware('permission:core.settings.manage')
+            ->only(['store', 'update', 'destroy', 'bulkDelete', 'upload']);
+    }
+
     public function index(Request $request)
     {
         $modules = SettingGroup::query()

@@ -8,6 +8,14 @@ use Modules\Finance\Models\FinanceAccountType as AccountType;
 
 class AccountTypeController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:finance.account_type.view')->only(['index', 'datatable', 'show']);
+        $this->middleware('permission:finance.account_type.create')->only(['store']);
+        $this->middleware('permission:finance.account_type.edit')->only(['update']);
+        $this->middleware('permission:finance.account_type.delete')->only(['destroy']);
+    }
+
     public function index()
     {
         return view('finance.accounts.types.index');

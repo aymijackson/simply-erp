@@ -10,6 +10,14 @@ use Yajra\DataTables\Facades\DataTables;
 
 class LocationBlockController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.locations.blocks.view')->only(['index', 'datatable']);
+        $this->middleware('permission:core.locations.blocks.create')->only(['store']);
+        $this->middleware('permission:core.locations.blocks.edit')->only(['edit', 'update']);
+        $this->middleware('permission:core.locations.blocks.delete')->only(['destroy', 'bulkDelete']);
+    }
+
     public function index()
     {
         $locations = Location::orderBy('name')->get(['id', 'name']);

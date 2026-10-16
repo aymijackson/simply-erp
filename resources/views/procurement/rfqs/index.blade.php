@@ -605,7 +605,7 @@ $(document).on('click', '.btn-view-rfq', function(){
         { key: 'sent',    label: 'Sent',    reached: statusLc !== 'draft' },
         { key: 'closed',  label: 'Closed',  reached: ['closed', 'awarded'].includes(statusLc) },
         { key: 'awarded', label: 'Awarded', reached: statusLc === 'awarded' },
-      ], null);
+      ], statusLc === 'cancelled' ? 'Cancelled' : null);
 
       let linesHtml = '';
       if(!lines.length){
@@ -699,6 +699,17 @@ $(document).on('click', '.btn-award-rfq', function(){
       $.post(`${baseUrl}/${id}/award`)
         .done(res=>{ toastOk(res.message || 'Awarded'); refreshDT(); })
         .fail(xhr=> toastErr(xhr?.responseJSON?.message || 'Award failed.'));
+    });
+});
+
+$(document).on('click', '.btn-cancel-rfq', function(){
+  const id = $(this).data('id');
+  confirmBox({title:'Cancel RFQ?', text:'This permanently cancels the RFQ. It cannot be un-cancelled.'})
+    .then(r=>{
+      if(!r.isConfirmed) return;
+      $.post(`${baseUrl}/${id}/cancel`)
+        .done(res=>{ toastOk(res.message || 'Cancelled'); refreshDT(); })
+        .fail(xhr=> toastErr(xhr?.responseJSON?.message || 'Cancel failed.'));
     });
 });
 

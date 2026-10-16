@@ -16,6 +16,19 @@ use Modules\Projects\Models\ProjectTimesheet;
 
 class ProjectInvoiceController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:projects.projects.invoices.view')->only([
+            'index', 'datatable', 'lines',
+            'lookupProjects', 'lookupTasks', 'lookupMilestones', 'lookupBillableTimesheets',
+        ]);
+        $this->middleware('permission:projects.projects.invoices.create')->only(['store']);
+        $this->middleware('permission:projects.projects.invoices.edit')->only(['update']);
+        $this->middleware('permission:projects.projects.invoices.delete')->only(['destroy']);
+        $this->middleware('permission:projects.projects.invoices.post')->only(['post']);
+        $this->middleware('permission:projects.projects.invoices.void')->only(['void']);
+    }
+
     public function index()
     {
         return view('projects.invoices.index');

@@ -11,6 +11,15 @@ use Modules\Projects\Models\ProjectMilestone;
 
 class ProjectMilestoneController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:projects.projects.milestones.view')
+            ->only(['index', 'datatable', 'lookupProjects', 'lookupOwners']);
+        $this->middleware('permission:projects.projects.milestones.create')->only(['store']);
+        $this->middleware('permission:projects.projects.milestones.edit')->only(['update']);
+        $this->middleware('permission:projects.projects.milestones.delete')->only(['destroy']);
+    }
+
     public function index()
     {
         return view('projects.milestones.index');

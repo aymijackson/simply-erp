@@ -9,6 +9,20 @@ use Illuminate\Support\Facades\Validator;
 
 class ExpensesController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:finance.expenses.view')->only([
+            'index', 'datatable', 'show',
+            'select2Suppliers', 'select2Categories', 'select2Currencies',
+            'select2BankAccounts', 'select2PayableAccounts', 'select2GLAccounts', 'select2TaxCodes',
+        ]);
+        $this->middleware('permission:finance.expenses.create')->only(['store']);
+        $this->middleware('permission:finance.expenses.edit')->only(['update']);
+        $this->middleware('permission:finance.expenses.delete')->only(['destroy']);
+        $this->middleware('permission:finance.expenses.post')->only(['post']);
+        $this->middleware('permission:finance.expenses.void')->only(['void']);
+    }
+
     public function index()
     {
         return view('finance.expenses.index');

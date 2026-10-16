@@ -12,7 +12,12 @@ class PurchaseRequisitionController extends Controller
 {
     public function index()
     {
-        return view('procurement.purchase_requisitions.index');
+        $departments = DB::table('departments')
+            ->whereIn('company_id', current_company_ids())
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        return view('procurement.purchase_requisitions.index', compact('departments'));
     }
 
     public function datatable(Request $request)
@@ -30,6 +35,10 @@ class PurchaseRequisitionController extends Controller
 
         if ($request->filled('priority')) {
             $q->where('pr.priority', $request->priority);
+        }
+
+        if ($request->filled('fulfillment_type')) {
+            $q->where('pr.fulfillment_type', $request->fulfillment_type);
         }
 
         if ($request->filled('date_from')) {
@@ -67,8 +76,9 @@ class PurchaseRequisitionController extends Controller
             3 => 'pr.needed_by_date',
             4 => 'pr.priority',
             5 => 'pr.status',
-            6 => 'u.name',
-            7 => 'pr.total_amount',
+            // 6 = fulfillment_type (not orderable)
+            7 => 'u.name',
+            8 => 'pr.total_amount',
         ];
 
         $q->select([
@@ -80,6 +90,8 @@ class PurchaseRequisitionController extends Controller
             'pr.status',
             'pr.reference',
             'pr.total_amount',
+            'pr.fulfillment_type',
+            'pr.stock_issue_id',
             'u.name as requested_by_name',
         ]);
 
@@ -100,6 +112,8 @@ class PurchaseRequisitionController extends Controller
                 'priority'         => $r->priority,
                 'status'           => $r->status,
                 'reference'        => $r->reference,
+                'fulfillment_type' => $r->fulfillment_type,
+                'stock_issue_id'   => $r->stock_issue_id,
             ];
 
             return [
@@ -109,6 +123,7 @@ class PurchaseRequisitionController extends Controller
                 'needed_by_date'   => e($r->needed_by_date ?? '—'),
                 'priority'         => $this->priorityBadge($r->priority),
                 'status'           => $this->statusBadge($r->status),
+                'fulfillment_type' => $this->fulfillmentBadge($r->fulfillment_type),
                 'requested_by'     => e($r->requested_by_name ?? '—'),
                 'total_amount'     => number_format((float) $r->total_amount, 2),
                 'actions'          => view('procurement.purchase_requisitions.partials.actions', ['json' => $json])->render(),
@@ -135,10 +150,15 @@ class PurchaseRequisitionController extends Controller
             return response()->json(['message' => 'Requisition not found.'], 404);
         }
 
+        $fromStoreName = $row->from_store_id
+            ? DB::table('location_stores')->where('id', $row->from_store_id)->value('name')
+            : null;
+
         $lines = DB::table('proc_purchase_requisition_lines as l')
             ->leftJoin('products as p', 'p.id', '=', 'l.product_id')
             ->leftJoin('units as u', 'u.id', '=', 'l.unit_id')
             ->leftJoin('finance_tax_codes as tc', 'tc.id', '=', 'l.tax_code_id')
+            ->leftJoin('product_variants as pv', 'pv.id', '=', 'l.product_variant_id')
             ->where('l.purchase_requisition_id', $row->id)
             ->orderBy('l.id')
             ->get([
@@ -149,6 +169,7 @@ class PurchaseRequisitionController extends Controller
                 'u.symbol as unit_symbol',
                 'tc.name as tax_code_name',
                 'tc.code as tax_code_code',
+                'pv.sku as variant_sku',
             ])
             ->map(function ($x) {
                 return [
@@ -169,6 +190,8 @@ class PurchaseRequisitionController extends Controller
                     'location_id'         => $x->location_id,
                     'store_id'            => $x->store_id,
                     'memo'                => $x->memo,
+                    'product_variant_id'  => $x->product_variant_id,
+                    'variant_label'       => $x->variant_sku,
                 ];
             })->values();
 
@@ -185,6 +208,11 @@ class PurchaseRequisitionController extends Controller
                 'subtotal'         => (float) $row->subtotal,
                 'tax_total'        => (float) $row->tax_total,
                 'total_amount'     => (float) $row->total_amount,
+                'department_id'    => $row->department_id,
+                'fulfillment_type' => $row->fulfillment_type,
+                'from_store_id'    => $row->from_store_id,
+                'from_store_label' => $fromStoreName,
+                'stock_issue_id'   => $row->stock_issue_id,
             ],
             'lines' => $lines,
         ]);
@@ -195,6 +223,9 @@ class PurchaseRequisitionController extends Controller
         $row = DB::table('proc_purchase_requisitions as pr')
             ->leftJoin('users as u1', 'u1.id', '=', 'pr.requested_by')
             ->leftJoin('users as u2', 'u2.id', '=', 'pr.approved_by')
+            ->leftJoin('departments as d', 'd.id', '=', 'pr.department_id')
+            ->leftJoin('location_stores as ls', 'ls.id', '=', 'pr.from_store_id')
+            ->leftJoin('stock_issues as si', 'si.id', '=', 'pr.stock_issue_id')
             ->whereIn('pr.company_id', current_company_ids())
             ->where('pr.id', (int) $id)
             ->whereNull('pr.deleted_at')
@@ -202,6 +233,10 @@ class PurchaseRequisitionController extends Controller
                 'pr.*',
                 'u1.name as requested_by_name',
                 'u2.name as approved_by_name',
+                'd.name as department_name',
+                'ls.name as from_store_name',
+                'si.issue_no as stock_issue_no',
+                'si.status as stock_issue_status',
             ]);
 
         if (!$row) {
@@ -212,6 +247,7 @@ class PurchaseRequisitionController extends Controller
             ->leftJoin('products as p', 'p.id', '=', 'l.product_id')
             ->leftJoin('units as u', 'u.id', '=', 'l.unit_id')
             ->leftJoin('finance_tax_codes as tc', 'tc.id', '=', 'l.tax_code_id')
+            ->leftJoin('product_variants as pv', 'pv.id', '=', 'l.product_variant_id')
             ->where('l.purchase_requisition_id', $row->id)
             ->orderBy('l.id')
             ->get([
@@ -222,6 +258,7 @@ class PurchaseRequisitionController extends Controller
                 'u.symbol as unit_symbol',
                 'tc.name as tax_code_name',
                 'tc.code as tax_code_code',
+                'pv.sku as variant_sku',
             ]);
 
         $this->auditLog(
@@ -235,21 +272,27 @@ class PurchaseRequisitionController extends Controller
 
         return response()->json([
             'header' => [
-                'id'               => $row->id,
-                'requisition_no'   => $row->requisition_no,
-                'requisition_date' => $row->requisition_date,
-                'needed_by_date'   => $row->needed_by_date,
-                'priority'         => $row->priority,
-                'status'           => $row->status,
-                'reference'        => $row->reference,
-                'notes'            => $row->notes,
-                'subtotal'         => (float) $row->subtotal,
-                'tax_total'        => (float) $row->tax_total,
-                'total_amount'     => (float) $row->total_amount,
-                'requested_by'     => $row->requested_by_name,
-                'approved_by'      => $row->approved_by_name,
-                'approved_at'      => $row->approved_at,
-                'created_at'       => $row->created_at,
+                'id'                   => $row->id,
+                'requisition_no'       => $row->requisition_no,
+                'requisition_date'     => $row->requisition_date,
+                'needed_by_date'       => $row->needed_by_date,
+                'priority'             => $row->priority,
+                'status'               => $row->status,
+                'reference'            => $row->reference,
+                'notes'                => $row->notes,
+                'subtotal'             => (float) $row->subtotal,
+                'tax_total'            => (float) $row->tax_total,
+                'total_amount'         => (float) $row->total_amount,
+                'requested_by'         => $row->requested_by_name,
+                'approved_by'          => $row->approved_by_name,
+                'approved_at'          => $row->approved_at,
+                'created_at'           => $row->created_at,
+                'department'           => $row->department_name,
+                'fulfillment_type'     => $row->fulfillment_type,
+                'from_store'           => $row->from_store_name,
+                'stock_issue_no'       => $row->stock_issue_no,
+                'stock_issue_id'       => $row->stock_issue_id,
+                'stock_issue_status'   => $row->stock_issue_status,
             ],
             'lines' => $lines,
         ]);
@@ -318,7 +361,7 @@ class PurchaseRequisitionController extends Controller
                 'requisition_no'   => $this->generateReqNo($companyId),
                 'requisition_date' => $data['header']['requisition_date'],
                 'needed_by_date'   => $data['header']['needed_by_date'],
-                'department_id'    => null,
+                'department_id'    => $data['header']['department_id'],
                 'requested_by'     => $userId,
                 'priority'         => $data['header']['priority'],
                 'status'           => 'draft',
@@ -327,6 +370,8 @@ class PurchaseRequisitionController extends Controller
                 'subtotal'         => 0,
                 'tax_total'        => 0,
                 'total_amount'     => 0,
+                'fulfillment_type' => $data['header']['fulfillment_type'],
+                'from_store_id'    => $data['header']['from_store_id'],
                 'created_at'       => now(),
                 'updated_at'       => now(),
             ]);
@@ -387,6 +432,9 @@ class PurchaseRequisitionController extends Controller
                     'priority'         => $data['header']['priority'],
                     'reference'        => $data['header']['reference'],
                     'notes'            => $data['header']['notes'],
+                    'department_id'    => $data['header']['department_id'],
+                    'fulfillment_type' => $data['header']['fulfillment_type'],
+                    'from_store_id'    => $data['header']['from_store_id'],
                     'updated_at'       => now(),
                 ]);
 
@@ -567,6 +615,159 @@ class PurchaseRequisitionController extends Controller
         return response()->json(['message' => 'Purchase Requisition rejected.']);
     }
 
+    /**
+     * Fulfill an approved from_stock requisition by issuing the requested
+     * qty directly out of Inventory - creates a draft Stock Issue (the
+     * normal approve -> post flow + stock-availability check still happens
+     * in Inventory, this just wires the two modules together) and links it
+     * back so the requisition can't be fulfilled twice.
+     */
+    public function fulfillFromStock($id)
+    {
+        $row = DB::table('proc_purchase_requisitions')
+            ->whereIn('company_id', current_company_ids())
+            ->where('id', (int) $id)
+            ->whereNull('deleted_at')
+            ->first();
+
+        if (!$row) {
+            return response()->json(['message' => 'Requisition not found.'], 404);
+        }
+
+        if ($row->status !== 'approved') {
+            return response()->json(['message' => 'Only approved requisitions can be fulfilled.'], 422);
+        }
+
+        if ($row->fulfillment_type !== 'from_stock') {
+            return response()->json(['message' => 'This requisition is marked for supplier purchase, not stock fulfillment.'], 422);
+        }
+
+        if ($row->stock_issue_id) {
+            return response()->json(['message' => 'This requisition has already been fulfilled from stock.'], 422);
+        }
+
+        if (!$row->from_store_id) {
+            return response()->json(['message' => 'No source store is set on this requisition.'], 422);
+        }
+
+        $lines = DB::table('proc_purchase_requisition_lines')
+            ->where('purchase_requisition_id', $row->id)
+            ->get(['id', 'product_variant_id', 'qty']);
+
+        $missing = $lines->filter(fn ($l) => empty($l->product_variant_id));
+        if ($missing->isNotEmpty()) {
+            return response()->json([
+                'message' => 'Every line needs a specific product variant before this can be fulfilled from stock. Edit the requisition and set them first.',
+            ], 422);
+        }
+
+        $issue = DB::transaction(function () use ($row, $lines) {
+            $issueNo = $this->nextStockIssueNumber();
+
+            $issueId = DB::table('stock_issues')->insertGetId([
+                'issue_no'      => $issueNo,
+                'from_store_id' => $row->from_store_id,
+                'reference'     => $row->requisition_no,
+                'reason'        => 'Fulfillment of Purchase Requisition ' . $row->requisition_no,
+                'issue_date'    => now()->toDateString(),
+                'status'        => 'draft',
+                'issue_type'    => 'requisition',
+                'requested_by'  => $row->requested_by,
+                'created_at'    => now(),
+                'updated_at'    => now(),
+            ]);
+
+            $lineRows = $lines->map(fn ($l) => [
+                'stock_issue_id'      => $issueId,
+                'product_variant_id'  => $l->product_variant_id,
+                'qty'                 => $l->qty,
+                'unit_cost'           => null,
+                'value'               => 0,
+                'created_at'          => now(),
+                'updated_at'          => now(),
+            ])->values()->all();
+
+            DB::table('stock_issue_lines')->insert($lineRows);
+
+            DB::table('proc_purchase_requisitions')
+                ->where('id', $row->id)
+                ->update([
+                    'status'         => 'converted',
+                    'stock_issue_id' => $issueId,
+                    'updated_at'     => now(),
+                ]);
+
+            return ['id' => $issueId, 'issue_no' => $issueNo];
+        });
+
+        $this->auditLog(
+            'procurement.requisitions',
+            'fulfill_from_stock',
+            'PurchaseRequisition',
+            (int) $row->id,
+            'Purchase Requisition fulfilled from stock',
+            ['requisition_no' => $row->requisition_no, 'stock_issue_id' => $issue['id'], 'stock_issue_no' => $issue['issue_no']]
+        );
+
+        return response()->json([
+            'message'        => "Stock Issue {$issue['issue_no']} created (draft). Approve and post it in Inventory \u{2192} Stock Issues to move the stock.",
+            'stock_issue_id' => $issue['id'],
+        ]);
+    }
+
+    private function nextStockIssueNumber(): string
+    {
+        $prefix = 'RIS';
+
+        $latest = DB::table('stock_issues')
+            ->where('issue_no', 'like', $prefix . '-%')
+            ->orderByDesc('id')
+            ->value('issue_no');
+
+        $lastSeq = 0;
+        if ($latest) {
+            $parts = explode('-', $latest);
+            $lastSeq = (int) end($parts);
+        }
+
+        return $prefix . '-' . str_pad((string) ($lastSeq + 1), 5, '0', STR_PAD_LEFT);
+    }
+
+    public function cancel($id)
+    {
+        $row = DB::table('proc_purchase_requisitions')
+            ->whereIn('company_id', current_company_ids())
+            ->where('id', (int) $id)
+            ->whereNull('deleted_at')
+            ->first();
+
+        if (!$row) {
+            return response()->json(['message' => 'Requisition not found.'], 404);
+        }
+
+        if (!in_array($row->status, ['draft', 'submitted', 'approved'])) {
+            return response()->json(['message' => 'Only draft, submitted, or approved requisitions can be cancelled.'], 422);
+        }
+
+        DB::table('proc_purchase_requisitions')
+            ->where('id', (int) $id)
+            ->update([
+                'status'     => 'cancelled',
+                'updated_at' => now(),
+            ]);
+
+        $this->auditLog(
+            'procurement.requisitions',
+            'cancel',
+            'PurchaseRequisition',
+            (int) $id,
+            'Purchase Requisition cancelled',
+            ['requisition_no' => $row->requisition_no, 'old_status' => $row->status]
+        );
+
+        return response()->json(['message' => 'Purchase Requisition cancelled.']);
+    }
+
     public function select2Products(Request $request)
     {
         $q = trim((string) $request->get('q', ''));
@@ -586,6 +787,26 @@ class PurchaseRequisitionController extends Controller
             'results' => $rows->map(fn ($r) => [
                 'id'   => $r->id,
                 'text' => trim(($r->product_code ? $r->product_code . ' - ' : '') . $r->product_name),
+            ])->values(),
+        ]);
+    }
+
+    public function select2ProductVariants(Request $request)
+    {
+        $productId = $request->integer('product_id');
+        $q = trim((string) $request->get('q', ''));
+
+        $rows = DB::table('product_variants as pv')
+            ->when($productId, fn ($x) => $x->where('pv.product_id', $productId))
+            ->when($q !== '', fn ($x) => $x->where('pv.sku', 'like', "%{$q}%"))
+            ->orderBy('pv.sku')
+            ->limit(30)
+            ->get(['pv.id', 'pv.sku', 'pv.item_type']);
+
+        return response()->json([
+            'results' => $rows->map(fn ($r) => [
+                'id'   => $r->id,
+                'text' => $r->sku . ($r->item_type ? ' (' . strtoupper($r->item_type) . ')' : ''),
             ])->values(),
         ]);
     }
@@ -673,12 +894,13 @@ class PurchaseRequisitionController extends Controller
     {
         $q = trim((string) $request->get('q', ''));
 
-        $rows = DB::table('location_stores')
-            ->whereIn('company_id', current_company_ids())
-            ->when($q !== '', fn ($x) => $x->where('name', 'like', "%{$q}%"))
-            ->orderBy('name')
+        $rows = DB::table('location_stores as ls')
+            ->join('locations as loc', 'loc.id', '=', 'ls.location_id')
+            ->whereIn('loc.company_id', current_company_ids())
+            ->when($q !== '', fn ($x) => $x->where('ls.name', 'like', "%{$q}%"))
+            ->orderBy('ls.name')
             ->limit(30)
-            ->get(['id', 'name']);
+            ->get(['ls.id', 'ls.name']);
 
         return response()->json([
             'results' => $rows->map(fn ($r) => [
@@ -696,9 +918,13 @@ class PurchaseRequisitionController extends Controller
             'priority'         => ['required', 'in:low,normal,high,urgent'],
             'reference'        => ['nullable', 'string', 'max:100'],
             'notes'            => ['nullable', 'string'],
+            'department_id'    => ['nullable', 'integer', 'exists:departments,id'],
+            'fulfillment_type' => ['required', 'in:from_supplier,from_stock'],
+            'from_store_id'    => ['nullable', 'integer', 'exists:location_stores,id'],
 
             'lines'                        => ['required', 'array', 'min:1'],
             'lines.*.product_id'          => ['nullable', 'integer', 'exists:products,id'],
+            'lines.*.product_variant_id'  => ['nullable', 'integer', 'exists:product_variants,id'],
             'lines.*.description'         => ['nullable', 'string', 'max:255'],
             'lines.*.unit_id'             => ['nullable', 'integer', 'exists:units,id'],
             'lines.*.qty'                 => ['required', 'numeric', 'min:0.0001'],
@@ -710,12 +936,31 @@ class PurchaseRequisitionController extends Controller
             'lines.*.memo'                => ['nullable', 'string', 'max:255'],
         ])->validate();
 
+        if ($v['fulfillment_type'] === 'from_stock') {
+            if (empty($v['from_store_id'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'from_store_id' => 'Select a source store to issue stock from.',
+                ]);
+            }
+
+            foreach ($v['lines'] as $i => $ln) {
+                if (empty($ln['product_variant_id'])) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        "lines.{$i}.product_variant_id" => 'Each line needs a specific product variant to fulfill from stock.',
+                    ]);
+                }
+            }
+        }
+
         $header = [
             'requisition_date' => $v['requisition_date'],
             'needed_by_date'   => $v['needed_by_date'] ?? null,
             'priority'         => $v['priority'],
             'reference'        => $v['reference'] ?? null,
             'notes'            => $v['notes'] ?? null,
+            'department_id'    => !empty($v['department_id']) ? (int) $v['department_id'] : null,
+            'fulfillment_type' => $v['fulfillment_type'],
+            'from_store_id'    => $v['fulfillment_type'] === 'from_stock' ? (int) $v['from_store_id'] : null,
         ];
 
         $lines = [];
@@ -738,7 +983,7 @@ class PurchaseRequisitionController extends Controller
 
             $lines[] = [
                 'product_id'           => !empty($ln['product_id']) ? (int) $ln['product_id'] : null,
-                'product_variant_id'   => null,
+                'product_variant_id'   => !empty($ln['product_variant_id']) ? (int) $ln['product_variant_id'] : null,
                 'description'          => $ln['description'] ?? null,
                 'unit_id'              => !empty($ln['unit_id']) ? (int) $ln['unit_id'] : null,
                 'qty'                  => $qty,
@@ -813,6 +1058,13 @@ class PurchaseRequisitionController extends Controller
             'converted' => '<span class="badge bg-primary">CONVERTED</span>',
             default     => '<span class="badge bg-warning">DRAFT</span>',
         };
+    }
+
+    private function fulfillmentBadge(?string $type): string
+    {
+        return $type === 'from_stock'
+            ? '<span class="badge bg-info text-dark">FROM STOCK</span>'
+            : '<span class="badge bg-light text-dark border">FROM SUPPLIER</span>';
     }
 
     private function priorityBadge(?string $priority): string

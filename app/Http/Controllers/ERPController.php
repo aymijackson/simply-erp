@@ -24,6 +24,104 @@ use Illuminate\Support\Facades\DB;
 
 class ERPController extends Controller
 {
+    /**
+     * This single controller backs 12 separate master-data areas
+     * (countries, cities, location types, locations, location blocks,
+     * floors, rooms, stores, shelves, regions, states, subregions) that
+     * were previously reachable by any logged-in user - only the outer
+     * route-group `auth` middleware applied. Each area already has a real
+     * seeded permission namespace (core.geography.*, core.locations.*,
+     * core.storage.*) that was simply never wired to a route or
+     * constructor anywhere.
+     */
+    public function __construct()
+    {
+        $this->middleware('permission:core.geography.countries.view')
+            ->only(['countriesIndex', 'countriesList']);
+        $this->middleware('permission:core.geography.countries.create')->only(['storeCountry']);
+        $this->middleware('permission:core.geography.countries.edit')->only(['editCountry', 'updateCountry']);
+        $this->middleware('permission:core.geography.countries.delete')
+            ->only(['destroyCountry', 'bulkDeleteCountries']);
+
+        $this->middleware('permission:core.geography.cities.view')
+            ->only(['citiesIndex', 'citiesList', 'searchCities']);
+        $this->middleware('permission:core.geography.cities.create')->only(['storeCity']);
+        $this->middleware('permission:core.geography.cities.edit')->only(['editCity', 'updateCity']);
+        $this->middleware('permission:core.geography.cities.delete')->only(['destroyCity', 'bulkDeleteCities']);
+
+        $this->middleware('permission:core.geography.regions.view')->only(['regionsIndex', 'regionsList']);
+        $this->middleware('permission:core.geography.regions.create')->only(['storeRegion']);
+        $this->middleware('permission:core.geography.regions.edit')->only(['editRegion', 'updateRegion']);
+        $this->middleware('permission:core.geography.regions.delete')
+            ->only(['destroyRegion', 'bulkDeleteRegions']);
+
+        $this->middleware('permission:core.geography.states.view')->only(['statesIndex', 'statesList']);
+        $this->middleware('permission:core.geography.states.create')->only(['storeState']);
+        $this->middleware('permission:core.geography.states.edit')->only(['editState', 'updateState']);
+        $this->middleware('permission:core.geography.states.delete')->only(['destroyState', 'bulkDeleteStates']);
+
+        $this->middleware('permission:core.geography.subregions.view')
+            ->only(['subregionsIndex', 'subregionsList', 'getSubregions']);
+        $this->middleware('permission:core.geography.subregions.create')->only(['storeSubregion']);
+        $this->middleware('permission:core.geography.subregions.edit')->only(['editSubregion', 'updateSubregion']);
+        $this->middleware('permission:core.geography.subregions.delete')
+            ->only(['destroySubregion', 'bulkDeleteSubregions']);
+
+        $this->middleware('permission:core.locations.types.view')->only([
+            'locationTypesIndex', 'locationTypesList', 'showLocationType',
+            'locationTypeLocations', 'locationTypeBlocks', 'locationTypeFloors',
+            'locationTypeRooms', 'locationTypeStores', 'locationTypeShelves',
+        ]);
+        $this->middleware('permission:core.locations.types.create')->only(['storeLocationType']);
+        $this->middleware('permission:core.locations.types.edit')
+            ->only(['editLocationType', 'updateLocationType']);
+        $this->middleware('permission:core.locations.types.delete')
+            ->only(['destroyLocationType', 'bulkDeleteLocationTypes']);
+
+        $this->middleware('permission:core.locations.locations.view')->only([
+            'locationsIndex', 'locationsList', 'showLocation', 'getRoomsByLocation',
+            'locationBlocks', 'locationFloors', 'locationRooms', 'locationStores', 'locationShelves',
+        ]);
+        $this->middleware('permission:core.locations.locations.create')->only(['storeLocation']);
+        $this->middleware('permission:core.locations.locations.edit')->only(['editLocation', 'updateLocation']);
+        $this->middleware('permission:core.locations.locations.delete')
+            ->only(['destroyLocation', 'bulkDeleteLocations']);
+
+        $this->middleware('permission:core.locations.blocks.view')
+            ->only(['locationBlocksIndex', 'locationBlocksList', 'locationBlocksDatatable']);
+        $this->middleware('permission:core.locations.blocks.create')->only(['storeLocationBlock']);
+        $this->middleware('permission:core.locations.blocks.edit')
+            ->only(['editLocationBlock', 'updateLocationBlock']);
+        $this->middleware('permission:core.locations.blocks.delete')
+            ->only(['destroyLocationBlock', 'bulkDeleteLocationBlocks']);
+
+        $this->middleware('permission:core.locations.floors.view')
+            ->only(['locationBlockFloorsIndex', 'locationBlockFloorsList']);
+        $this->middleware('permission:core.locations.floors.create')->only(['storeLocationBlockFloor']);
+        $this->middleware('permission:core.locations.floors.edit')
+            ->only(['editLocationBlockFloor', 'updateLocationBlockFloor']);
+        $this->middleware('permission:core.locations.floors.delete')
+            ->only(['destroyLocationBlockFloor', 'bulkDeleteLocationBlockFloors']);
+
+        $this->middleware('permission:core.locations.rooms.view')
+            ->only(['locationBlockFloorRoomsIndex', 'locationBlockFloorRoomsList']);
+        $this->middleware('permission:core.locations.rooms.create')->only(['storeLocationBlockFloorRoom']);
+        $this->middleware('permission:core.locations.rooms.edit')
+            ->only(['editLocationBlockFloorRoom', 'updateLocationBlockFloorRoom']);
+        $this->middleware('permission:core.locations.rooms.delete')
+            ->only(['destroyLocationBlockFloorRoom', 'bulkDeleteLocationBlockFloorRooms']);
+
+        $this->middleware('permission:core.storage.stores.view')->only(['storesIndex', 'storesList']);
+        $this->middleware('permission:core.storage.stores.create')->only(['storeStore']);
+        $this->middleware('permission:core.storage.stores.edit')->only(['editStore', 'updateStore']);
+        $this->middleware('permission:core.storage.stores.delete')->only(['destroyStore', 'bulkDeleteStores']);
+
+        $this->middleware('permission:core.storage.shelves.view')->only(['shelvesIndex', 'shelvesList']);
+        $this->middleware('permission:core.storage.shelves.create')->only(['storeShelf']);
+        $this->middleware('permission:core.storage.shelves.edit')->only(['editShelf', 'updateShelf']);
+        $this->middleware('permission:core.storage.shelves.delete')->only(['destroyShelf', 'bulkDeleteShelves']);
+    }
+
     //
     public function index()
     {

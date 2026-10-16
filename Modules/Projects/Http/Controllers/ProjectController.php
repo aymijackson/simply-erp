@@ -11,6 +11,15 @@ use Modules\Projects\Models\Project;
 
 class ProjectController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:projects.projects.view')
+            ->only(['index', 'datatable', 'show', 'analytics', 'lookupClients', 'lookupManagers', 'lookupLocations']);
+        $this->middleware('permission:projects.projects.create')->only(['store', 'createFromQuote']);
+        $this->middleware('permission:projects.projects.edit')->only(['update']);
+        $this->middleware('permission:projects.projects.delete')->only(['destroy']);
+    }
+
     public function index()
     {
         return view('projects.index');

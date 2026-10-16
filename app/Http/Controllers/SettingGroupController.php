@@ -9,6 +9,12 @@ use Illuminate\Support\Facades\Validator;
 
 class SettingGroupController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:core.settings.view')->only(['index', 'datatable']);
+        $this->middleware('permission:core.settings.manage')->only(['store', 'update', 'destroy']);
+    }
+
     public function index()
     {
         return view('settings.groups.index');

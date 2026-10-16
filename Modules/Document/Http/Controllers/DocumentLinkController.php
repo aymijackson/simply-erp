@@ -11,10 +11,19 @@ use Modules\Document\Models\Document;
 use Modules\Document\Models\DocumentAudit;
 use Modules\Document\Models\DocumentLink;
 
-#[PermissionMiddleware('documents.links.create')]
-#[PermissionMiddleware('documents.links.delete')]
 class DocumentLinkController extends Controller
 {
+    /**
+     * Previously declared as PHP attributes (#[PermissionMiddleware(...)]),
+     * which looks like protection but does nothing - nothing in this app
+     * reflects on controller attributes. Real constructor middleware.
+     */
+    public function __construct()
+    {
+        $this->middleware('permission:documents.links.create')->only(['store']);
+        $this->middleware('permission:documents.links.delete')->only(['destroy']);
+    }
+
     public function store(Request $request)
     {
         $data = Validator::make($request->all(), [

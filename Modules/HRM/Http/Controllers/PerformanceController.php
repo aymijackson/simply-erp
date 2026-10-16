@@ -10,6 +10,14 @@ use Yajra\DataTables\DataTables;
 
 class PerformanceController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:hrm.performance.view')->only(['index', 'datatable']);
+        $this->middleware('permission:hrm.performance.create')->only(['store']);
+        $this->middleware('permission:hrm.performance.edit')->only(['update']);
+        $this->middleware('permission:hrm.performance.delete')->only(['destroy', 'bulkDelete']);
+    }
+
     public function index(Request $request)
     {
         $employees = Employee::all();
