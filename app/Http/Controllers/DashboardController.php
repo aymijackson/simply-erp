@@ -30,6 +30,10 @@ class DashboardController extends Controller
             'open_opportunities'        => $this->getOpenOpportunities($companyId),
             'billable_hours_month'      => $this->getBillableHoursThisMonth($companyId),
             'project_invoice_total'     => $this->getProjectInvoiceTotalThisMonth($companyId),
+            'pending_tasks'             => $this->getTaskCountByStatus(['pending']),
+            'in_progress_tasks'         => $this->getTaskCountByStatus(['in_progress', 'blocked']),
+            'overdue_tasks'             => $this->getOverdueTasksCount(),
+            'tasks_awaiting_review'     => $this->getTaskCountByStatus(['submitted_for_review']),
         ];
 
         $financeTrend = $this->getFinanceTrend($companyId);
@@ -43,6 +47,7 @@ class DashboardController extends Controller
             'overdue_supplier_bills'    => $this->getOverdueSupplierBills($companyId),
             'over_budget_projects'      => $this->getOverBudgetProjectsList($companyId),
             'low_stock_items'           => $this->getLowStockItemsList($companyId),
+            'overdue_tasks'             => $this->getOverdueTasksList(),
         ];
 
         $recentActivities = [
@@ -265,6 +270,55 @@ class DashboardController extends Controller
         }
 
         return (int) $q->count();
+    }
+
+    /**
+     * Task visibility uses current_company_ids() (the correct multi-company
+     * helper) rather than this controller's own single-company $companyId
+     * param used everywhere else here - that's a known pre-existing gap in
+     * this controller, not something newly introduced for tasks.
+     */
+    protected function getTaskCountByStatus(array $statuses): int
+    {
+        if (!$this->hasTable('project_tasks')) {
+            return 0;
+        }
+
+        return (int) \Modules\Projects\Models\ProjectTask::query()
+            ->whereIn('company_id', current_company_ids())
+            ->whereIn('status', $statuses)
+            ->count();
+    }
+
+    protected function getOverdueTasksCount(): int
+    {
+        if (!$this->hasTable('project_tasks')) {
+            return 0;
+        }
+
+        return (int) \Modules\Projects\Models\ProjectTask::query()
+            ->whereIn('company_id', current_company_ids())
+            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->whereNotNull('due_date')
+            ->whereDate('due_date', '<', now()->toDateString())
+            ->count();
+    }
+
+    protected function getOverdueTasksList()
+    {
+        if (!$this->hasTable('project_tasks')) {
+            return collect();
+        }
+
+        return \Modules\Projects\Models\ProjectTask::query()
+            ->with(['project:id,project_name,project_code', 'assignees:id,name'])
+            ->whereIn('company_id', current_company_ids())
+            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->whereNotNull('due_date')
+            ->whereDate('due_date', '<', now()->toDateString())
+            ->orderBy('due_date')
+            ->limit(8)
+            ->get();
     }
 
     protected function getProjectsOverBudget(int $companyId): int

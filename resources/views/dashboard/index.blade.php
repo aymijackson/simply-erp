@@ -108,6 +108,55 @@
         </div>
     </div>
 
+    {{-- TASK PERFORMANCE --}}
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="text-muted mb-0">Task Performance</h6>
+        @can('projects.tasks.analytics.view')
+            <a href="{{ route('admin.project_tasks.analytics.index') }}" class="small">View full Task Analytics &rarr;</a>
+        @endcan
+    </div>
+    <div class="row g-3 mb-4">
+        <div class="col-xl-3 col-md-6">
+            <div class="card shadow-sm h-100 border-0">
+                <div class="card-body">
+                    <div class="small text-muted">Pending Tasks</div>
+                    <div class="fs-4 fw-bold">{{ $kpis['pending_tasks'] }}</div>
+                    <div class="small text-muted mt-1">Not yet started</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="card shadow-sm h-100 border-0">
+                <div class="card-body">
+                    <div class="small text-muted">In Progress / Blocked</div>
+                    <div class="fs-4 fw-bold text-primary">{{ $kpis['in_progress_tasks'] }}</div>
+                    <div class="small text-muted mt-1">Currently active</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="card shadow-sm h-100 border-0">
+                <div class="card-body">
+                    <div class="small text-muted">Overdue Tasks</div>
+                    <div class="fs-4 fw-bold text-danger">{{ $kpis['overdue_tasks'] }}</div>
+                    <div class="small text-muted mt-1">Past due date</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="card shadow-sm h-100 border-0">
+                <div class="card-body">
+                    <div class="small text-muted">Awaiting Confirmation</div>
+                    <div class="fs-4 fw-bold text-info">{{ $kpis['tasks_awaiting_review'] }}</div>
+                    <div class="small text-muted mt-1">Submitted, needs sign-off</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- CHARTS --}}
     <div class="row g-4 mb-4">
         <div class="col-xl-8">
@@ -233,7 +282,7 @@
                     </div>
 
                     <h6 class="mb-2">Overdue Supplier Bills</h6>
-                    <div class="table-responsive">
+                    <div class="table-responsive mb-3">
                         <table class="table table-sm table-bordered align-middle mb-0">
                             <thead class="table-light">
                                 <tr>
@@ -249,6 +298,32 @@
                                     </tr>
                                 @empty
                                     <tr><td colspan="2" class="text-center text-muted">No overdue supplier bills</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h6 class="mb-2">Overdue Tasks</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Task</th>
+                                    <th>Project</th>
+                                    <th>Assignee(s)</th>
+                                    <th>Due Date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($attentionItems['overdue_tasks'] as $task)
+                                    <tr>
+                                        <td>{{ $task->task_code }} &mdash; {{ $task->task_name }}</td>
+                                        <td>{{ $task->project->project_name ?? '—' }}</td>
+                                        <td>{{ $task->assignees->pluck('name')->implode(', ') ?: '—' }}</td>
+                                        <td>{{ optional($task->due_date)->format('d-m-Y') }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="4" class="text-center text-muted">No overdue tasks</td></tr>
                                 @endforelse
                             </tbody>
                         </table>

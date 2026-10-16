@@ -1283,10 +1283,16 @@
                   <span>Projects</span>
               </a>
             @endcan
-            @can('projects.projects.tasks.view')
+            @can('projects.tasks.view')
             <a class="collapse-item" href="{{ route('admin.project_tasks.index') }}">
                 <i class="fas fa-tasks"></i>
                 <span>Project Tasks</span>
+            </a>
+            @endcan
+            @can('projects.tasks.analytics.view')
+            <a class="collapse-item" href="{{ route('admin.project_tasks.analytics.index') }}">
+                <i class="fas fa-chart-line"></i>
+                <span>Task Analytics</span>
             </a>
             @endcan
             @can('projects.projects.milestones.view')
