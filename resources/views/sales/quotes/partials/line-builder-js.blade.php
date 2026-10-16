@@ -289,13 +289,31 @@ function clearLinesAndSections(){
 // Renders a {sections, lines} payload into the builder - shared by the
 // edit-mode QUOTE_PREFILL bootstrap below and the on-demand "Load from
 // Template" action (resources/views/sales/quotes/create.blade.php).
+// Builds the DOM with each section's lines directly beneath it (not all
+// section headers first, then all lines dumped below) - reindexRows() walks
+// top-to-bottom and assigns every line to whichever section header it most
+// recently passed, so adding sections before any of their lines would
+// silently reassign every line to the LAST section once reindexed.
 function applySectionsAndLines(p){
-    (p.sections || []).forEach(s => addSectionRow(s.title, s.code));
-    (p.lines || []).forEach(ln => {
-        currentSectionIndex = (ln.section_index !== null && ln.section_index !== undefined) ? ln.section_index : null;
-        addLineRow(ln);
+    const sections = p.sections || [];
+    const lines = p.lines || [];
+
+    const bySection = {};
+    const ungrouped = [];
+    lines.forEach(ln => {
+        const idx = (ln.section_index !== null && ln.section_index !== undefined) ? ln.section_index : null;
+        if (idx === null) { ungrouped.push(ln); return; }
+        (bySection[idx] = bySection[idx] || []).push(ln);
     });
+
+    sections.forEach((s, i) => {
+        addSectionRow(s.title, s.code);
+        (bySection[i] || []).forEach(ln => addLineRow(ln));
+    });
+
     currentSectionIndex = null;
+    ungrouped.forEach(ln => addLineRow(ln));
+
     reindexRows();
 }
 
