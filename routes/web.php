@@ -660,8 +660,6 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
     Route::delete('permissions/bulk-delete', [PermissionController::class, 'bulkDelete'])
          ->name('permissions.bulkDelete');
     Route::resource('permissions', PermissionController::class);
-    Route::resource('modules', ModuleController::class);
-    Route::resource('settings', SettingController::class);
 
     /** Finance */
     Route::prefix('finance')->name('finance.')->group(function () {
