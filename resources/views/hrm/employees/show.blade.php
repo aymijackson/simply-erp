@@ -150,6 +150,12 @@
                 </li>
 
                 <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="task-performance-tab" data-bs-toggle="tab" data-bs-target="#taskPerformancePane" type="button" role="tab">
+                        <i class="fas fa-tasks me-1"></i> Task Performance
+                    </button>
+                </li>
+
+                <li class="nav-item" role="presentation">
                     <button class="nav-link" id="documents-tab" data-bs-toggle="tab" data-bs-target="#documentsPane" type="button" role="tab">
                         <i class="fas fa-folder-open me-1"></i> Documents
                     </button>
@@ -354,6 +360,81 @@
                             <tbody></tbody>
                         </table>
                     </div>
+                </div>
+
+                {{-- Task Performance --}}
+                <div class="tab-pane fade" id="taskPerformancePane" role="tabpanel" aria-labelledby="task-performance-tab">
+                    @if(is_null($taskPerformance))
+                        <div class="alert alert-info mb-0">
+                            This employee isn't linked to a user account yet, so task assignments can't be matched to them.
+                            Edit this employee and set <strong>Linked User Account</strong> to enable task performance tracking.
+                        </div>
+                    @else
+                        <div class="row g-3 mb-4">
+                            <div class="col-xl-2 col-md-4">
+                                <div class="card shadow-sm h-100 border-0"><div class="card-body">
+                                    <div class="small text-muted">Total Assigned</div>
+                                    <div class="fs-4 fw-bold">{{ $taskPerformance['total'] }}</div>
+                                </div></div>
+                            </div>
+                            <div class="col-xl-2 col-md-4">
+                                <div class="card shadow-sm h-100 border-0"><div class="card-body">
+                                    <div class="small text-muted">Pending</div>
+                                    <div class="fs-4 fw-bold">{{ $taskPerformance['pending'] }}</div>
+                                </div></div>
+                            </div>
+                            <div class="col-xl-2 col-md-4">
+                                <div class="card shadow-sm h-100 border-0"><div class="card-body">
+                                    <div class="small text-muted">In Progress</div>
+                                    <div class="fs-4 fw-bold text-primary">{{ $taskPerformance['in_progress'] }}</div>
+                                </div></div>
+                            </div>
+                            <div class="col-xl-2 col-md-4">
+                                <div class="card shadow-sm h-100 border-0"><div class="card-body">
+                                    <div class="small text-muted">Overdue</div>
+                                    <div class="fs-4 fw-bold text-danger">{{ $taskPerformance['overdue'] }}</div>
+                                </div></div>
+                            </div>
+                            <div class="col-xl-2 col-md-4">
+                                <div class="card shadow-sm h-100 border-0"><div class="card-body">
+                                    <div class="small text-muted">Completed</div>
+                                    <div class="fs-4 fw-bold text-success">{{ $taskPerformance['completed'] }}</div>
+                                </div></div>
+                            </div>
+                            <div class="col-xl-2 col-md-4">
+                                <div class="card shadow-sm h-100 border-0"><div class="card-body">
+                                    <div class="small text-muted">On-Time Rate</div>
+                                    <div class="fs-4 fw-bold">{{ $taskPerformance['on_time_rate'] !== null ? $taskPerformance['on_time_rate'].'%' : '—' }}</div>
+                                </div></div>
+                            </div>
+                        </div>
+
+                        <h6 class="mb-2">Current Tasks</h6>
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-sm align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Task</th>
+                                        <th>Project</th>
+                                        <th>Status</th>
+                                        <th>Due Date</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse($taskPerformance['current_tasks'] as $task)
+                                        <tr>
+                                            <td>{{ $task->task_code }} &mdash; {{ $task->task_name }}</td>
+                                            <td>{{ $task->project->project_name ?? '—' }}</td>
+                                            <td><span class="badge bg-secondary">{{ strtoupper($task->status) }}</span></td>
+                                            <td>{{ optional($task->due_date)->format('d-m-Y') ?: '—' }}</td>
+                                        </tr>
+                                    @empty
+                                        <tr><td colspan="4" class="text-center text-muted">No open tasks assigned</td></tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
                 </div>
 
                 {{-- Documents --}}

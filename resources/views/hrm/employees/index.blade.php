@@ -97,6 +97,15 @@
                     <label>Date Hired</label>
                     <input type="date" class="form-control" id="date_hired" name="date_hired">
                 </div>
+                <div class="col-md-6">
+                    <label>Linked User Account <small class="text-muted">(for task assignment &amp; login)</small></label>
+                    <select class="form-control" id="user_id" name="user_id">
+                        <option value="">-- None --</option>
+                        @foreach($users as $user)
+                            <option value="{{ $user->id }}">{{ $user->name }} ({{ $user->email }})</option>
+                        @endforeach
+                    </select>
+                </div>
                 <div class="row g-3">
                 <div class="col-md-6">
                     <label class="form-label">Password</label>
@@ -181,6 +190,7 @@ $(function () {
         $('#date_hired').val(btn.data('date_hired'));
         $('#company_id').val(btn.data('company_id'));
         $('#department_id').val(btn.data('department_id'));
+        $('#user_id').val(btn.data('user_id') || '');
         $('#employeeModalLabel').text('Edit Employee');
         modal.show();
     });

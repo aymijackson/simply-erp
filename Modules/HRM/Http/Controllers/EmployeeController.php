@@ -112,6 +112,7 @@ class EmployeeController extends Controller
         return view('hrm.employees.index', [
             'companies'   => Company::all(),
             'departments' => Department::all(),
+            'users'       => \App\Models\User::orderBy('name')->get(['id', 'name', 'email']),
         ]);
     }
 
@@ -129,7 +130,57 @@ class EmployeeController extends Controller
             ['employee_id' => $employee->id]
         );
 
-        return view('hrm.employees.show', compact('employee'));
+        $taskPerformance = $this->buildTaskPerformance($employee);
+
+        return view('hrm.employees.show', compact('employee', 'taskPerformance'));
+    }
+
+    /**
+     * Task assignment is User-based (not Employee-based), so this is only
+     * meaningful once the employee has a linked user_id. Mirrors the KPI
+     * shape already used by ProjectTaskAnalyticsController, scoped to just
+     * this one person's assignments instead of company-wide.
+     */
+    protected function buildTaskPerformance(Employee $employee): ?array
+    {
+        if (!$employee->user_id) {
+            return null;
+        }
+
+        $tasks = \Modules\Projects\Models\ProjectTask::query()
+            ->whereHas('assignees', fn ($q) => $q->where('users.id', $employee->user_id))
+            ->with('project:id,project_code,project_name');
+
+        $total = (clone $tasks)->count();
+        $pending = (clone $tasks)->where('status', 'pending')->count();
+        $inProgress = (clone $tasks)->whereIn('status', ['in_progress', 'blocked'])->count();
+        $completed = (clone $tasks)->where('status', 'completed')->count();
+        $overdue = (clone $tasks)
+            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->whereNotNull('due_date')
+            ->whereDate('due_date', '<', now()->toDateString())
+            ->count();
+        $onTimeCompleted = (clone $tasks)
+            ->where('status', 'completed')
+            ->whereNotNull('due_date')
+            ->whereColumn('completed_at', '<=', 'due_date')
+            ->count();
+
+        $current = (clone $tasks)
+            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->orderBy('due_date')
+            ->limit(10)
+            ->get();
+
+        return [
+            'total' => $total,
+            'pending' => $pending,
+            'in_progress' => $inProgress,
+            'completed' => $completed,
+            'overdue' => $overdue,
+            'on_time_rate' => $completed > 0 ? round(($onTimeCompleted / $completed) * 100, 2) : null,
+            'current_tasks' => $current,
+        ];
     }
 
     public function datatable()
@@ -153,7 +204,8 @@ class EmployeeController extends Controller
                                 data-phone="' . e($row->phone) . '"
                                 data-position="' . e($row->position) . '"
                                 data-date_of_birth="' . $row->date_of_birth . '"
-                                data-date_hired="' . $row->date_hired . '">
+                                data-date_hired="' . $row->date_hired . '"
+                                data-user_id="' . $row->user_id . '">
                                 Edit
                         </button>
                         <button class="btn btn-sm btn-danger delete-employee" data-id="' . $row->id . '">Delete</button>';
@@ -175,6 +227,7 @@ class EmployeeController extends Controller
             'position'      => 'nullable|string|max:100',
             'date_of_birth' => 'nullable|date',
             'date_hired'    => 'nullable|date',
+            'user_id'       => 'nullable|integer|exists:users,id|unique:employees,user_id',
         ]);
 
         if ($request->filled('password')) {
@@ -217,6 +270,10 @@ class EmployeeController extends Controller
             'position'      => 'nullable|string|max:100',
             'date_of_birth' => 'nullable|date',
             'date_hired'    => 'nullable|date',
+            'user_id'       => [
+                'nullable', 'integer', 'exists:users,id',
+                Rule::unique('employees', 'user_id')->ignore($employee->id),
+            ],
         ]);
 
         if ($request->filled('password')) {
