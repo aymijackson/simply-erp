@@ -26,9 +26,14 @@ class ProjectTaskController extends BaseController
             || ($task->supervisor_id && $userId === $task->supervisor_id);
     }
 
-    public function index()
+    public function index(Request $request)
     {
-        return view('projects.tasks.index');
+        $presetProject = null;
+        if ($request->filled('project_id')) {
+            $presetProject = Project::whereIn('company_id', current_company_ids())->find($request->project_id);
+        }
+
+        return view('projects.tasks.index', ['presetProject' => $presetProject]);
     }
 
     public function datatable(Request $request)
@@ -36,6 +41,7 @@ class ProjectTaskController extends BaseController
         $query = ProjectTask::query()
             ->with([
                 'project:id,project_code,project_name',
+                'component:id,name',
                 'parentTask:id,task_name',
                 'assignees:id,name',
                 'supervisor:id,name',
@@ -107,6 +113,8 @@ class ProjectTaskController extends BaseController
                 'id'                        => $row->id,
                 'project_id'                => $row->project_id,
                 'project_label'             => trim(($row->project->project_code ?? '') . ' - ' . ($row->project->project_name ?? '')),
+                'project_component_id'      => $row->project_component_id,
+                'component_label'           => $row->component->name ?? null,
                 'parent_task_id'            => $row->parent_task_id,
                 'parent_task_label'         => $row->parentTask->task_name ?? null,
                 'task_code'                 => $row->task_code,
@@ -193,6 +201,7 @@ class ProjectTaskController extends BaseController
 
         $task->load([
             'project:id,project_code,project_name,project_manager_id',
+            'component:id,name',
             'parentTask:id,task_name',
             'supervisor:id,name',
             'confirmedBy:id,name',
@@ -219,6 +228,7 @@ class ProjectTaskController extends BaseController
         $task = ProjectTask::create([
             'company_id'                => $project->company_id,
             'project_id'                 => $project->id,
+            'project_component_id'       => $data['project_component_id'] ?? null,
             'parent_task_id'             => $data['parent_task_id'] ?? null,
             'task_code'                  => ($data['task_code'] ?? null) ?: $this->generateTaskCode(),
             'task_name'                  => $data['task_name'],
@@ -264,6 +274,7 @@ class ProjectTaskController extends BaseController
         $completedAt = $status === 'completed' ? ($task->completed_at ?: now()) : null;
 
         $task->update([
+            'project_component_id'      => $data['project_component_id'] ?? null,
             'parent_task_id'            => $data['parent_task_id'] ?? null,
             'task_code'                 => $data['task_code'] ?? $task->task_code,
             'task_name'                 => $data['task_name'],
@@ -525,6 +536,7 @@ class ProjectTaskController extends BaseController
         $companyUserIds = user_company_ids();
 
         $data = Validator::make($request->all(), [
+            'project_component_id'      => ['nullable', 'integer', Rule::exists('project_components', 'id')->where('project_id', $project?->id)],
             'parent_task_id'            => ['nullable', 'integer', 'exists:project_tasks,id'],
             'task_code'                 => ['nullable', 'string', 'max:50', 'unique:project_tasks,task_code,' . ($id ?: 'NULL') . ',id,deleted_at,NULL'],
             'task_name'                 => ['required', 'string', 'max:255'],

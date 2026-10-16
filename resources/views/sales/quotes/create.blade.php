@@ -38,6 +38,13 @@
                         @error('customer_id') <small class="text-danger d-block">{{ $message }}</small> @enderror
                     </div>
 
+                    <div class="col-md-6">
+                        <label class="form-label mb-1">Project (optional)</label>
+                        <select class="form-control" id="project_id" name="project_id" style="width:100%;"></select>
+                        <small class="text-muted">Pick an existing project, or type a new name to create one.</small>
+                        @error('project_id') <small class="text-danger d-block">{{ $message }}</small> @enderror
+                    </div>
+
                     <div class="col-md-3">
                         <label class="form-label mb-1">Quote Date</label>
                         <input type="date" name="quote_date" class="form-control"
@@ -138,6 +145,9 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="addSectionBtn">
                         <i class="fas fa-layer-group mr-1"></i> Add Section
                     </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="loadComponentsBtn">
+                        <i class="fas fa-sitemap mr-1"></i> Load Sections from Project Components
+                    </button>
                     <button type="button" class="btn btn-sm btn-outline-primary" id="addLineBtn">
                         <i class="fas fa-plus mr-1"></i> Add Line
                     </button>
@@ -230,6 +240,12 @@ $(function(){
             apply();
         }
     });
+
 });
 </script>
+@if(old('project_id'))
+<script>window.QUOTE_PRESET_PROJECT = { id: @json(old('project_id')), label: @json(old('project_id')) };</script>
+@elseif($presetProject)
+<script>window.QUOTE_PRESET_PROJECT = { id: {{ $presetProject->id }}, label: @json($presetProject->project_name) };</script>
+@endif
 @endpush

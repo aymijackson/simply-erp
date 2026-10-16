@@ -3,6 +3,26 @@ let lineIndex = 0;
 let sectionIndex = 0;
 let currentSectionIndex = null; // null = lines go ungrouped until a section is added
 
+function initProjectSelect2(){
+    const $el = $('#project_id');
+    if (!$el.length || $el.hasClass('select2-hidden-accessible')) return;
+
+    $el.select2({
+        theme: 'bootstrap-5',
+        placeholder: 'Search projects or type a new name...',
+        allowClear: true,
+        width: '100%',
+        tags: true,
+        ajax: {
+            url: "{{ route('admin.sales.quotes.lookups.projects') }}",
+            dataType: 'json',
+            delay: 250,
+            data: params => ({ q: params.term || '' }),
+            processResults: (data) => (data && data.results ? data : { results: [] })
+        }
+    });
+}
+
 function initCustomerSelect2(){
     const $el = $('#customer_id');
     if ($el.hasClass('select2-hidden-accessible')) return;
@@ -352,8 +372,27 @@ $(document).on('click', '.moveSectionDownBtn', function(){
     moveSectionBlock($(this).closest('tr.section-row'), 1);
 });
 
+$(document).on('click', '#loadComponentsBtn', function(){
+    const pid = $('#project_id').val();
+    if (!pid || !/^\d+$/.test(String(pid))) {
+        return Swal.fire('Pick a project first', 'Select an existing project above to load its components as sections.', 'info');
+    }
+
+    $.get(`{{ url('admin/project-components/prefill') }}/${pid}`).done(function(data){
+        const existingTitles = $('#linesBody tr.section-row input[name*="[title]"]').map(function(){ return ($(this).val() || '').trim().toLowerCase(); }).get();
+        let added = 0;
+        (data.sections || []).forEach(function(s){
+            if (!s.title || existingTitles.includes(s.title.trim().toLowerCase())) return;
+            addSectionRow(s.title, s.code, null);
+            added++;
+        });
+        Swal.fire({ icon: added ? 'success' : 'info', title: added ? `Added ${added} section(s) from components.` : 'No new components to add.', timer: 1500, showConfirmButton: false });
+    }).fail(() => Swal.fire('Error', 'Could not load this project\'s components.', 'error'));
+});
+
 $(document).ready(function(){
     initCustomerSelect2();
+    initProjectSelect2();
 
     new Sortable(document.getElementById('linesBody'), {
         animation: 150,
@@ -371,10 +410,20 @@ $(document).ready(function(){
         } else {
             refreshSiteSelect2(null);
         }
+        if (p.project_id) {
+            const popt = new Option(p.project_label || ('Project #'+p.project_id), p.project_id, true, true);
+            $('#project_id').append(popt).trigger('change');
+        }
         applySectionsAndLines(p);
     } else {
         refreshSiteSelect2(null);
         addLineRow();
+    }
+
+    if (window.QUOTE_PRESET_PROJECT) {
+        const pp = window.QUOTE_PRESET_PROJECT;
+        const popt = new Option(pp.label || pp.id, pp.id, true, true);
+        $('#project_id').append(popt).trigger('change');
     }
 });
 </script>

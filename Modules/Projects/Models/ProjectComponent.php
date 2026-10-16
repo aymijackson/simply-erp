@@ -1,0 +1,63 @@
+<?php
+
+namespace Modules\Projects\Models;
+
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class ProjectComponent extends Model
+{
+    use SoftDeletes;
+
+    protected $table = 'project_components';
+
+    protected $fillable = [
+        'company_id',
+        'project_id',
+        'name',
+        'code',
+        'description',
+        'status',
+        'estimated_cost',
+        'actual_cost',
+        'sort_order',
+        'created_by',
+        'updated_by',
+    ];
+
+    protected $casts = [
+        'estimated_cost' => 'decimal:2',
+        'actual_cost'    => 'decimal:2',
+    ];
+
+    public function project()
+    {
+        return $this->belongsTo(Project::class, 'project_id');
+    }
+
+    public function tasks()
+    {
+        return $this->hasMany(ProjectTask::class, 'project_component_id');
+    }
+
+    public function costs()
+    {
+        return $this->hasMany(ProjectCost::class, 'project_component_id');
+    }
+
+    public function budgetLines()
+    {
+        return $this->hasMany(ProjectBudgetLine::class, 'project_component_id');
+    }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function updater()
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+}

@@ -60,6 +60,9 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="addSectionBtn">
                         <i class="fas fa-layer-group mr-1"></i> Add Bill / Section
                     </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="loadComponentsBtn">
+                        <i class="fas fa-sitemap mr-1"></i> Load Sections from Project Components
+                    </button>
                     <button type="button" class="btn btn-sm btn-outline-primary" id="addLineBtn">
                         <i class="fas fa-plus mr-1"></i> Add Line
                     </button>
@@ -138,6 +141,11 @@ $('#project_id').select2({
 @if(old('project_id'))
 (function(){
     const opt = new Option(@json(old('project_id')), @json(old('project_id')), true, true);
+    $('#project_id').append(opt).trigger('change');
+})();
+@elseif($presetProject)
+(function(){
+    const opt = new Option(@json($presetProject->project_name), {{ $presetProject->id }}, true, true);
     $('#project_id').append(opt).trigger('change');
 })();
 @endif

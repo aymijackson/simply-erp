@@ -164,6 +164,7 @@ use Modules\Production\Http\Controllers\WorkOrderTaskTimeLogsController;
 use Modules\Projects\Http\Controllers\ProjectBudgetController;
 
 use Modules\Projects\Http\Controllers\ProjectController;
+use Modules\Projects\Http\Controllers\ProjectComponentController;
 use Modules\Projects\Http\Controllers\ProjectDocsController;
 use Modules\Projects\Http\Controllers\ProjectCostController;
 
@@ -1706,6 +1707,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             Route::get('lines/select2', [SalesQuoteController::class, 'lineSourceSelect2'])
                 ->name('lines.select2')->middleware('permission:sales.quotes.view');
 
+            Route::get('lookups/projects', [SalesQuoteController::class, 'projectSelect2'])
+                ->name('lookups.projects')->middleware('permission:sales.quotes.view');
+
             Route::get('{quote}', [SalesQuoteController::class, 'show'])
                 ->name('show')->middleware('permission:sales.quotes.view');
 
@@ -3123,6 +3127,25 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::get('/lookups/clients', [ProjectController::class, 'lookupClients'])->name('lookups.clients');
         Route::get('/lookups/managers', [ProjectController::class, 'lookupManagers'])->name('lookups.managers');
         Route::get('/lookups/locations', [ProjectController::class, 'lookupLocations'])->name('lookups.locations');
+
+        Route::get('/{id}/analytics', [ProjectController::class, 'analytics'])->name('analytics');
+        Route::get('/{id}', [ProjectController::class, 'show'])->name('show');
+    });
+
+    Route::prefix('project-components')->group(function () {
+        Route::get('/datatable', [ProjectComponentController::class, 'datatable'])
+            ->name('project_components.datatable')->middleware('permission:projects.components.view');
+        Route::get('/select2', [ProjectComponentController::class, 'select2'])
+            ->name('project_components.select2')->middleware('permission:projects.components.view');
+        Route::get('/prefill/{project}', [ProjectComponentController::class, 'sectionsPrefill'])
+            ->name('project_components.prefill')->middleware('permission:projects.components.view');
+
+        Route::post('/', [ProjectComponentController::class, 'store'])
+            ->name('project_components.store')->middleware('permission:projects.components.create');
+        Route::put('/{component}', [ProjectComponentController::class, 'update'])
+            ->name('project_components.update')->middleware('permission:projects.components.edit');
+        Route::delete('/{component}', [ProjectComponentController::class, 'destroy'])
+            ->name('project_components.destroy')->middleware('permission:projects.components.delete');
     });
 
     Route::prefix('project-budgets')->middleware(['auth'])->group(function () {
@@ -3142,13 +3165,15 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
     Route::prefix('/project-costs')->group(function () {
         Route::get('/', [ProjectCostController::class, 'index'])->name('project_costs.index');
         Route::get('/datatable', [ProjectCostController::class, 'datatable'])->name('project_costs.datatable');
-    
+
+        Route::post('/', [ProjectCostController::class, 'store'])->name('project_costs.store');
         Route::put('/{id}', [ProjectCostController::class, 'update'])->name('project_costs.update');
         Route::delete('/{id}', [ProjectCostController::class, 'destroy'])->name('project_costs.destroy');
     
         Route::get('/lookups/projects', [ProjectCostController::class, 'lookupProjects'])->name('project_costs.lookups.projects');
         Route::get('/lookups/tasks', [ProjectCostController::class, 'lookupTasks'])->name('project_costs.lookups.tasks');
         Route::get('/lookups/milestones', [ProjectCostController::class, 'lookupMilestones'])->name('project_costs.lookups.milestones');
+        Route::get('/lookups/components', [ProjectCostController::class, 'lookupComponents'])->name('project_costs.lookups.components');
     });
 
     Route::prefix('project-invoices')->middleware(['auth'])->group(function () {

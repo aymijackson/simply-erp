@@ -16,6 +16,7 @@ class SalesQuote extends Model
         'company_id',
         'customer_id',
         'customer_site_id',
+        'project_id',
         'site_location',
         'site_state',
         'quote_no',
@@ -89,9 +90,24 @@ class SalesQuote extends Model
         return $this->hasMany(SalesQuoteSection::class, 'sales_quote_id')->orderBy('sort_order');
     }
 
+    /**
+     * The project this quote auto-created (reverse link via Project.sales_quote_id) -
+     * NOT the project this quote was raised against (see linkedProject() for that).
+     */
     public function project()
     {
         return $this->hasOne(\Modules\Projects\Models\Project::class, 'sales_quote_id');
+    }
+
+    /**
+     * The existing project this quote was raised against (forward FK,
+     * sales_quotes.project_id) - mirrors Boq::project() exactly. Named
+     * differently from project() above to avoid colliding with that
+     * already-established reverse relation.
+     */
+    public function linkedProject()
+    {
+        return $this->belongsTo(\Modules\Projects\Models\Project::class, 'project_id');
     }
 
     public function salesOrder()

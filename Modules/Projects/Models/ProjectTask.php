@@ -16,6 +16,7 @@ class ProjectTask extends Model
     protected $fillable = [
         'company_id',
         'project_id',
+        'project_component_id',
         'parent_task_id',
         'task_code',
         'task_name',
@@ -57,6 +58,11 @@ class ProjectTask extends Model
     public function project()
     {
         return $this->belongsTo(Project::class, 'project_id');
+    }
+
+    public function component()
+    {
+        return $this->belongsTo(ProjectComponent::class, 'project_component_id');
     }
 
     public function parentTask()

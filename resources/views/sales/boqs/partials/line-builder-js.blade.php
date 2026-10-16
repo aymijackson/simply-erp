@@ -174,6 +174,24 @@ $(document).on('click', '.removeSectionBtn', function(){
 $('#addSectionBtn').on('click', () => addSectionRow());
 $('#addLineBtn').on('click', () => addLineRow());
 
+$(document).on('click', '#loadComponentsBtn', function(){
+    const pid = $('#project_id').val();
+    if (!pid || !/^\d+$/.test(String(pid))) {
+        return Swal.fire('Pick a project first', 'Select an existing project above to load its components as sections.', 'info');
+    }
+
+    $.get(`{{ url('admin/project-components/prefill') }}/${pid}`).done(function(data){
+        const existingTitles = $('#linesBody tr.section-row input[name*="[title]"]').map(function(){ return ($(this).val() || '').trim().toLowerCase(); }).get();
+        let added = 0;
+        (data.sections || []).forEach(function(s){
+            if (!s.title || existingTitles.includes(s.title.trim().toLowerCase())) return;
+            addSectionRow(s.title, s.code, null);
+            added++;
+        });
+        Swal.fire({ icon: added ? 'success' : 'info', title: added ? `Added ${added} section(s) from components.` : 'No new components to add.', timer: 1500, showConfirmButton: false });
+    }).fail(() => Swal.fire('Error', 'Could not load this project\'s components.', 'error'));
+});
+
 function clearLinesAndSections(){
     $('#linesBody').empty();
     lineIndex = 0;

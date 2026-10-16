@@ -30,6 +30,11 @@
                             <select class="form-control" id="project_id" name="project_id" style="width:100%"></select>
                         </div>
 
+                        <div class="col-md-3">
+                            <label class="text-muted small">Component <small>(optional)</small></label>
+                            <select class="form-control" id="project_component_id" name="project_component_id" style="width:100%"></select>
+                        </div>
+
                         <div class="col-md-4">
                             <label class="text-muted small">Parent Task</label>
                             <select class="form-control" id="parent_task_id" name="parent_task_id" style="width:100%"></select>

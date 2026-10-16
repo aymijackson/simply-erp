@@ -12,6 +12,7 @@ class ProjectBudgetLine extends Model
         'company_id',
         'project_budget_id',
         'project_id',
+        'project_component_id',
         'task_id',
         'milestone_id',
         'sales_quote_line_id',
@@ -37,6 +38,11 @@ class ProjectBudgetLine extends Model
     public function project()
     {
         return $this->belongsTo(Project::class, 'project_id');
+    }
+
+    public function component()
+    {
+        return $this->belongsTo(ProjectComponent::class, 'project_component_id');
     }
 
     public function task()

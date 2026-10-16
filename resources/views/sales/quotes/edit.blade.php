@@ -62,6 +62,12 @@
                     </div>
 
                     <div class="col-md-4">
+                        <label class="form-label mb-1">Project (optional)</label>
+                        <select class="form-control" id="project_id" name="project_id" style="width:100%;"></select>
+                        @error('project_id') <small class="text-danger d-block">{{ $message }}</small> @enderror
+                    </div>
+
+                    <div class="col-md-4">
                         <label class="form-label mb-1">Quote Date</label>
                         <input type="date" name="quote_date" class="form-control"
                                value="{{ old('quote_date', optional($quote->quote_date)->format('Y-m-d')) }}" required>
@@ -153,6 +159,9 @@
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="addSectionBtn">
                         <i class="fas fa-layer-group mr-1"></i> Add Section
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="loadComponentsBtn">
+                        <i class="fas fa-sitemap mr-1"></i> Load Sections from Project Components
                     </button>
                     <button type="button" class="btn btn-sm btn-outline-primary" id="addLineBtn">
                         <i class="fas fa-plus mr-1"></i> Add Line

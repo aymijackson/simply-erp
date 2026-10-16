@@ -73,6 +73,9 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="addSectionBtn">
                         <i class="fas fa-layer-group mr-1"></i> Add Bill / Section
                     </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="loadComponentsBtn">
+                        <i class="fas fa-sitemap mr-1"></i> Load Sections from Project Components
+                    </button>
                     <button type="button" class="btn btn-sm btn-outline-primary" id="addLineBtn">
                         <i class="fas fa-plus mr-1"></i> Add Line
                     </button>

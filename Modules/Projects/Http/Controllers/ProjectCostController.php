@@ -20,15 +20,14 @@ class ProjectCostController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-    
         $query = ProjectCost::query()
             ->with([
                 'project:id,project_code,project_name',
                 'task:id,task_name',
                 'milestone:id,milestone_name',
+                'component:id,name',
             ])
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('task_id'), fn($q) => $q->where('task_id', $request->task_id))
             ->when($request->filled('milestone_id'), fn($q) => $q->where('milestone_id', $request->milestone_id))
@@ -80,6 +79,8 @@ class ProjectCostController extends Controller
                 'task_label'      => $row->task->task_name ?? null,
                 'milestone_id'    => $row->milestone_id,
                 'milestone_label' => $row->milestone->milestone_name ?? null,
+                'project_component_id'    => $row->project_component_id,
+                'component_label' => $row->component->name ?? null,
                 'cost_date'       => optional($row->cost_date)->format('Y-m-d'),
                 'cost_category'   => $row->cost_category,
                 'source_type'     => $row->source_type,
@@ -118,7 +119,7 @@ class ProjectCostController extends Controller
         })->values();
     
         $totalAmount = ProjectCost::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('task_id'), fn($q) => $q->where('task_id', $request->task_id))
             ->when($request->filled('milestone_id'), fn($q) => $q->where('milestone_id', $request->milestone_id))
@@ -156,7 +157,7 @@ class ProjectCostController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $data = $this->validateCost($request);
 
         $amount = $this->resolveAmount($data);
@@ -164,6 +165,7 @@ class ProjectCostController extends Controller
         $cost = ProjectCost::create([
             'company_id'    => $companyId,
             'project_id'    => $data['project_id'],
+            'project_component_id' => $data['project_component_id'] ?? null,
             'task_id'       => $data['task_id'] ?? null,
             'milestone_id'  => $data['milestone_id'] ?? null,
             'cost_date'     => $data['cost_date'],
@@ -182,7 +184,10 @@ class ProjectCostController extends Controller
             'updated_by'    => auth()->id(),
         ]);
 
-        $this->syncProjectActualCost($cost->project_id, $companyId);
+        $this->syncProjectActualCost($cost->project_id);
+        if ($cost->project_component_id) {
+            $this->syncComponentActualCost($cost->project_component_id);
+        }
 
         return response()->json([
             'message' => 'Project cost created successfully.',
@@ -192,16 +197,17 @@ class ProjectCostController extends Controller
 
     public function update(Request $request, $id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $cost = ProjectCost::where('company_id', $companyId)->findOrFail($id);
+        $cost = ProjectCost::whereIn('company_id', current_company_ids())->findOrFail($id);
 
         $data = $this->validateCost($request);
         $amount = $this->resolveAmount($data);
 
         $oldProjectId = $cost->project_id;
+        $oldComponentId = $cost->project_component_id;
 
         $cost->update([
             'project_id'    => $data['project_id'],
+            'project_component_id' => $data['project_component_id'] ?? null,
             'task_id'       => $data['task_id'] ?? null,
             'milestone_id'  => $data['milestone_id'] ?? null,
             'cost_date'     => $data['cost_date'],
@@ -219,9 +225,13 @@ class ProjectCostController extends Controller
             'updated_by'    => auth()->id(),
         ]);
 
-        $this->syncProjectActualCost($oldProjectId, $companyId);
+        $this->syncProjectActualCost($oldProjectId);
         if ((int) $oldProjectId !== (int) $cost->project_id) {
-            $this->syncProjectActualCost($cost->project_id, $companyId);
+            $this->syncProjectActualCost($cost->project_id);
+        }
+
+        foreach (array_filter(array_unique([$oldComponentId, $cost->project_component_id])) as $componentId) {
+            $this->syncComponentActualCost($componentId);
         }
 
         return response()->json([
@@ -231,13 +241,16 @@ class ProjectCostController extends Controller
 
     public function destroy($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $cost = ProjectCost::where('company_id', $companyId)->findOrFail($id);
+        $cost = ProjectCost::whereIn('company_id', current_company_ids())->findOrFail($id);
 
         $projectId = $cost->project_id;
+        $componentId = $cost->project_component_id;
         $cost->delete();
 
-        $this->syncProjectActualCost($projectId, $companyId);
+        $this->syncProjectActualCost($projectId);
+        if ($componentId) {
+            $this->syncComponentActualCost($componentId);
+        }
 
         return response()->json([
             'message' => 'Project cost deleted successfully.',
@@ -246,11 +259,10 @@ class ProjectCostController extends Controller
 
     public function lookupProjects(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sub) use ($q) {
                     $sub->where('project_code', 'like', "%{$q}%")
@@ -270,12 +282,11 @@ class ProjectCostController extends Controller
 
     public function lookupTasks(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
         $projectId = $request->get('project_id');
 
         $rows = ProjectTask::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('task_name', 'like', "%{$q}%"))
             ->orderBy('task_name')
@@ -291,12 +302,11 @@ class ProjectCostController extends Controller
 
     public function lookupMilestones(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
         $projectId = $request->get('project_id');
 
         $rows = ProjectMilestone::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('milestone_name', 'like', "%{$q}%"))
             ->orderBy('milestone_name')
@@ -310,10 +320,28 @@ class ProjectCostController extends Controller
         return response()->json(['results' => $rows]);
     }
 
+    public function lookupComponents(Request $request)
+    {
+        $q = trim((string) $request->get('q', ''));
+        $projectId = $request->get('project_id');
+
+        $rows = \Modules\Projects\Models\ProjectComponent::query()
+            ->whereIn('company_id', current_company_ids())
+            ->when($projectId, fn ($query) => $query->where('project_id', $projectId))
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
+            ->orderBy('name')
+            ->limit(30)
+            ->get()
+            ->map(fn ($c) => ['id' => $c->id, 'text' => trim(($c->code ? $c->code.' - ' : '').$c->name)]);
+
+        return response()->json(['results' => $rows]);
+    }
+
     protected function validateCost(Request $request): array
     {
         return Validator::make($request->all(), [
             'project_id'    => ['required', 'integer', 'exists:projects,id'],
+            'project_component_id' => ['nullable', 'integer', 'exists:project_components,id'],
             'task_id'       => ['nullable', 'integer', 'exists:project_tasks,id'],
             'milestone_id'  => ['nullable', 'integer', 'exists:project_milestones,id'],
             'cost_date'     => ['required', 'date'],
@@ -344,17 +372,30 @@ class ProjectCostController extends Controller
         return round($amount, 2);
     }
 
-    protected function syncProjectActualCost(int $projectId, int $companyId): void
+    protected function syncProjectActualCost(int $projectId): void
     {
         $total = (float) ProjectCost::query()
-            ->where('company_id', $companyId)
             ->where('project_id', $projectId)
             ->where('status', 'posted')
             ->sum('amount');
 
         Project::query()
-            ->where('company_id', $companyId)
             ->where('id', $projectId)
+            ->update([
+                'actual_cost' => round($total, 2),
+                'updated_at'  => now(),
+            ]);
+    }
+
+    protected function syncComponentActualCost(int $componentId): void
+    {
+        $total = (float) ProjectCost::query()
+            ->where('project_component_id', $componentId)
+            ->where('status', 'posted')
+            ->sum('amount');
+
+        \Modules\Projects\Models\ProjectComponent::query()
+            ->where('id', $componentId)
             ->update([
                 'actual_cost' => round($total, 2),
                 'updated_at'  => now(),

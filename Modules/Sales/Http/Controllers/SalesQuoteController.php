@@ -13,6 +13,7 @@ use Maatwebsite\Excel\Facades\Excel;
 use Modules\CRM\Models\CustomerSite;
 use Modules\Inventory\Models\Product\ProductVariant;
 use Modules\Projects\Http\Controllers\ProjectController;
+use Modules\Projects\Models\Project;
 use Modules\Sales\Exports\SalesQuoteExport;
 use Modules\Sales\Models\SalesOrder;
 use Modules\Sales\Models\SalesQuote;
@@ -61,21 +62,85 @@ class SalesQuoteController extends Controller
             ->make(true);
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        return view('sales.quotes.create', ['company' => pdf_company_branding()]);
+        $presetProject = null;
+        if ($request->filled('project_id')) {
+            $presetProject = Project::whereIn('company_id', current_company_ids())->find($request->project_id);
+        }
+
+        return view('sales.quotes.create', ['company' => pdf_company_branding(), 'presetProject' => $presetProject]);
+    }
+
+    public function projectSelect2(Request $request)
+    {
+        $q = trim((string) $request->get('q', ''));
+
+        $rows = Project::query()
+            ->whereIn('company_id', current_company_ids())
+            ->when($q !== '', fn ($query) => $query->where('project_name', 'like', "%{$q}%"))
+            ->orderBy('project_name')
+            ->limit(30)
+            ->get()
+            ->map(fn ($p) => ['id' => $p->id, 'text' => $p->project_name]);
+
+        return response()->json(['results' => $rows]);
+    }
+
+    /**
+     * Same tag-create-on-the-fly select2 pattern as BoqController::resolveProject(),
+     * but a quote's project link is OPTIONAL (unlike a BoQ's) - an empty/blank
+     * raw value simply means "not raised against a project", returning null
+     * rather than creating a placeholder project.
+     */
+    protected function resolveProject(?string $raw, int $companyId): ?Project
+    {
+        $raw = trim((string) $raw);
+
+        if ($raw === '') {
+            return null;
+        }
+
+        if (ctype_digit($raw)) {
+            $existing = Project::where('company_id', $companyId)->find((int) $raw);
+            if ($existing) {
+                return $existing;
+            }
+        }
+
+        $existing = Project::where('company_id', $companyId)->where('project_name', $raw)->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $nextId = (Project::max('id') ?? 0) + 1;
+
+        return Project::create([
+            'company_id'   => $companyId,
+            'project_code' => 'PRJ-'.now()->format('Ymd').'-'.str_pad((string) $nextId, 4, '0', STR_PAD_LEFT),
+            'project_name' => $raw,
+            'status'       => 'draft',
+            'priority'     => 'medium',
+            'budget'       => 0,
+            'actual_cost'  => 0,
+            'created_by'   => auth()->id(),
+            'updated_by'   => auth()->id(),
+        ]);
     }
 
     public function store(Request $request)
     {
         $data = $this->validateQuote($request);
         $companyId = current_company_id();
+        $rawProject = $request->input('project_id');
 
-        $quote = DB::transaction(function () use ($data, $companyId) {
+        $quote = DB::transaction(function () use ($data, $companyId, $rawProject) {
             $header = $this->resolveSiteForHeader($data['header']);
+            $project = $this->resolveProject($rawProject, $companyId);
 
             $hdr = SalesQuote::create(array_merge($header, [
                 'company_id' => $companyId,
+                'project_id' => $project?->id,
                 'quote_no'   => $this->nextQuoteNo($companyId),
                 'status'     => 'draft',
                 'created_by' => auth()->id(),
@@ -101,7 +166,7 @@ class SalesQuoteController extends Controller
     public function show(SalesQuote $quote)
     {
         $this->authorizeCompany($quote);
-        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.taxCode', 'lines.catalogItem', 'salesOrder', 'reviewer', 'project']);
+        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.taxCode', 'lines.catalogItem', 'salesOrder', 'reviewer', 'project', 'linkedProject']);
 
         return view('sales.quotes.show', ['quote' => $quote, 'company' => pdf_company_branding()]);
     }
@@ -115,7 +180,7 @@ class SalesQuoteController extends Controller
                 ->with('error', 'Only draft or won quotes can be edited.');
         }
 
-        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.taxCode', 'lines.catalogItem']);
+        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.taxCode', 'lines.catalogItem', 'linkedProject']);
 
         $sectionIndexById = [];
         $sections = $quote->sections->sortBy('sort_order')->values()->map(function ($s, $i) use (&$sectionIndexById) {
@@ -149,6 +214,8 @@ class SalesQuoteController extends Controller
             'customer_id'    => $quote->customer_id,
             'customer_label' => $quote->customer->name ?? null,
             'customer_site_id' => $quote->customer_site_id,
+            'project_id'     => $quote->project_id,
+            'project_label'  => $quote->linkedProject->project_name ?? null,
             'sections'       => $sections,
             'lines'          => $lines,
         ];
@@ -169,11 +236,13 @@ class SalesQuoteController extends Controller
         }
 
         $data = $this->validateQuote($request);
+        $rawProject = $request->input('project_id');
 
-        DB::transaction(function () use ($data, $quote) {
+        DB::transaction(function () use ($data, $quote, $rawProject) {
             $header = $this->resolveSiteForHeader($data['header']);
+            $project = $this->resolveProject($rawProject, (int) $quote->company_id);
 
-            $quote->update(array_merge($header, ['updated_by' => auth()->id()]));
+            $quote->update(array_merge($header, ['project_id' => $project?->id, 'updated_by' => auth()->id()]));
 
             // Lines are wiped and recreated wholesale (no stable per-line
             // identity to diff against) - capture which image files existed
@@ -774,6 +843,7 @@ class SalesQuoteController extends Controller
     {
         $v = $request->validate([
             'customer_id' => ['required', 'integer'],
+            'project_id' => ['nullable', 'string', 'max:255'],
             'customer_site_id' => ['nullable', 'integer', 'exists:customer_sites,id'],
             'save_new_site'  => ['nullable', 'boolean'],
             'site_location' => ['nullable', 'string', 'max:255'],

@@ -40,9 +40,14 @@ class BoqController extends Controller
             ->make(true);
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        return view('sales.boqs.create', ['company' => pdf_company_branding()]);
+        $presetProject = null;
+        if ($request->filled('project_id')) {
+            $presetProject = Project::whereIn('company_id', current_company_ids())->find($request->project_id);
+        }
+
+        return view('sales.boqs.create', ['company' => pdf_company_branding(), 'presetProject' => $presetProject]);
     }
 
     public function store(Request $request)

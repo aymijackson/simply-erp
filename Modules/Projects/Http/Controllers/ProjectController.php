@@ -118,6 +118,62 @@ class ProjectController extends Controller
         ]);
     }
 
+    public function show($id)
+    {
+        $project = Project::with([
+            'client:id,name', 'projectManager:id,name', 'location:id,name', 'company:id,name',
+            'components' => fn ($q) => $q->withCount(['tasks', 'costs']),
+            'tasks' => fn ($q) => $q->with('assignees:id,name')->latest()->limit(10),
+            'budgets', 'costs' => fn ($q) => $q->latest('cost_date')->limit(10),
+            'milestones' => fn ($q) => $q->orderBy('target_date'),
+            'invoices' => fn ($q) => $q->latest('invoice_date')->limit(10),
+            'boqs' => fn ($q) => $q->latest(),
+            'quotes' => fn ($q) => $q->latest(),
+            'documentLinks.document',
+        ])->whereIn('company_id', current_company_ids())->findOrFail($id);
+
+        return view('projects.show', compact('project'));
+    }
+
+    public function analytics($id)
+    {
+        $project = Project::whereIn('company_id', current_company_ids())->findOrFail($id);
+
+        $taskStatusCounts = $project->tasks()
+            ->selectRaw('status, COUNT(*) as c')
+            ->groupBy('status')
+            ->pluck('c', 'status');
+
+        $overdueTasks = $project->tasks()
+            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->whereNotNull('due_date')
+            ->whereDate('due_date', '<', now()->toDateString())
+            ->count();
+
+        $costByComponent = $project->components()
+            ->get()
+            ->map(fn ($c) => ['name' => $c->name, 'estimated_cost' => (float) $c->estimated_cost, 'actual_cost' => (float) $c->actual_cost]);
+
+        $milestoneProgress = $project->milestones()->avg('progress_percent');
+
+        $invoiceTotals = $project->invoices()->selectRaw(
+            'COALESCE(SUM(total_amount),0) as invoiced, COALESCE(SUM(amount_paid),0) as collected, COALESCE(SUM(balance_due),0) as outstanding'
+        )->first();
+
+        return response()->json([
+            'budget' => (float) $project->budget,
+            'actual_cost' => (float) $project->actual_cost,
+            'cost_variance' => (float) $project->actual_cost - (float) $project->budget,
+            'task_status_counts' => $taskStatusCounts,
+            'overdue_tasks' => $overdueTasks,
+            'cost_by_component' => $costByComponent,
+            'milestone_progress_avg' => $milestoneProgress ? round((float) $milestoneProgress, 2) : null,
+            'invoiced' => (float) $invoiceTotals->invoiced,
+            'collected' => (float) $invoiceTotals->collected,
+            'outstanding' => (float) $invoiceTotals->outstanding,
+        ]);
+    }
+
     public function store(Request $request)
     {
         $data = $this->validateProject($request);

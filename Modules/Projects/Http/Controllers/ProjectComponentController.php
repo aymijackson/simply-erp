@@ -1,0 +1,170 @@
+<?php
+
+namespace Modules\Projects\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Modules\Projects\Models\Project;
+use Modules\Projects\Models\ProjectComponent;
+
+class ProjectComponentController extends Controller
+{
+    protected function authorizeCompany(ProjectComponent $component): void
+    {
+        abort_unless(in_array((int) $component->company_id, current_company_ids(), true), 404);
+    }
+
+    public function datatable(Request $request)
+    {
+        $query = ProjectComponent::query()
+            ->withCount(['tasks', 'costs'])
+            ->whereIn('company_id', current_company_ids())
+            ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
+            ->orderBy('sort_order')
+            ->orderBy('id');
+
+        $start  = (int) ($request->start ?? 0);
+        $length = (int) ($request->length ?? 50);
+        $draw   = (int) ($request->draw ?? 1);
+
+        $recordsTotal = (clone $query)->count();
+
+        $rows = $query->offset($start)->limit($length)->get();
+
+        $data = $rows->map(function ($row) {
+            $statusBadge = match ($row->status) {
+                'active'    => '<span class="badge bg-primary">ACTIVE</span>',
+                'on_hold'   => '<span class="badge bg-warning text-dark">ON HOLD</span>',
+                'completed' => '<span class="badge bg-success">COMPLETED</span>',
+                'cancelled' => '<span class="badge bg-danger">CANCELLED</span>',
+                default     => '<span class="badge bg-secondary">PLANNING</span>',
+            };
+
+            $json = [
+                'id'             => $row->id,
+                'project_id'     => $row->project_id,
+                'name'           => $row->name,
+                'code'           => $row->code,
+                'description'    => $row->description,
+                'status'         => $row->status,
+                'estimated_cost' => (float) $row->estimated_cost,
+                'actual_cost'    => (float) $row->actual_cost,
+                'sort_order'     => (int) $row->sort_order,
+            ];
+
+            return [
+                'id'             => $row->id,
+                'name'           => e($row->name),
+                'code'           => e($row->code ?: '—'),
+                'tasks_count'    => (int) $row->tasks_count,
+                'costs_count'    => (int) $row->costs_count,
+                'estimated_cost' => number_format((float) $row->estimated_cost, 2),
+                'actual_cost'    => number_format((float) $row->actual_cost, 2),
+                'status'         => $statusBadge,
+                'actions'        => view('projects.components.partials.actions', ['row' => $row, 'json' => $json])->render(),
+            ];
+        })->values();
+
+        return response()->json([
+            'draw' => $draw,
+            'recordsTotal' => $recordsTotal,
+            'recordsFiltered' => $recordsTotal,
+            'data' => $data,
+        ]);
+    }
+
+    public function select2(Request $request)
+    {
+        $q = trim((string) $request->get('q', ''));
+        $projectId = $request->get('project_id');
+
+        $rows = ProjectComponent::query()
+            ->whereIn('company_id', current_company_ids())
+            ->when($projectId, fn ($query) => $query->where('project_id', $projectId))
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
+            ->orderBy('name')
+            ->limit(30)
+            ->get()
+            ->map(fn ($c) => ['id' => $c->id, 'text' => trim(($c->code ? $c->code.' - ' : '').$c->name)]);
+
+        return response()->json(['results' => $rows]);
+    }
+
+    /**
+     * One entry per component, in the exact shape the quote/BoQ line-builder's
+     * addSectionRow()/applySectionsAndLines() already consumes.
+     */
+    public function sectionsPrefill(Project $project)
+    {
+        abort_unless(in_array((int) $project->company_id, current_company_ids(), true), 404);
+
+        $sections = $project->components()
+            ->get()
+            ->map(fn ($c) => ['code' => $c->code, 'title' => $c->name]);
+
+        return response()->json(['sections' => $sections]);
+    }
+
+    public function store(Request $request)
+    {
+        $project = Project::findOrFail($request->input('project_id'));
+        abort_unless(in_array((int) $project->company_id, current_company_ids(), true), 404);
+
+        $data = $this->validateComponent($request);
+
+        $component = ProjectComponent::create([
+            'company_id'     => $project->company_id,
+            'project_id'     => $project->id,
+            'name'           => $data['name'],
+            'code'           => $data['code'] ?? null,
+            'description'    => $data['description'] ?? null,
+            'status'         => $data['status'],
+            'estimated_cost' => $data['estimated_cost'] ?? 0,
+            'sort_order'     => $data['sort_order'] ?? 0,
+            'created_by'     => auth()->id(),
+            'updated_by'     => auth()->id(),
+        ]);
+
+        return response()->json(['message' => 'Component created successfully.', 'id' => $component->id]);
+    }
+
+    public function update(Request $request, ProjectComponent $component)
+    {
+        $this->authorizeCompany($component);
+
+        $data = $this->validateComponent($request);
+
+        $component->update([
+            'name'           => $data['name'],
+            'code'           => $data['code'] ?? null,
+            'description'    => $data['description'] ?? null,
+            'status'         => $data['status'],
+            'estimated_cost' => $data['estimated_cost'] ?? 0,
+            'sort_order'     => $data['sort_order'] ?? 0,
+            'updated_by'     => auth()->id(),
+        ]);
+
+        return response()->json(['message' => 'Component updated successfully.']);
+    }
+
+    public function destroy(ProjectComponent $component)
+    {
+        $this->authorizeCompany($component);
+        $component->delete();
+
+        return response()->json(['message' => 'Component deleted successfully.']);
+    }
+
+    protected function validateComponent(Request $request): array
+    {
+        return Validator::make($request->all(), [
+            'name'           => ['required', 'string', 'max:255'],
+            'code'           => ['nullable', 'string', 'max:50'],
+            'description'    => ['nullable', 'string'],
+            'status'         => ['required', 'in:planning,active,on_hold,completed,cancelled'],
+            'estimated_cost' => ['nullable', 'numeric', 'min:0'],
+            'sort_order'     => ['nullable', 'integer', 'min:0'],
+        ])->validate();
+    }
+}

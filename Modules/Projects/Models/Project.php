@@ -6,10 +6,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Models\User;
 use Modules\CRM\Models\Customer;
+use Modules\Document\Traits\HasDocuments;
 
 class Project extends Model
 {
     use SoftDeletes;
+    use HasDocuments;
 
     protected $table = 'projects';
 
@@ -73,6 +75,41 @@ class Project extends Model
     public function tasks()
     {
         return $this->hasMany(ProjectTask::class, 'project_id');
+    }
+
+    public function components()
+    {
+        return $this->hasMany(ProjectComponent::class, 'project_id')->orderBy('sort_order');
+    }
+
+    public function costs()
+    {
+        return $this->hasMany(ProjectCost::class, 'project_id');
+    }
+
+    public function milestones()
+    {
+        return $this->hasMany(ProjectMilestone::class, 'project_id');
+    }
+
+    public function invoices()
+    {
+        return $this->hasMany(ProjectInvoice::class, 'project_id');
+    }
+
+    public function timesheets()
+    {
+        return $this->hasMany(ProjectTimesheet::class, 'project_id');
+    }
+
+    /**
+     * Quotes raised against this (already-existing) project - distinct from
+     * salesQuote()/the implicit reverse relation below, which is the ONE quote
+     * that this project was auto-created FROM (Project.sales_quote_id).
+     */
+    public function quotes()
+    {
+        return $this->hasMany(\Modules\Sales\Models\SalesQuote::class, 'project_id');
     }
 
     public function projectManager()

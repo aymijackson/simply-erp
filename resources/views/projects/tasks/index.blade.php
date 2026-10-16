@@ -143,6 +143,7 @@ const baseUrl          = "{{ url('admin/project-tasks') }}";
 const projectsUrl      = "{{ route('admin.project_tasks.lookups.projects') }}";
 const parentTasksUrl   = "{{ route('admin.project_tasks.lookups.parent_tasks') }}";
 const usersUrl         = "{{ route('admin.project_tasks.lookups.users') }}";
+const componentsUrl    = "{{ route('admin.project_components.select2') }}";
 
 let DT = null;
 
@@ -251,6 +252,7 @@ function resetModal(){
     $('#task_status_badge').html('');
     $('#project_id').empty().trigger('change');
     $('#parent_task_id').empty().trigger('change');
+    $('#project_component_id').empty().trigger('change');
     $('#supervisor_id').empty().trigger('change');
     $('#assignee_ids').empty().trigger('change');
     $('#progress_percent').val(0);
@@ -269,6 +271,7 @@ $('#createBtn').on('click', function(){
 
 $('#project_id').on('change', function(){
     $('#parent_task_id').empty().trigger('change');
+    $('#project_component_id').empty().trigger('change');
 });
 
 $('#saveTaskBtn').on('click', function(){
@@ -328,6 +331,10 @@ $(document).on('click', '.btn-edit-task', function(){
         setSelect2Value($('#parent_task_id'), task.parent_task_id, task.parent_task_label);
     }
 
+    if (task.project_component_id && task.component_label) {
+        setSelect2Value($('#project_component_id'), task.project_component_id, task.component_label);
+    }
+
     if (task.supervisor_id && task.supervisor_label) {
         setSelect2Value($('#supervisor_id'), task.supervisor_id, task.supervisor_label);
     }
@@ -370,8 +377,15 @@ $(function(){
     s2($('#f_project_id'), projectsUrl, 'Project...', null, $(document.body));
     s2($('#f_assigned_to'), usersUrl, 'Assignee...', null, $(document.body));
 
+    @if($presetProject)
+        setSelect2Value($('#f_project_id'), {{ $presetProject->id }}, @json(trim(($presetProject->project_code ?? '').' - '.$presetProject->project_name)));
+    @endif
+
     s2($('#project_id'), projectsUrl, 'Select project...');
     s2($('#parent_task_id'), parentTasksUrl, 'Select parent task...', function(){
+        return { project_id: $('#project_id').val() || '' };
+    });
+    s2($('#project_component_id'), componentsUrl, 'Select component...', function(){
         return { project_id: $('#project_id').val() || '' };
     });
     s2($('#supervisor_id'), usersUrl, 'Select supervisor...');
