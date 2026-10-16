@@ -126,4 +126,15 @@ class Project extends Model
     {
         return $this->belongsTo(User::class, 'updated_by');
     }
+
+    /**
+     * Not in $appends deliberately - computed on read rather than stored,
+     * so it never needs an invalidation hook on the several independent
+     * places task/milestone progress already gets mutated. Call explicitly
+     * where it's needed (list/show pages), not via automatic serialization.
+     */
+    public function getProgressPercentAttribute(): ?float
+    {
+        return app(\Modules\Projects\Services\ProjectGanttService::class)->projectProgress($this);
+    }
 }

@@ -33,6 +33,19 @@
                 <div class="col-md-2"><strong>Dates</strong><div>{{ optional($project->start_date)->format('d-m-Y') ?: '—' }} &rarr; {{ optional($project->end_date)->format('d-m-Y') ?: '—' }}</div></div>
                 <div class="col-md-2"><strong>Budget</strong><div>{{ number_format((float) $project->budget, 2) }}</div></div>
                 <div class="col-md-2"><strong>Actual Cost</strong><div>{{ number_format((float) $project->actual_cost, 2) }}</div></div>
+                <div class="col-md-2">
+                    <strong>Progress</strong>
+                    @php $progress = $project->progress_percent; @endphp
+                    @if($progress === null)
+                        <div class="text-muted">No data</div>
+                    @else
+                        <div class="progress mt-1" style="height: 20px;" title="{{ $progress }}% complete">
+                            <div class="progress-bar {{ $progress >= 100 ? 'bg-success' : 'bg-primary' }}" style="width: {{ min(100, $progress) }}%">
+                                {{ number_format($progress, 0) }}%
+                            </div>
+                        </div>
+                    @endif
+                </div>
             </div>
         </div>
     </div>
@@ -41,6 +54,7 @@
         <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabOverview">Overview</button></li>
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabComponents">Components</button></li>
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabTasks">Tasks</button></li>
+        <li class="nav-item"><button class="nav-link" id="tabTimelineBtn" data-bs-toggle="tab" data-bs-target="#tabTimeline">Timeline</button></li>
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabBudgets">Budgets</button></li>
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCosts">Costs</button></li>
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabMilestones">Milestones</button></li>
@@ -119,6 +133,35 @@
                             </tbody>
                         </table>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- Timeline --}}
+        <div class="tab-pane fade" id="tabTimeline">
+            <div class="card shadow-sm mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <strong>Timeline</strong>
+                    <small class="text-muted" id="ganttHint">Drag a bar to reschedule - dependent tasks shift automatically.</small>
+                </div>
+                <div class="card-body">
+                    <div id="ganttContainer" class="table-responsive"></div>
+                    <div id="ganttEmpty" class="text-muted text-center py-4 d-none">No scheduled tasks yet - set a start and due date on at least one task to see it here.</div>
+                </div>
+            </div>
+
+            <div class="card shadow-sm mb-3 d-none" id="unscheduledCard">
+                <div class="card-header"><strong>Unscheduled Tasks</strong> <small class="text-muted">(missing a start or due date, so they can't be placed on the timeline)</small></div>
+                <div class="card-body">
+                    <ul class="list-group list-group-flush" id="unscheduledList"></ul>
+                </div>
+            </div>
+
+            <div class="card shadow-sm">
+                <div class="card-header"><strong>Milestones</strong></div>
+                <div class="card-body">
+                    <div id="milestoneStrip" class="d-flex flex-wrap gap-2"></div>
+                    <div class="text-muted text-center py-2 d-none" id="milestoneEmpty">No milestones with a target date yet.</div>
                 </div>
             </div>
         </div>
@@ -322,14 +365,24 @@
 @endsection
 
 @push('styles')
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/frappe-gantt@0.6.1/dist/frappe-gantt.min.css">
 <style>
     .select2-container--bootstrap-5 .select2-dropdown { z-index: 2060 !important; }
     .select2-container--open { z-index: 2060 !important; }
+
+    #ganttContainer .bar-wrapper.gantt-status-pending .bar { fill: #adb5bd; }
+    #ganttContainer .bar-wrapper.gantt-status-in_progress .bar { fill: #0d6efd; }
+    #ganttContainer .bar-wrapper.gantt-status-blocked .bar { fill: #ffc107; }
+    #ganttContainer .bar-wrapper.gantt-status-submitted_for_review .bar { fill: #0dcaf0; }
+    #ganttContainer .bar-wrapper.gantt-status-completed .bar { fill: #198754; }
+    #ganttContainer .bar-wrapper.gantt-status-cancelled .bar { fill: #dc3545; }
+    #ganttContainer .bar-wrapper .bar-progress { fill: rgba(0,0,0,.25); }
 </style>
 @endpush
 
 @push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/frappe-gantt@0.6.1/dist/frappe-gantt.min.js"></script>
 <script>
 $.ajaxSetup({ headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')} });
 
@@ -339,12 +392,26 @@ const componentsDtUrl = "{{ route('admin.project_components.datatable') }}";
 const componentsBaseUrl = "{{ url('admin/project-components') }}";
 const componentsSelect2Url = "{{ route('admin.project_components.select2') }}";
 const costsStoreUrl = "{{ route('admin.project_costs.store') }}";
+const ganttDataUrl = "{{ route('admin.projects.gantt', $project->id) }}";
+const taskRescheduleBaseUrl = "{{ url('admin/project-tasks') }}";
+const milestoneRescheduleBaseUrl = "{{ url('admin/project-milestones') }}";
+const canEditMilestones = @can('projects.projects.milestones.edit') true @else false @endcan;
 
 function swalOk(msg){ if (window.Swal?.fire) return Swal.fire({icon:'success', title:'Success', text: msg || 'Done.'}); alert(msg || 'Done.'); }
 function swalErr(msg){ if (window.Swal?.fire) return Swal.fire({icon:'error', title:'Error', text: msg || 'Something went wrong.'}); alert(msg || 'Error'); }
 function swalAsk(opts){ if (window.Swal?.fire) return Swal.fire(opts); return Promise.resolve({isConfirmed: confirm(opts?.title || 'Confirm?')}); }
+function swalToast(msg){
+    if (window.Swal?.fire) {
+        return Swal.fire({ toast: true, position: 'top-end', icon: 'info', title: msg, showConfirmButton: false, timer: 4000, timerProgressBar: true });
+    }
+    alert(msg);
+}
 
 let chartCost, chartStatus, componentsDT;
+let ganttInstance = null;
+let ganttTasksData = [];
+let ganttCanReschedule = false;
+let ganttLoaded = false;
 
 async function loadAnalytics(){
     const a = await $.get(analyticsUrl);
@@ -452,6 +519,137 @@ $('#quickCostForm').on('submit', function(e){
     $.ajax({ url: costsStoreUrl, method: 'POST', data: $(this).serialize() })
         .done(res => { swalOk(res.message); setTimeout(() => window.location.reload(), 600); })
         .fail(xhr => swalErr(xhr?.responseJSON?.message || 'Could not log cost.'));
+});
+
+function toISODate(d){
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+}
+
+function patchGanttTaskDates(id, start, end){
+    const t = ganttTasksData.find(x => String(x.id) === String(id));
+    if (t) { t.start = start; t.end = end; }
+}
+
+function renderUnscheduled(list){
+    if (!list || !list.length) {
+        $('#unscheduledCard').addClass('d-none');
+        return;
+    }
+    $('#unscheduledCard').removeClass('d-none');
+    $('#unscheduledList').html(list.map(t =>
+        `<li class="list-group-item">${$('<div>').text(t.name).html()}</li>`
+    ).join(''));
+}
+
+function renderMilestones(list){
+    if (!list || !list.length) {
+        $('#milestoneStrip').empty();
+        $('#milestoneEmpty').removeClass('d-none');
+        return;
+    }
+    $('#milestoneEmpty').addClass('d-none');
+    $('#milestoneStrip').html(list.map(m => {
+        const name = $('<div>').text(m.name).html();
+        const btn = canEditMilestones
+            ? `<button class="btn btn-sm btn-outline-secondary btn-reschedule-milestone" data-id="${m.id}" data-date="${m.date}" title="Reschedule"><i class="fas fa-calendar-alt"></i></button>`
+            : '';
+        return `
+            <div class="border rounded px-3 py-2 d-flex align-items-center gap-2">
+                <i class="fas fa-flag text-warning"></i>
+                <div>
+                    <div class="fw-bold">${name}</div>
+                    <small class="text-muted">${m.date} &middot; ${Number(m.progress).toFixed(0)}%</small>
+                </div>
+                ${btn}
+            </div>`;
+    }).join(''));
+}
+
+async function loadGantt(){
+    const res = await $.get(ganttDataUrl);
+    ganttTasksData = res.tasks || [];
+    ganttCanReschedule = !!res.can_reschedule;
+
+    renderUnscheduled(res.unscheduled);
+    renderMilestones(res.milestones);
+
+    if (!ganttCanReschedule) {
+        $('#ganttHint').text('You have view-only access to this timeline.');
+    }
+
+    if (!ganttTasksData.length) {
+        $('#ganttContainer').addClass('d-none');
+        $('#ganttEmpty').removeClass('d-none');
+        return;
+    }
+    $('#ganttContainer').removeClass('d-none');
+    $('#ganttEmpty').addClass('d-none');
+
+    ganttInstance = new Gantt('#ganttContainer', ganttTasksData, {
+        on_date_change: function(task, start, end){
+            if (!ganttCanReschedule) {
+                swalToast('You do not have permission to reschedule tasks.');
+                ganttInstance.refresh(ganttTasksData);
+                return;
+            }
+
+            const startStr = toISODate(start);
+            const endStr = toISODate(end);
+
+            $.ajax({
+                url: `${taskRescheduleBaseUrl}/${task.id}/reschedule`,
+                method: 'POST',
+                data: { start_date: startStr, due_date: endStr }
+            }).done(function(res){
+                patchGanttTaskDates(task.id, res.task.start_date, res.task.due_date);
+                (res.moved || []).forEach(m => patchGanttTaskDates(m.id, m.start_date, m.due_date));
+                ganttInstance.refresh(ganttTasksData);
+
+                if (res.moved && res.moved.length) {
+                    swalToast('Also rescheduled: ' + res.moved.map(m => m.name).join(', '));
+                }
+            }).fail(function(xhr){
+                swalErr(xhr?.responseJSON?.message || 'Could not reschedule task.');
+                ganttInstance.refresh(ganttTasksData);
+            });
+        }
+    });
+}
+
+$(document).on('click', '.btn-reschedule-milestone', async function(){
+    const id = $(this).data('id');
+    const currentDate = $(this).data('date');
+
+    const result = await Swal.fire({
+        title: 'Reschedule milestone',
+        input: 'date',
+        inputValue: currentDate,
+        showCancelButton: true,
+        confirmButtonText: 'Save'
+    });
+
+    if (!result.isConfirmed || !result.value) return;
+
+    $.ajax({
+        url: `${milestoneRescheduleBaseUrl}/${id}/reschedule`,
+        method: 'POST',
+        data: { target_date: result.value }
+    }).done(function(res){
+        swalOk(res.message);
+        loadGantt();
+    }).fail(function(xhr){
+        swalErr(xhr?.responseJSON?.message || 'Could not reschedule milestone.');
+    });
+});
+
+$('#tabTimelineBtn').on('shown.bs.tab', function(){
+    if (!ganttLoaded) {
+        ganttLoaded = true;
+        loadGantt();
+    }
 });
 
 $(function(){

@@ -589,6 +589,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'projects.tasks.checklists.manage',
             'projects.tasks.blockers.manage',
             'projects.tasks.time_logs.manage',
+            'projects.tasks.reschedule',
             'projects.tasks.analytics.view',
             'projects.components.view',
             'projects.components.create',

@@ -167,6 +167,7 @@ use Modules\Projects\Http\Controllers\ProjectBudgetController;
 use Modules\Projects\Http\Controllers\ProjectController;
 use Modules\Projects\Http\Controllers\ProjectComponentController;
 use Modules\Projects\Http\Controllers\ProjectDocsController;
+use Modules\Projects\Http\Controllers\ProjectGanttController;
 use Modules\Projects\Http\Controllers\ProjectCostController;
 
 use Modules\Projects\Http\Controllers\ProjectInvoiceController;
@@ -3284,6 +3285,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::get('/lookups/locations', [ProjectController::class, 'lookupLocations'])->name('lookups.locations');
 
         Route::get('/{id}/analytics', [ProjectController::class, 'analytics'])->name('analytics');
+        Route::get('/{id}/gantt', [ProjectGanttController::class, 'data'])->name('gantt');
         Route::get('/{id}', [ProjectController::class, 'show'])->name('show');
     });
 
@@ -3356,7 +3358,8 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::post('/', [ProjectMilestoneController::class, 'store'])->name('project_milestones.store');
         Route::put('/{id}', [ProjectMilestoneController::class, 'update'])->name('project_milestones.update');
         Route::delete('/{id}', [ProjectMilestoneController::class, 'destroy'])->name('project_milestones.destroy');
-    
+        Route::post('/{milestone}/reschedule', [ProjectGanttController::class, 'rescheduleMilestone'])->name('project_milestones.reschedule');
+
         Route::get('/lookups/projects', [ProjectMilestoneController::class, 'lookupProjects'])->name('project_milestones.lookups.projects');
         Route::get('/lookups/owners', [ProjectMilestoneController::class, 'lookupOwners'])->name('project_milestones.lookups.owners');
     });
@@ -3383,6 +3386,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::post('/{task}/confirm', [ProjectTaskController::class, 'confirm'])->name('project_tasks.confirm')->middleware('permission:projects.tasks.confirm');
         Route::post('/{task}/reject', [ProjectTaskController::class, 'reject'])->name('project_tasks.reject')->middleware('permission:projects.tasks.confirm');
         Route::post('/{task}/cancel', [ProjectTaskController::class, 'cancel'])->name('project_tasks.cancel')->middleware('permission:projects.tasks.edit');
+        Route::post('/{task}/reschedule', [ProjectGanttController::class, 'reschedule'])->name('project_tasks.reschedule')->middleware('permission:projects.tasks.reschedule');
 
         Route::get('/lookups/projects', [ProjectTaskController::class, 'lookupProjects'])->name('project_tasks.lookups.projects')->middleware('permission:projects.tasks.view');
         Route::get('/lookups/parent-tasks', [ProjectTaskController::class, 'lookupParentTasks'])->name('project_tasks.lookups.parent_tasks')->middleware('permission:projects.tasks.view');

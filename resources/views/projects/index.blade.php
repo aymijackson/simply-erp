@@ -99,6 +99,7 @@
                             <th style="width:110px;">End</th>
                             <th style="width:130px;" class="text-end">Budget</th>
                             <th style="width:130px;" class="text-end">Actual Cost</th>
+                            <th style="width:100px;">Progress</th>
                             <th style="width:110px;">Priority</th>
                             <th style="width:110px;">Status</th>
                             <th style="width:210px;">Actions</th>
@@ -182,6 +183,7 @@ function initDT(){
             {data:'end_date'},
             {data:'budget', className:'text-end'},
             {data:'actual_cost', className:'text-end'},
+            {data:'progress', orderable:false, searchable:false},
             {data:'priority', orderable:false, searchable:false},
             {data:'status', orderable:false, searchable:false},
             {data:'actions', orderable:false, searchable:false},

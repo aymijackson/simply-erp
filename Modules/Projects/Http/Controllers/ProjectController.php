@@ -101,6 +101,13 @@ class ProjectController extends Controller
                 'json' => $json,
             ])->render();
 
+            $progress = $row->progress_percent;
+            $progressCell = $progress === null
+                ? '<span class="text-muted">—</span>'
+                : '<div class="progress" style="height:16px;min-width:80px;"><div class="progress-bar '
+                    . ($progress >= 100 ? 'bg-success' : 'bg-primary')
+                    . '" style="width:' . min(100, $progress) . '%">' . number_format($progress, 0) . '%</div></div>';
+
             return [
                 'id'             => $row->id,
                 'project_code'   => e($row->project_code),
@@ -113,6 +120,7 @@ class ProjectController extends Controller
                 'end_date'       => optional($row->end_date)->format('d-m-Y') ?: '—',
                 'budget'         => number_format((float) $row->budget, 2),
                 'actual_cost'    => number_format((float) $row->actual_cost, 2),
+                'progress'       => $progressCell,
                 'priority'       => $priorityBadge,
                 'status'         => $statusBadge,
                 'actions'        => $actions,
