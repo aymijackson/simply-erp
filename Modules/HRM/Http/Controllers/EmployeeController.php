@@ -152,6 +152,7 @@ class EmployeeController extends Controller
             'companies'   => Company::all(),
             'departments' => Department::all(),
             'users'       => \App\Models\User::orderBy('name')->get(['id', 'name', 'email']),
+            'contractors' => \App\Models\Contractor::where('status', 'active')->orderBy('name')->get(['id', 'name', 'type']),
         ]);
     }
 
@@ -244,7 +245,8 @@ class EmployeeController extends Controller
                                 data-position="' . e($row->position) . '"
                                 data-date_of_birth="' . $row->date_of_birth . '"
                                 data-date_hired="' . $row->date_hired . '"
-                                data-user_id="' . $row->user_id . '">
+                                data-user_id="' . $row->user_id . '"
+                                data-contractor_id="' . $row->contractor_id . '">
                                 Edit
                         </button>
                         <button class="btn btn-sm btn-danger delete-employee" data-id="' . $row->id . '">Delete</button>';
@@ -267,6 +269,7 @@ class EmployeeController extends Controller
             'date_of_birth' => 'nullable|date',
             'date_hired'    => 'nullable|date',
             'user_id'       => 'nullable|integer|exists:users,id|unique:employees,user_id',
+            'contractor_id' => 'nullable|integer|exists:contractors,id',
         ]);
 
         if ($request->filled('password')) {
@@ -313,6 +316,7 @@ class EmployeeController extends Controller
                 'nullable', 'integer', 'exists:users,id',
                 Rule::unique('employees', 'user_id')->ignore($employee->id),
             ],
+            'contractor_id' => 'nullable|integer|exists:contractors,id',
         ]);
 
         if ($request->filled('password')) {

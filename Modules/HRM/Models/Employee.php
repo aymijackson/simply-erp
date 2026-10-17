@@ -27,6 +27,7 @@ class Employee extends Authenticatable
         'date_hired',
         'password',
         'is_active',
+        'contractor_id',
     ];
 
     protected $hidden = [
@@ -48,6 +49,11 @@ class Employee extends Authenticatable
     public function department()
     {
         return $this->belongsTo(\App\Models\Department::class);
+    }
+
+    public function contractor()
+    {
+        return $this->belongsTo(\App\Models\Contractor::class);
     }
 
     public function user()

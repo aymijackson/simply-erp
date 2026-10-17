@@ -151,6 +151,7 @@ const baseUrl        = "{{ url('admin/project-costs') }}";
 const projectsUrl    = "{{ route('admin.project_costs.lookups.projects') }}";
 const tasksUrl       = "{{ route('admin.project_costs.lookups.tasks') }}";
 const milestonesUrl  = "{{ route('admin.project_costs.lookups.milestones') }}";
+const contractorsUrl = "{{ route('admin.project_costs.lookups.contractors') }}";
 
 let DT = null;
 
@@ -268,6 +269,7 @@ function resetModal(){
     $('#project_id').empty().trigger('change');
     $('#task_id').empty().trigger('change');
     $('#milestone_id').empty().trigger('change');
+    if ($('#contractor_id').length) $('#contractor_id').empty().trigger('change');
     $('#quantity').val(1);
     $('#unit_cost').val(0);
     $('#amount').val(0);
@@ -353,6 +355,10 @@ $(document).on('click', '.btn-edit-cost', function(){
         setSelect2Value($('#milestone_id'), cost.milestone_id, cost.milestone_label);
     }
 
+    if (cost.contractor_id && cost.contractor_label && $('#contractor_id').length) {
+        setSelect2Value($('#contractor_id'), cost.contractor_id, cost.contractor_label);
+    }
+
     $('#costModal').modal('show');
 });
 
@@ -392,6 +398,9 @@ $(function(){
     s2($('#milestone_id'), milestonesUrl, 'Select milestone...', function(){
         return { project_id: $('#project_id').val() || '' };
     });
+    if ($('#contractor_id').length) {
+        s2($('#contractor_id'), contractorsUrl, 'Select contractor...');
+    }
 
     initDT();
 });

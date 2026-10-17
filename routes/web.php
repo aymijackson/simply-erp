@@ -195,6 +195,7 @@ use Modules\Sales\Http\Controllers\SalesQuoteController;
 use Modules\Sales\Http\Controllers\SalesPaymentController;
 
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\ContractorController;
 use App\Http\Controllers\ReportController;
 
 require __DIR__.'/auth.php';
@@ -3329,6 +3330,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::get('/lookups/tasks', [ProjectCostController::class, 'lookupTasks'])->name('project_costs.lookups.tasks');
         Route::get('/lookups/milestones', [ProjectCostController::class, 'lookupMilestones'])->name('project_costs.lookups.milestones');
         Route::get('/lookups/components', [ProjectCostController::class, 'lookupComponents'])->name('project_costs.lookups.components');
+        Route::get('/lookups/contractors', [ProjectCostController::class, 'lookupContractors'])->name('project_costs.lookups.contractors');
     });
 
     Route::prefix('project-invoices')->middleware(['auth'])->group(function () {
@@ -3395,6 +3397,11 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             Route::post('/', [ProjectTaskAssignmentController::class, 'store'])->name('store')->middleware('permission:projects.tasks.assign');
             Route::put('/{assignment}', [ProjectTaskAssignmentController::class, 'update'])->name('update')->middleware('permission:projects.tasks.assign');
             Route::delete('/{assignment}', [ProjectTaskAssignmentController::class, 'destroy'])->name('destroy')->middleware('permission:projects.tasks.assign');
+        });
+
+        Route::prefix('/{task}/contractors')->name('project_tasks.contractors.')->group(function () {
+            Route::post('/', [ProjectTaskAssignmentController::class, 'storeContractor'])->name('store')->middleware('permission:projects.tasks.assign');
+            Route::delete('/{contractorAssignment}', [ProjectTaskAssignmentController::class, 'destroyContractor'])->name('destroy')->middleware('permission:projects.tasks.assign');
         });
 
         Route::prefix('/{task}/dependencies')->name('project_tasks.dependencies.')->group(function () {
@@ -4113,6 +4120,18 @@ Route::prefix('products')
             Route::post('bulk-delete',   [SupplierController::class, 'bulkDelete'])->name('bulk-delete');
             Route::get('metrics',        [SupplierController::class, 'metrics'])->name('metrics');
             Route::get('{supplier}', [SupplierController::class, 'show'])->name('show');
+        });
+
+        /* =======================
+         * CONTRACTORS (CORE CRUD)
+         * ======================= */
+        Route::prefix('/contractors')->name('contractors.')->group(function () {
+            Route::get('select2',   [ContractorController::class, 'select2'])->name('select2');
+            Route::get('/',         [ContractorController::class, 'index'])->name('index');
+            Route::get('datatable', [ContractorController::class, 'datatable'])->name('datatable');
+            Route::post('store',    [ContractorController::class, 'store'])->name('store');
+            Route::put('{contractor}', [ContractorController::class, 'update'])->name('update');
+            Route::delete('{contractor}', [ContractorController::class, 'destroy'])->name('destroy');
         });
 
 });

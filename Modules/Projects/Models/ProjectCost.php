@@ -15,6 +15,7 @@ class ProjectCost extends Model
         'company_id',
         'project_id',
         'project_component_id',
+        'contractor_id',
         'task_id',
         'milestone_id',
         'cost_date',
@@ -48,6 +49,11 @@ class ProjectCost extends Model
     public function component()
     {
         return $this->belongsTo(ProjectComponent::class, 'project_component_id');
+    }
+
+    public function contractor()
+    {
+        return $this->belongsTo(\App\Models\Contractor::class, 'contractor_id');
     }
 
     public function task()

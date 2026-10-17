@@ -106,6 +106,17 @@
                         @endforeach
                     </select>
                 </div>
+                @can('core.master_data.contractors.view')
+                <div class="col-md-6">
+                    <label>Supplied by (Contractor) <small class="text-muted">(optional - agency/seconded staff)</small></label>
+                    <select class="form-control" id="contractor_id" name="contractor_id">
+                        <option value="">-- None, directly employed --</option>
+                        @foreach($contractors as $c)
+                            <option value="{{ $c->id }}">{{ $c->name }} ({{ ucfirst($c->type) }})</option>
+                        @endforeach
+                    </select>
+                </div>
+                @endcan
                 <div class="row g-3">
                 <div class="col-md-6">
                     <label class="form-label">Password</label>
@@ -168,6 +179,7 @@ $(function () {
         $('#company_id').val(e.company_id);
         $('#department_id').val(e.department_id);
         $('#user_id').val(e.user_id || '');
+        $('#contractor_id').val(e.contractor_id || '');
         $('#employeeModalLabel').text('Edit Employee');
     }
 
@@ -223,6 +235,7 @@ $(function () {
         $('#company_id').val(btn.data('company_id'));
         $('#department_id').val(btn.data('department_id'));
         $('#user_id').val(btn.data('user_id') || '');
+        $('#contractor_id').val(btn.data('contractor_id') || '');
         $('#employeeModalLabel').text('Edit Employee');
         modal.show();
     });

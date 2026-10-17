@@ -60,6 +60,17 @@
                             <div class="col-md-3"><button class="btn btn-primary w-100" id="td_add_assignee">Add</button></div>
                         </div>
                         <table class="table table-sm table-bordered"><thead><tr><th>User</th><th>Role</th><th>Assigned By</th><th></th></tr></thead><tbody id="td_assignees_body"></tbody></table>
+
+                        @can('core.master_data.contractors.view')
+                        <hr>
+                        <strong>Contractors</strong>
+                        <div class="row g-2 align-items-end mb-2 mt-1">
+                            <div class="col-md-6"><select class="form-control" id="td_new_contractor" style="width:100%"></select></div>
+                            <div class="col-md-3"><input class="form-control" id="td_new_contractor_role" placeholder="Role (optional)"></div>
+                            <div class="col-md-3"><button class="btn btn-primary w-100" id="td_add_contractor">Add</button></div>
+                        </div>
+                        <table class="table table-sm table-bordered"><thead><tr><th>Contractor</th><th>Role</th><th></th></tr></thead><tbody id="td_contractors_body"></tbody></table>
+                        @endcan
                     </div>
 
                     <div class="tab-pane fade" id="td_checklists">
@@ -369,6 +380,7 @@ function renderTaskDetail(t) {
     });
 
     renderAssignees(t);
+    renderContractors(t);
     renderChecklists(t);
     renderBlockers(t);
     renderTimeLogs(t);
@@ -376,6 +388,9 @@ function renderTaskDetail(t) {
     renderDocuments(t);
 
     s2($('#td_new_assignee'), usersUrl, 'Add assignee...', null, $('#taskDetailModal'));
+    if ($('#td_new_contractor').length) {
+        s2($('#td_new_contractor'), "{{ route('admin.contractors.select2') }}", 'Add contractor...', null, $('#taskDetailModal'));
+    }
     s2($('#td_new_dependency'), "{{ route('admin.project_tasks.select2') }}", 'Add dependency (predecessor task)...', function(){
         return { project_id: t.project_id, exclude_id: t.id };
     }, $('#taskDetailModal'));
@@ -387,6 +402,17 @@ function renderAssignees(t) {
         const pivot = u.pivot || {};
         body.append(`<tr><td>${u.name}</td><td>${pivot.role || 'assignee'}</td><td>#${pivot.assigned_by || '—'}</td>
             <td><button class="btn btn-sm btn-outline-danger td-remove-assignee" data-assignment="${pivot.id}"><i class="fas fa-times"></i></button></td></tr>`);
+    });
+}
+
+function renderContractors(t) {
+    const body = $('#td_contractors_body');
+    if (!body.length) return;
+    body.empty();
+    (t.contractors || []).forEach(c => {
+        const pivot = c.pivot || {};
+        body.append(`<tr><td>${c.name} (${c.type})</td><td>${pivot.role || '—'}</td>
+            <td><button class="btn btn-sm btn-outline-danger td-remove-contractor" data-assignment="${pivot.id}"><i class="fas fa-times"></i></button></td></tr>`);
     });
 }
 
@@ -529,6 +555,15 @@ $('#td_add_assignee').on('click', () => {
 });
 $(document).on('click', '.td-remove-assignee', function () {
     td_api('DELETE', `/assignments/${$(this).data('assignment')}`).done(() => td_reloadAndRerender());
+});
+
+$('#td_add_contractor').on('click', () => {
+    const contractorId = $('#td_new_contractor').val();
+    if (!contractorId) return;
+    td_api('POST', '/contractors', {contractor_id: contractorId, role: $('#td_new_contractor_role').val()}).done(() => td_reloadAndRerender()).fail(xhr => swalErr(xhr.responseJSON?.message));
+});
+$(document).on('click', '.td-remove-contractor', function () {
+    td_api('DELETE', `/contractors/${$(this).data('assignment')}`).done(() => td_reloadAndRerender());
 });
 
 $('#td_add_checklist').on('click', () => {

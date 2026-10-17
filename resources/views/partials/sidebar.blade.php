@@ -1642,6 +1642,12 @@
               <i class="fas fa-user-friends"></i><span>Supplier Contacts</span>
             </a>
           @endcan
+
+          @can('core.master_data.contractors.view')
+            <a class="collapse-item" href="{{ route('admin.contractors.index') }}">
+              <i class="fas fa-hard-hat"></i><span>Contractors</span>
+            </a>
+          @endcan
         </div>
       </div>
     </li>

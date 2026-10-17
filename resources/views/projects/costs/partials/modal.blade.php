@@ -30,6 +30,13 @@
                             <select class="form-control" id="milestone_id" name="milestone_id" style="width:100%"></select>
                         </div>
 
+                        @can('core.master_data.contractors.view')
+                        <div class="col-6 col-md-3">
+                            <label class="text-muted small">Contractor</label>
+                            <select class="form-control" id="contractor_id" name="contractor_id" style="width:100%"></select>
+                        </div>
+                        @endcan
+
                         <div class="col-6 col-md-3">
                             <label class="text-muted small">Cost Date <span class="text-danger">*</span></label>
                             <input type="date" class="form-control" id="cost_date" name="cost_date">

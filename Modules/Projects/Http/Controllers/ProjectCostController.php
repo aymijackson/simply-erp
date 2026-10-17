@@ -17,7 +17,7 @@ class ProjectCostController extends Controller
     public function __construct(protected ProjectCostRollupService $rollup)
     {
         $this->middleware('permission:projects.projects.costs.view')->only([
-            'index', 'datatable', 'lookupProjects', 'lookupTasks', 'lookupMilestones', 'lookupComponents',
+            'index', 'datatable', 'lookupProjects', 'lookupTasks', 'lookupMilestones', 'lookupComponents', 'lookupContractors',
         ]);
         $this->middleware('permission:projects.projects.costs.create')->only(['store']);
         $this->middleware('permission:projects.projects.costs.edit')->only(['update']);
@@ -37,6 +37,7 @@ class ProjectCostController extends Controller
                 'task:id,task_name',
                 'milestone:id,milestone_name',
                 'component:id,name',
+                'contractor:id,name,type',
             ])
             ->whereIn('company_id', current_company_ids())
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
@@ -92,6 +93,8 @@ class ProjectCostController extends Controller
                 'milestone_label' => $row->milestone->milestone_name ?? null,
                 'project_component_id'    => $row->project_component_id,
                 'component_label' => $row->component->name ?? null,
+                'contractor_id'   => $row->contractor_id,
+                'contractor_label' => $row->contractor->name ?? null,
                 'cost_date'       => optional($row->cost_date)->format('Y-m-d'),
                 'cost_category'   => $row->cost_category,
                 'source_type'     => $row->source_type,
@@ -177,6 +180,7 @@ class ProjectCostController extends Controller
             'company_id'    => $companyId,
             'project_id'    => $data['project_id'],
             'project_component_id' => $data['project_component_id'] ?? null,
+            'contractor_id' => $data['contractor_id'] ?? null,
             'task_id'       => $data['task_id'] ?? null,
             'milestone_id'  => $data['milestone_id'] ?? null,
             'cost_date'     => $data['cost_date'],
@@ -219,6 +223,7 @@ class ProjectCostController extends Controller
         $cost->update([
             'project_id'    => $data['project_id'],
             'project_component_id' => $data['project_component_id'] ?? null,
+            'contractor_id' => $data['contractor_id'] ?? null,
             'task_id'       => $data['task_id'] ?? null,
             'milestone_id'  => $data['milestone_id'] ?? null,
             'cost_date'     => $data['cost_date'],
@@ -348,11 +353,28 @@ class ProjectCostController extends Controller
         return response()->json(['results' => $rows]);
     }
 
+    public function lookupContractors(Request $request)
+    {
+        $q = trim((string) $request->get('q', ''));
+
+        $rows = \App\Models\Contractor::query()
+            ->whereIn('company_id', current_company_ids())
+            ->where('status', 'active')
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
+            ->orderBy('name')
+            ->limit(30)
+            ->get(['id', 'name', 'type'])
+            ->map(fn ($c) => ['id' => $c->id, 'text' => $c->name . ' (' . ucfirst($c->type) . ')']);
+
+        return response()->json(['results' => $rows]);
+    }
+
     protected function validateCost(Request $request): array
     {
         return Validator::make($request->all(), [
             'project_id'    => ['required', 'integer', 'exists:projects,id'],
             'project_component_id' => ['nullable', 'integer', 'exists:project_components,id'],
+            'contractor_id' => ['nullable', 'integer', 'exists:contractors,id'],
             'task_id'       => ['nullable', 'integer', 'exists:project_tasks,id'],
             'milestone_id'  => ['nullable', 'integer', 'exists:project_milestones,id'],
             'cost_date'     => ['required', 'date'],

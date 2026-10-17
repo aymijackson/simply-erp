@@ -107,6 +107,18 @@ class ProjectTask extends Model
         return $this->hasMany(ProjectTaskAssignment::class, 'project_task_id');
     }
 
+    public function contractors()
+    {
+        return $this->belongsToMany(\App\Models\Contractor::class, 'project_task_contractors', 'project_task_id', 'contractor_id')
+            ->withPivot(['id', 'role', 'assigned_by', 'assigned_at'])
+            ->withTimestamps();
+    }
+
+    public function contractorAssignments()
+    {
+        return $this->hasMany(ProjectTaskContractor::class, 'project_task_id');
+    }
+
     /**
      * Dependencies where THIS task is the dependent (i.e. waiting on predecessors).
      */
