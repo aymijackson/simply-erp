@@ -14,6 +14,8 @@ class ProjectTaskAssignmentController extends BaseController
     protected function authorizeCompany(ProjectTask $task): void
     {
         abort_unless(in_array((int) $task->company_id, current_company_ids(), true), 404);
+        $visibleIds = visible_project_ids();
+        abort_unless($visibleIds === null || in_array((int) $task->project_id, $visibleIds, true), 404);
     }
 
     public function index(ProjectTask $task)

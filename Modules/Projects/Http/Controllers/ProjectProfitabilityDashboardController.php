@@ -22,11 +22,11 @@ class ProjectProfitabilityDashboardController extends Controller
 
     public function lookupProjects(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $term = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($q) => $q->whereIn('id', $visibleIds))
             ->when($term !== '', function ($q) use ($term) {
                 $q->where(function ($sub) use ($term) {
                     $sub->where('project_code', 'like', "%{$term}%")
@@ -46,8 +46,6 @@ class ProjectProfitabilityDashboardController extends Controller
 
     public function data(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $request->validate([
             'project_id' => ['required', 'integer', 'exists:projects,id'],
             'date_from'  => ['nullable', 'date'],
@@ -58,10 +56,15 @@ class ProjectProfitabilityDashboardController extends Controller
         $dateFrom  = $request->date_from ?: null;
         $dateTo    = $request->date_to ?: null;
 
+        $visibleIds = visible_project_ids();
+
         $project = Project::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('id', $visibleIds))
             ->where('id', $projectId)
             ->firstOrFail();
+
+        $companyId = $project->company_id;
 
         $budget = ProjectBudget::query()
             ->where('company_id', $companyId)

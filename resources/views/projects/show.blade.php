@@ -30,6 +30,13 @@
                 <div class="col-6 col-md-2"><strong>Client</strong><div>{{ $project->client->name ?? '—' }}</div></div>
                 <div class="col-6 col-md-2"><strong>Location</strong><div>{{ $project->location->name ?? '—' }}</div></div>
                 <div class="col-6 col-md-2"><strong>Manager</strong><div>{{ $project->projectManager->name ?? '—' }}</div></div>
+                <div class="col-6 col-md-2"><strong>Team</strong><div>
+                    @forelse($project->members as $member)
+                        <span class="badge bg-light text-dark border">{{ $member->name }}</span>
+                    @empty
+                        &mdash;
+                    @endforelse
+                </div></div>
                 <div class="col-6 col-md-2"><strong>Dates</strong><div>{{ optional($project->start_date)->format('d-m-Y') ?: '—' }} &rarr; {{ optional($project->end_date)->format('d-m-Y') ?: '—' }}</div></div>
                 @can('projects.projects.costs.view')
                 <div class="col-6 col-md-2"><strong>Budget</strong><div>{{ number_format((float) $project->budget, 2) }}</div></div>

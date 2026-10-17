@@ -238,6 +238,7 @@ function resetModal(){
     $('#client_id').empty().trigger('change');
     $('#location_id').empty().trigger('change');
     $('#project_manager_id').empty().trigger('change');
+    $('#member_ids').empty().trigger('change');
 }
 
 $('#createBtn').on('click', function(){
@@ -304,6 +305,10 @@ $(document).on('click', '.btn-edit-project', function(){
         setSelect2Value($('#project_manager_id'), project.project_manager_id, project.project_manager_label);
     }
 
+    (project.member_ids || []).forEach((id, i) => {
+        setSelect2Value($('#member_ids'), id, (project.member_labels || [])[i]);
+    });
+
     $('#projectModal').modal('show');
 });
 
@@ -337,6 +342,7 @@ $(function(){
     s2($('#client_id'), clientsUrl, 'Select client...');
     s2($('#location_id'), locationsUrl, 'Select location...');
     s2($('#project_manager_id'), managersUrl, 'Select project manager...');
+    s2($('#member_ids'), managersUrl, 'Select team members...');
     initDT();
 });
 </script>

@@ -27,14 +27,13 @@ class ProjectMilestoneController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
         $query = ProjectMilestone::query()
             ->with([
                 'project:id,project_code,project_name',
                 'owner:id,name',
             ])
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
             ->when($request->filled('priority'), fn($q) => $q->where('priority', $request->priority))
@@ -141,8 +140,11 @@ class ProjectMilestoneController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $data = $this->validateMilestone($request);
+
+        $visibleIds = visible_project_ids();
+        abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
         $milestone = ProjectMilestone::create([
             'company_id'       => $companyId,
@@ -171,10 +173,12 @@ class ProjectMilestoneController extends Controller
 
     public function update(Request $request, $id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
-        $milestone = ProjectMilestone::where('company_id', $companyId)->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $milestone = ProjectMilestone::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
         $data = $this->validateMilestone($request, $milestone->id);
+        abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
         $status = $data['status'];
         $completedAt = $status === 'completed'
@@ -205,9 +209,10 @@ class ProjectMilestoneController extends Controller
 
     public function destroy($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-
-        $milestone = ProjectMilestone::where('company_id', $companyId)->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $milestone = ProjectMilestone::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
         $milestone->delete();
 
         return response()->json([
@@ -217,11 +222,11 @@ class ProjectMilestoneController extends Controller
 
     public function lookupProjects(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('id', $visibleIds))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sub) use ($q) {
                     $sub->where('project_code', 'like', "%{$q}%")

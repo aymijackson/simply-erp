@@ -31,11 +31,12 @@ class ProjectBudgetController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $visibleIds = visible_project_ids();
 
         $query = ProjectBudget::query()
             ->with(['project:id,project_code,project_name'])
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
             ->when($request->filled('date_from'), fn($q) => $q->whereDate('budget_start_date', '>=', $request->date_from))
@@ -65,8 +66,8 @@ class ProjectBudgetController extends Controller
             ->limit($length)
             ->get();
 
-        $data = $rows->map(function ($row) use ($companyId) {
-            $actual = $this->getProjectBudgetActualAmount($companyId, $row->project_id, $row->id);
+        $data = $rows->map(function ($row) {
+            $actual = $this->getProjectBudgetActualAmount((int) $row->company_id, $row->project_id, $row->id);
             $budget = (float) $row->total_budget_amount;
             $variance = round($budget - $actual, 2);
 
@@ -112,7 +113,8 @@ class ProjectBudgetController extends Controller
         })->values();
 
         $totalBudget = ProjectBudget::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
             ->when($request->filled('date_from'), fn($q) => $q->whereDate('budget_start_date', '>=', $request->date_from))
@@ -132,9 +134,11 @@ class ProjectBudgetController extends Controller
 
     public function lines($budgetId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $visibleIds = visible_project_ids();
 
-        $budget = ProjectBudget::where('company_id', $companyId)->findOrFail($budgetId);
+        $budget = ProjectBudget::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($budgetId);
 
         $lines = ProjectBudgetLine::query()
             ->with([
@@ -165,8 +169,11 @@ class ProjectBudgetController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $data = $this->validateBudget($request);
+
+        $visibleIds = visible_project_ids();
+        abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
         return DB::transaction(function () use ($companyId, $data) {
             $total = $this->computeBudgetTotal($data['lines']);
@@ -199,10 +206,14 @@ class ProjectBudgetController extends Controller
 
     public function update(Request $request, $id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $budget = ProjectBudget::where('company_id', $companyId)->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $budget = ProjectBudget::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
+        $companyId = $budget->company_id;
 
         $data = $this->validateBudget($request);
+        abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
         return DB::transaction(function () use ($companyId, $budget, $data) {
             $oldProjectId = $budget->project_id;
@@ -239,8 +250,11 @@ class ProjectBudgetController extends Controller
 
     public function destroy($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $budget = ProjectBudget::where('company_id', $companyId)->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $budget = ProjectBudget::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
+        $companyId = $budget->company_id;
 
         $projectId = $budget->project_id;
 
@@ -258,11 +272,11 @@ class ProjectBudgetController extends Controller
 
     public function lookupProjects(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('id', $visibleIds))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sub) use ($q) {
                     $sub->where('project_code', 'like', "%{$q}%")
@@ -282,12 +296,12 @@ class ProjectBudgetController extends Controller
 
     public function lookupTasks(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
         $projectId = $request->get('project_id');
 
         $rows = ProjectTask::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('task_name', 'like', "%{$q}%"))
             ->orderBy('task_name')
@@ -303,12 +317,12 @@ class ProjectBudgetController extends Controller
 
     public function lookupMilestones(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
         $projectId = $request->get('project_id');
 
         $rows = ProjectMilestone::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('milestone_name', 'like', "%{$q}%"))
             ->orderBy('milestone_name')

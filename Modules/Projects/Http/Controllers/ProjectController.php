@@ -28,8 +28,9 @@ class ProjectController extends Controller
     public function datatable(Request $request)
     {
         $query = Project::query()
-            ->with(['client:id,name', 'projectManager:id,name', 'location:id,name', 'company:id,name'])
+            ->with(['client:id,name', 'projectManager:id,name', 'location:id,name', 'company:id,name', 'members:id,name'])
             ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('id', $visibleIds))
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
             ->when($request->filled('priority'), fn($q) => $q->where('priority', $request->priority))
             ->when($request->filled('date_from'), fn($q) => $q->whereDate('start_date', '>=', $request->date_from))
@@ -86,6 +87,8 @@ class ProjectController extends Controller
                 'location_label'     => $row->location->name ?? null,
                 'project_manager_id' => $row->project_manager_id,
                 'project_manager_label' => $row->projectManager->name ?? null,
+                'member_ids'         => $row->members->pluck('id'),
+                'member_labels'      => $row->members->pluck('name'),
                 'status'             => $row->status,
                 'priority'           => $row->priority,
                 'start_date'         => optional($row->start_date)->format('Y-m-d'),
@@ -147,14 +150,19 @@ class ProjectController extends Controller
             'boqs' => fn ($q) => $q->latest(),
             'quotes' => fn ($q) => $q->latest(),
             'documentLinks.document',
-        ])->whereIn('company_id', current_company_ids())->findOrFail($id);
+            'members:id,name',
+        ])->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('id', $visibleIds))
+            ->findOrFail($id);
 
         return view('projects.show', compact('project'));
     }
 
     public function analytics($id)
     {
-        $project = Project::whereIn('company_id', current_company_ids())->findOrFail($id);
+        $project = Project::whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('id', $visibleIds))
+            ->findOrFail($id);
 
         $taskStatusCounts = $project->tasks()
             ->selectRaw('status, COUNT(*) as c')
@@ -225,6 +233,8 @@ class ProjectController extends Controller
             'updated_by'         => auth()->id(),
         ]);
 
+        $project->members()->sync($data['member_ids'] ?? []);
+
         return response()->json([
             'message' => 'Project created successfully.',
             'id'      => $project->id,
@@ -233,7 +243,9 @@ class ProjectController extends Controller
 
     public function update(Request $request, $id)
     {
-        $project = Project::whereIn('company_id', current_company_ids())->findOrFail($id);
+        $project = Project::whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('id', $visibleIds))
+            ->findOrFail($id);
 
         $data = $this->validateProject($request, $project->id);
 
@@ -255,6 +267,8 @@ class ProjectController extends Controller
             'updated_by'         => auth()->id(),
         ]);
 
+        $project->members()->sync($data['member_ids'] ?? []);
+
         return response()->json([
             'message' => 'Project updated successfully.',
         ]);
@@ -262,7 +276,9 @@ class ProjectController extends Controller
 
     public function destroy($id)
     {
-        $project = Project::whereIn('company_id', current_company_ids())->findOrFail($id);
+        $project = Project::whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('id', $visibleIds))
+            ->findOrFail($id);
         $project->delete();
 
         return response()->json([
@@ -331,6 +347,8 @@ class ProjectController extends Controller
             'client_id'          => ['nullable', 'integer', 'exists:customers,id'],
             'location_id'        => ['nullable', 'integer', 'exists:locations,id'],
             'project_manager_id' => ['nullable', 'integer', 'exists:users,id'],
+            'member_ids'         => ['nullable', 'array'],
+            'member_ids.*'       => ['integer', 'exists:users,id'],
             'status'             => ['required', 'in:draft,planned,active,on_hold,completed,cancelled'],
             'priority'           => ['required', 'in:low,medium,high,critical'],
             'start_date'         => ['nullable', 'date'],

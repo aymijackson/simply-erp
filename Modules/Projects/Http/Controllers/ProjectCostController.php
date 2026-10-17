@@ -40,6 +40,7 @@ class ProjectCostController extends Controller
                 'contractor:id,name,type',
             ])
             ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('task_id'), fn($q) => $q->where('task_id', $request->task_id))
             ->when($request->filled('milestone_id'), fn($q) => $q->where('milestone_id', $request->milestone_id))
@@ -62,7 +63,7 @@ class ProjectCostController extends Controller
                         ->orWhereHas('milestone', fn($m) => $m->where('milestone_name', 'like', "%{$term}%"));
                 });
             });
-    
+
         $start  = (int) ($request->start ?? 0);
         $length = (int) ($request->length ?? 10);
         $draw   = (int) ($request->draw ?? 1);
@@ -134,6 +135,7 @@ class ProjectCostController extends Controller
     
         $totalAmount = ProjectCost::query()
             ->whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('task_id'), fn($q) => $q->where('task_id', $request->task_id))
             ->when($request->filled('milestone_id'), fn($q) => $q->where('milestone_id', $request->milestone_id))
@@ -174,6 +176,9 @@ class ProjectCostController extends Controller
         $companyId = current_company_id();
         $data = $this->validateCost($request);
 
+        $visibleIds = visible_project_ids();
+        abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
+
         $amount = $this->resolveAmount($data);
 
         $cost = ProjectCost::create([
@@ -212,9 +217,13 @@ class ProjectCostController extends Controller
 
     public function update(Request $request, $id)
     {
-        $cost = ProjectCost::whereIn('company_id', current_company_ids())->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $cost = ProjectCost::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
 
         $data = $this->validateCost($request);
+        abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
         $amount = $this->resolveAmount($data);
 
         $oldProjectId = $cost->project_id;
@@ -257,7 +266,10 @@ class ProjectCostController extends Controller
 
     public function destroy($id)
     {
-        $cost = ProjectCost::whereIn('company_id', current_company_ids())->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $cost = ProjectCost::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
 
         $projectId = $cost->project_id;
         $componentId = $cost->project_component_id;
@@ -279,6 +291,7 @@ class ProjectCostController extends Controller
 
         $rows = Project::query()
             ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('id', $visibleIds))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sub) use ($q) {
                     $sub->where('project_code', 'like', "%{$q}%")
@@ -303,6 +316,7 @@ class ProjectCostController extends Controller
 
         $rows = ProjectTask::query()
             ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('task_name', 'like', "%{$q}%"))
             ->orderBy('task_name')
@@ -323,6 +337,7 @@ class ProjectCostController extends Controller
 
         $rows = ProjectMilestone::query()
             ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('milestone_name', 'like', "%{$q}%"))
             ->orderBy('milestone_name')
@@ -347,6 +362,9 @@ class ProjectCostController extends Controller
         if (!$projectId) {
             return response()->json(['results' => []]);
         }
+
+        $visibleIds = visible_project_ids();
+        abort_unless($visibleIds === null || in_array((int) $projectId, $visibleIds, true), 404);
 
         $rows = \Modules\Projects\Models\ProjectComponent::query()
             ->whereIn('company_id', current_company_ids())

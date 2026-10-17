@@ -36,11 +36,12 @@ class ProjectInvoiceController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $visibleIds = visible_project_ids();
 
         $query = ProjectInvoice::query()
             ->with(['project:id,project_code,project_name'])
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
             ->when($request->filled('billing_method'), fn($q) => $q->where('billing_method', $request->billing_method))
@@ -117,7 +118,8 @@ class ProjectInvoiceController extends Controller
         })->values();
 
         $summary = ProjectInvoice::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
             ->when($request->filled('billing_method'), fn($q) => $q->where('billing_method', $request->billing_method))
@@ -140,9 +142,11 @@ class ProjectInvoiceController extends Controller
 
     public function lines($invoiceId)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $visibleIds = visible_project_ids();
 
-        $invoice = ProjectInvoice::where('company_id', $companyId)->findOrFail($invoiceId);
+        $invoice = ProjectInvoice::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($invoiceId);
 
         $lines = ProjectInvoiceLine::query()
             ->where('project_invoice_id', $invoice->id)
@@ -170,8 +174,11 @@ class ProjectInvoiceController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $data = $this->validateInvoice($request);
+
+        $visibleIds = visible_project_ids();
+        abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
         return DB::transaction(function () use ($companyId, $data) {
             $totals = $this->computeTotals($data['lines']);
@@ -209,14 +216,17 @@ class ProjectInvoiceController extends Controller
 
     public function update(Request $request, $id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $invoice = ProjectInvoice::where('company_id', $companyId)->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $invoice = ProjectInvoice::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
 
         if ($invoice->status !== 'draft') {
             return response()->json(['message' => 'Only draft invoices can be edited.'], 422);
         }
 
         $data = $this->validateInvoice($request);
+        abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
         return DB::transaction(function () use ($invoice, $data) {
             $totals = $this->computeTotals($data['lines']);
@@ -251,8 +261,10 @@ class ProjectInvoiceController extends Controller
 
     public function destroy($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $invoice = ProjectInvoice::where('company_id', $companyId)->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $invoice = ProjectInvoice::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
 
         if ($invoice->status !== 'draft') {
             return response()->json(['message' => 'Only draft invoices can be deleted.'], 422);
@@ -271,8 +283,10 @@ class ProjectInvoiceController extends Controller
 
     public function post($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $invoice = ProjectInvoice::where('company_id', $companyId)->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $invoice = ProjectInvoice::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
 
         if ($invoice->status !== 'draft') {
             return response()->json(['message' => 'Only draft invoices can be posted.'], 422);
@@ -294,8 +308,10 @@ class ProjectInvoiceController extends Controller
 
     public function void($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $invoice = ProjectInvoice::where('company_id', $companyId)->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $invoice = ProjectInvoice::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
 
         if (!in_array($invoice->status, ['posted', 'part_paid'])) {
             return response()->json(['message' => 'Only posted or part-paid invoices can be voided.'], 422);
@@ -319,11 +335,11 @@ class ProjectInvoiceController extends Controller
 
     public function lookupProjects(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('id', $visibleIds))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sub) use ($q) {
                     $sub->where('project_code', 'like', "%{$q}%")
@@ -343,12 +359,12 @@ class ProjectInvoiceController extends Controller
 
     public function lookupTasks(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $projectId = $request->get('project_id');
         $q = trim((string) $request->get('q', ''));
 
         $rows = ProjectTask::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('task_name', 'like', "%{$q}%"))
             ->orderBy('task_name')
@@ -364,12 +380,12 @@ class ProjectInvoiceController extends Controller
 
     public function lookupMilestones(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $projectId = $request->get('project_id');
         $q = trim((string) $request->get('q', ''));
 
         $rows = ProjectMilestone::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('milestone_name', 'like', "%{$q}%"))
             ->when(Schema::hasColumn('project_milestones', 'is_billable'), fn($query) => $query->where('is_billable', 1))
@@ -388,12 +404,12 @@ class ProjectInvoiceController extends Controller
 
     public function lookupBillableTimesheets(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $projectId = $request->get('project_id');
         $q = trim((string) $request->get('q', ''));
 
         $rows = ProjectTimesheet::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->where('is_billable', 1)
             ->whereIn('status', ['approved'])

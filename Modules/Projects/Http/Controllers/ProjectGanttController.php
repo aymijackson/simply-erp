@@ -22,11 +22,15 @@ class ProjectGanttController extends BaseController
     protected function authorizeTaskCompany(ProjectTask $task): void
     {
         abort_unless(in_array((int) $task->company_id, current_company_ids(), true), 404);
+        $visibleIds = visible_project_ids();
+        abort_unless($visibleIds === null || in_array((int) $task->project_id, $visibleIds, true), 404);
     }
 
     protected function authorizeMilestoneCompany(ProjectMilestone $milestone): void
     {
         abort_unless(in_array((int) $milestone->company_id, current_company_ids(), true), 404);
+        $visibleIds = visible_project_ids();
+        abort_unless($visibleIds === null || in_array((int) $milestone->project_id, $visibleIds, true), 404);
     }
 
     /**
@@ -38,7 +42,9 @@ class ProjectGanttController extends BaseController
      */
     public function data(Request $request, $projectId)
     {
-        $project = Project::whereIn('company_id', current_company_ids())->findOrFail($projectId);
+        $project = Project::whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('id', $visibleIds))
+            ->findOrFail($projectId);
 
         $tasks = $project->tasks()
             ->with(['dependencies:id,project_task_id,depends_on_task_id'])

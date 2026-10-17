@@ -74,6 +74,11 @@
                             <select class="form-control" id="project_manager_id" name="project_manager_id" style="width:100%"></select>
                         </div>
 
+                        <div class="col-md-12">
+                            <label class="text-muted small">Team Members <span class="text-muted">(restricted roles only see projects they manage or are a member of)</span></label>
+                            <select class="form-control" id="member_ids" name="member_ids[]" multiple style="width:100%"></select>
+                        </div>
+
                         <div class="col-md-3">
                             <label class="text-muted small">Start Date</label>
                             <input type="date" class="form-control" id="start_date" name="start_date">

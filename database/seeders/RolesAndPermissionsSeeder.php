@@ -582,6 +582,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'projects.projects.timesheets.submit',
             'projects.projects.timesheets.view',
             'projects.projects.view',
+            'projects.projects.view.assigned-only',
             'projects.tasks.view',
             'projects.tasks.create',
             'projects.tasks.edit',
@@ -693,6 +694,17 @@ class RolesAndPermissionsSeeder extends Seeder
      */
     protected array $fullAccessRoles = ['Administrator', 'Super Admin'];
 
+    /**
+     * Permissions that must NEVER reach a full-access role, because their
+     * entire purpose is to narrow a role below full access - granting one
+     * to Administrator/Super Admin would restrict the very roles meant to
+     * see everything. `projects.projects.view.assigned-only` is a signal
+     * ("this role only sees projects it's a member of"), not a capability;
+     * syncPermissions($this->permissions) below would otherwise hand it to
+     * every full-access role along with everything else.
+     */
+    protected array $fullAccessExclusions = ['projects.projects.view.assigned-only'];
+
     public function run(): void
     {
         foreach ($this->permissions as $name) {
@@ -701,7 +713,7 @@ class RolesAndPermissionsSeeder extends Seeder
 
         foreach ($this->fullAccessRoles as $roleName) {
             $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
-            $role->syncPermissions($this->permissions);
+            $role->syncPermissions(array_diff($this->permissions, $this->fullAccessExclusions));
         }
 
         // Sales Manager / Inventory Manager / Regular User start with no permissions

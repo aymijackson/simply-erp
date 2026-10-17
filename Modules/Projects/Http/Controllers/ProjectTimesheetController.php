@@ -34,7 +34,7 @@ class ProjectTimesheetController extends Controller
 
     public function datatable(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $visibleIds = visible_project_ids();
 
         $query = ProjectTimesheet::query()
             ->with([
@@ -44,7 +44,8 @@ class ProjectTimesheetController extends Controller
                 'employee:id,name',
                 'approver:id,name',
             ])
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('task_id'), fn($q) => $q->where('task_id', $request->task_id))
             ->when($request->filled('milestone_id'), fn($q) => $q->where('milestone_id', $request->milestone_id))
@@ -146,7 +147,8 @@ class ProjectTimesheetController extends Controller
         })->values();
 
         $summaryQuery = ProjectTimesheet::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('task_id'), fn($q) => $q->where('task_id', $request->task_id))
             ->when($request->filled('milestone_id'), fn($q) => $q->where('milestone_id', $request->milestone_id))
@@ -179,8 +181,11 @@ class ProjectTimesheetController extends Controller
 
     public function store(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        $companyId = current_company_id();
         $data = $this->validateTimesheet($request);
+
+        $visibleIds = visible_project_ids();
+        abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
         $computed = $this->computeAmounts($data);
 
@@ -221,14 +226,18 @@ class ProjectTimesheetController extends Controller
 
     public function update(Request $request, $id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $row = ProjectTimesheet::where('company_id', $companyId)->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $row = ProjectTimesheet::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
+        $companyId = $row->company_id;
 
         $oldApproved = $row->status === 'approved';
         $oldProjectId = $row->project_id;
         $oldTimesheetId = $row->id;
 
         $data = $this->validateTimesheet($request);
+        abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
         $computed = $this->computeAmounts($data);
 
         $row->update([
@@ -269,11 +278,13 @@ class ProjectTimesheetController extends Controller
 
     public function destroy($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $row = ProjectTimesheet::where('company_id', $companyId)->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $row = ProjectTimesheet::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
 
         if ($row->status === 'approved') {
-            $this->removeApprovedTimesheetProjectCost($row->id, $companyId, $row->project_id);
+            $this->removeApprovedTimesheetProjectCost($row->id, $row->company_id, $row->project_id);
         }
 
         $row->delete();
@@ -285,8 +296,10 @@ class ProjectTimesheetController extends Controller
 
     public function submit($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $row = ProjectTimesheet::where('company_id', $companyId)->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $row = ProjectTimesheet::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
 
         if ($row->status !== 'draft' && $row->status !== 'rejected') {
             return response()->json(['message' => 'Only draft or rejected entries can be submitted.'], 422);
@@ -305,8 +318,10 @@ class ProjectTimesheetController extends Controller
 
     public function approve($id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $row = ProjectTimesheet::where('company_id', $companyId)->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $row = ProjectTimesheet::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
 
         if ($row->status !== 'submitted' && $row->status !== 'draft') {
             return response()->json(['message' => 'Only draft or submitted entries can be approved.'], 422);
@@ -329,8 +344,10 @@ class ProjectTimesheetController extends Controller
 
     public function reject(Request $request, $id)
     {
-        $companyId = auth()->user()->company_id ?? 1;
-        $row = ProjectTimesheet::where('company_id', $companyId)->findOrFail($id);
+        $visibleIds = visible_project_ids();
+        $row = ProjectTimesheet::whereIn('company_id', current_company_ids())
+            ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
+            ->findOrFail($id);
 
         if ($row->status !== 'submitted' && $row->status !== 'draft') {
             return response()->json(['message' => 'Only draft or submitted entries can be rejected.'], 422);
@@ -350,18 +367,18 @@ class ProjectTimesheetController extends Controller
             'updated_by' => auth()->id(),
         ]);
 
-        $this->removeApprovedTimesheetProjectCost($row->id, $companyId, $row->project_id);
+        $this->removeApprovedTimesheetProjectCost($row->id, $row->company_id, $row->project_id);
 
         return response()->json(['message' => 'Timesheet rejected successfully.']);
     }
 
     public function lookupProjects(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('id', $visibleIds))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sub) use ($q) {
                     $sub->where('project_code', 'like', "%{$q}%")
@@ -381,12 +398,12 @@ class ProjectTimesheetController extends Controller
 
     public function lookupTasks(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
         $projectId = $request->get('project_id');
 
         $rows = ProjectTask::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('task_name', 'like', "%{$q}%"))
             ->orderBy('task_name')
@@ -402,12 +419,12 @@ class ProjectTimesheetController extends Controller
 
     public function lookupMilestones(Request $request)
     {
-        $companyId = auth()->user()->company_id ?? 1;
         $q = trim((string) $request->get('q', ''));
         $projectId = $request->get('project_id');
 
         $rows = ProjectMilestone::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', current_company_ids())
+            ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('milestone_name', 'like', "%{$q}%"))
             ->orderBy('milestone_name')
