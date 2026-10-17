@@ -58,6 +58,17 @@
                         <label class="form-label">Reason</label>
                         <input type="text" id="reason" name="reason" class="form-control">
                     </div>
+                    @can('projects.projects.costs.view')
+                    <div class="col-md-3">
+                        <label class="form-label">Project</label>
+                        <select id="project_id" name="project_id" class="form-select"></select>
+                        <small class="text-muted">Optional - tags this issue's cost to a project.</small>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Project component</label>
+                        <select id="project_component_id" name="project_component_id" class="form-select"></select>
+                    </div>
+                    @endcan
                 </div>
               </div>
             </div>
@@ -132,6 +143,30 @@ $(function () {
      ajax:{url:'{{ route('admin.sales.delivery.select2') }}',dataType:'json',delay:250,data:p=>({q:p.term}),processResults:d=>({results:d})},
      placeholder:'-- delivery --',minimumInputLength:1
   });
+
+  /* ▼ Project -> Project Component cascade (optional cost-tracking tag) */
+  const $project = $('#project_id');
+  const $projectComponent = $('#project_component_id');
+
+  if ($project.length) {
+    s2($project, {
+      ajax: { url: '{{ route('admin.project_costs.lookups.projects') }}', dataType: 'json', delay: 250, data: p => ({ q: p.term }), processResults: d => ({ results: d }) },
+      placeholder: '-- none --', allowClear: true, minimumInputLength: 0
+    });
+
+    s2($projectComponent, {
+      ajax: {
+        url: '{{ route('admin.project_costs.lookups.components') }}', dataType: 'json', delay: 250,
+        data: p => ({ q: p.term, project_id: $project.val() || '' }),
+        processResults: d => ({ results: d })
+      },
+      placeholder: '-- none --', allowClear: true, minimumInputLength: 0
+    });
+
+    $project.on('change', function () {
+      $projectComponent.val(null).trigger('change');
+    });
+  }
 
   /* ▼ Product -> Variant cascade, scoped to the From Store's on-hand
      stock, with live availability - same pattern as Stock Entries /
@@ -315,6 +350,7 @@ $(function () {
      $('#issueForm')[0].reset(); $('#issueId').val(''); $('#linesBody').empty();
      $fromStore.val('').trigger('change');
      $('#issue_date').val('{{ now()->toDateString() }}');
+     if ($project.length) { $project.val(null).trigger('change'); $projectComponent.val(null).trigger('change'); }
      buildRow(); toggleIssueMode();
      $('#issueModalLabel').text('New Stock Issue'); $issueModal.modal('show');
   });
@@ -340,6 +376,17 @@ $(function () {
         if (json.issue_type === 'sales' && json.sales_delivery_id) {
           const opt = new Option('Delivery #' + json.sales_delivery_id, json.sales_delivery_id, true, true);
           $('#sales_delivery_id').append(opt).trigger('change');
+        }
+
+        if ($project.length) {
+          $project.val(null).trigger('change');
+          $projectComponent.val(null).trigger('change');
+          if (json.project_id) {
+            $project.append(new Option(json.project_label || ('Project #' + json.project_id), json.project_id, true, true)).trigger('change');
+          }
+          if (json.project_component_id) {
+            $projectComponent.append(new Option(json.component_label || ('Component #' + json.project_component_id), json.project_component_id, true, true)).trigger('change');
+          }
         }
 
         $('#linesBody').empty();

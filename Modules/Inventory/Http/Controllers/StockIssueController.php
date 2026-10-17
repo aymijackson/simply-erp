@@ -197,7 +197,7 @@ class StockIssueController extends Controller
      * --------------------------------------------------------- */
     public function edit(StockIssue $issue)
     {
-        $issue->load(['lines.variant.product:id,product_name']);
+        $issue->load(['lines.variant.product:id,product_name', 'project:id,project_code,project_name', 'projectComponent:id,name,code']);
 
         return response()->json([
             'id'                => $issue->id,
@@ -209,6 +209,10 @@ class StockIssueController extends Controller
             'status'            => $issue->status,
             'bom_header_id'     => $issue->bom_header_id,
             'sales_delivery_id' => $issue->sales_delivery_id,
+            'project_id'           => $issue->project_id,
+            'project_label'        => $issue->project ? trim(($issue->project->project_code ?? '') . ' - ' . ($issue->project->project_name ?? '')) : null,
+            'project_component_id' => $issue->project_component_id,
+            'component_label'      => $issue->projectComponent ? trim(($issue->projectComponent->code ? $issue->projectComponent->code.' - ' : '').$issue->projectComponent->name) : null,
             'lines' => $issue->lines->map(fn ($l) => [
                 'product_variant_id' => $l->product_variant_id,
                 'product_id'         => $l->variant?->product_id,
@@ -429,7 +433,9 @@ class StockIssueController extends Controller
     {
         $issue->load([
             'fromStore',
-            'lines.variant.product'
+            'lines.variant.product',
+            'project:id,project_code,project_name',
+            'projectComponent:id,name,code',
         ]);
 
         return view('inventory.stock.issues.show', compact('issue'));
@@ -464,6 +470,8 @@ class StockIssueController extends Controller
             'issue_date'                 => ['nullable', 'date'],
             'bom_header_id'              => ['nullable', 'integer'],
             'sales_delivery_id'          => ['nullable', 'integer'],
+            'project_id'                 => ['nullable', 'integer', 'exists:projects,id'],
+            'project_component_id'       => ['nullable', 'integer', 'exists:project_components,id'],
             'lines'                      => ['required', 'array', 'min:1'],
             'lines.*.product_variant_id' => ['required', 'integer', 'exists:product_variants,id'],
             'lines.*.qty'                => ['required', 'numeric', 'min:0.001'],
@@ -499,6 +507,8 @@ class StockIssueController extends Controller
                 'issue_date'        => $data['issue_date'] ?? now()->toDateString(),
                 'bom_header_id'     => $data['bom_header_id'] ?? null,
                 'sales_delivery_id' => $data['sales_delivery_id'] ?? null,
+                'project_id'           => $data['project_id'] ?? null,
+                'project_component_id' => $data['project_component_id'] ?? null,
             ],
             'lines' => $lines,
         ];
@@ -507,11 +517,13 @@ class StockIssueController extends Controller
     private function snapshot(StockIssue $issue): array
     {
         return [
-            'issue_no'      => $issue->issue_no,
-            'issue_type'    => $issue->issue_type,
-            'from_store_id' => $issue->from_store_id,
-            'status'        => $issue->status,
-            'lines'         => $issue->lines->map(fn ($l) => $l->only(['product_variant_id', 'qty', 'unit_cost']))->toArray(),
+            'issue_no'              => $issue->issue_no,
+            'issue_type'            => $issue->issue_type,
+            'from_store_id'         => $issue->from_store_id,
+            'status'                => $issue->status,
+            'project_id'            => $issue->project_id,
+            'project_component_id'  => $issue->project_component_id,
+            'lines'                 => $issue->lines->map(fn ($l) => $l->only(['product_variant_id', 'qty', 'unit_cost']))->toArray(),
         ];
     }
 

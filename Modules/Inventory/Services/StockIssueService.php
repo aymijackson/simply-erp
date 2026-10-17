@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Inventory\Models\{StockIssue, StockTransaction};
 use Modules\Production\Models\BomItem;
+use Modules\Projects\Models\ProjectCost;
+use Modules\Projects\Services\ProjectCostRollupService;
 use Modules\Sales\Models\SalesDeliveryLine;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Log;
@@ -13,6 +15,10 @@ use Modules\Production\Services\BomDeficitService;
 
 class StockIssueService
 {
+    public function __construct(protected ProjectCostRollupService $rollup)
+    {
+    }
+
         public function post(StockIssue $hdr): void
     {
         // better guard message (optional):
@@ -74,6 +80,45 @@ class StockIssueService
                 'posted_at' => now(),
                 'posted_by' => auth()->id(),
             ]);
+
+            // 4) Project cost tracking: if this issue is tagged to a project,
+            // mirror each line into the project cost ledger so materials
+            // issued to a project show up automatically. Uses the just
+            // recalculated weighted-average $cost rather than the line's
+            // stored `value` snapshot, since that snapshot is taken at
+            // create/edit time from a user-entered unit_cost estimate and
+            // is never refreshed here when $ln->unit_cost is updated above.
+            if ($hdr->project_id) {
+                $hdr->loadMissing(['lines.variant.product', 'project']);
+
+                foreach ($hdr->lines as $ln) {
+                    $cost = (float) $ln->unit_cost;
+                    $variantLabel = trim(($ln->variant->sku ?? '') . ' — ' . ($ln->variant->product->product_name ?? ''));
+
+                    ProjectCost::create([
+                        'company_id'            => $hdr->project->company_id,
+                        'project_id'             => $hdr->project_id,
+                        'project_component_id'   => $hdr->project_component_id,
+                        'cost_date'              => $hdr->issue_date ?? now(),
+                        'cost_category'          => 'materials',
+                        'source_type'            => 'stock_issue',
+                        'source_id'              => $hdr->id,
+                        'reference_no'           => $hdr->issue_no,
+                        'description'            => $variantLabel,
+                        'quantity'               => $ln->qty,
+                        'unit_cost'              => $cost,
+                        'amount'                 => round((float) $ln->qty * $cost, 2),
+                        'status'                 => 'posted',
+                        'created_by'             => auth()->id(),
+                        'updated_by'             => auth()->id(),
+                    ]);
+                }
+
+                $this->rollup->syncProjectActualCost($hdr->project_id);
+                if ($hdr->project_component_id) {
+                    $this->rollup->syncComponentActualCost($hdr->project_component_id);
+                }
+            }
         });
     }
 
@@ -105,6 +150,17 @@ class StockIssueService
 
             foreach ($hdr->lines->pluck('product_variant_id')->unique() as $variantId) {
                 \Modules\Inventory\Services\StockService::recalculateVariantOnHand($variantId);
+            }
+
+            if ($hdr->project_id) {
+                ProjectCost::where('source_type', 'stock_issue')
+                    ->where('source_id', $hdr->id)
+                    ->delete();
+
+                $this->rollup->syncProjectActualCost($hdr->project_id);
+                if ($hdr->project_component_id) {
+                    $this->rollup->syncComponentActualCost($hdr->project_component_id);
+                }
             }
 
             $hdr->update([

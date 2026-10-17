@@ -10,10 +10,11 @@ use Modules\Projects\Models\Project;
 use Modules\Projects\Models\ProjectCost;
 use Modules\Projects\Models\ProjectMilestone;
 use Modules\Projects\Models\ProjectTask;
+use Modules\Projects\Services\ProjectCostRollupService;
 
 class ProjectCostController extends Controller
 {
-    public function __construct()
+    public function __construct(protected ProjectCostRollupService $rollup)
     {
         $this->middleware('permission:projects.projects.costs.view')->only([
             'index', 'datatable', 'lookupProjects', 'lookupTasks', 'lookupMilestones', 'lookupComponents',
@@ -194,9 +195,9 @@ class ProjectCostController extends Controller
             'updated_by'    => auth()->id(),
         ]);
 
-        $this->syncProjectActualCost($cost->project_id);
+        $this->rollup->syncProjectActualCost($cost->project_id);
         if ($cost->project_component_id) {
-            $this->syncComponentActualCost($cost->project_component_id);
+            $this->rollup->syncComponentActualCost($cost->project_component_id);
         }
 
         return response()->json([
@@ -235,13 +236,13 @@ class ProjectCostController extends Controller
             'updated_by'    => auth()->id(),
         ]);
 
-        $this->syncProjectActualCost($oldProjectId);
+        $this->rollup->syncProjectActualCost($oldProjectId);
         if ((int) $oldProjectId !== (int) $cost->project_id) {
-            $this->syncProjectActualCost($cost->project_id);
+            $this->rollup->syncProjectActualCost($cost->project_id);
         }
 
         foreach (array_filter(array_unique([$oldComponentId, $cost->project_component_id])) as $componentId) {
-            $this->syncComponentActualCost($componentId);
+            $this->rollup->syncComponentActualCost($componentId);
         }
 
         return response()->json([
@@ -257,9 +258,9 @@ class ProjectCostController extends Controller
         $componentId = $cost->project_component_id;
         $cost->delete();
 
-        $this->syncProjectActualCost($projectId);
+        $this->rollup->syncProjectActualCost($projectId);
         if ($componentId) {
-            $this->syncComponentActualCost($componentId);
+            $this->rollup->syncComponentActualCost($componentId);
         }
 
         return response()->json([
@@ -356,7 +357,7 @@ class ProjectCostController extends Controller
             'milestone_id'  => ['nullable', 'integer', 'exists:project_milestones,id'],
             'cost_date'     => ['required', 'date'],
             'cost_category' => ['required', 'in:materials,labour,logistics,subcontract,overhead,expense,other'],
-            'source_type'   => ['required', 'in:manual,purchase_order,goods_receipt,supplier_bill,expense,journal_entry,timesheet'],
+            'source_type'   => ['required', 'in:manual,purchase_order,goods_receipt,supplier_bill,expense,journal_entry,timesheet,stock_issue'],
             'source_id'     => ['nullable', 'integer'],
             'reference_no'  => ['nullable', 'string', 'max:100'],
             'description'   => ['nullable', 'string'],
@@ -382,33 +383,4 @@ class ProjectCostController extends Controller
         return round($amount, 2);
     }
 
-    protected function syncProjectActualCost(int $projectId): void
-    {
-        $total = (float) ProjectCost::query()
-            ->where('project_id', $projectId)
-            ->where('status', 'posted')
-            ->sum('amount');
-
-        Project::query()
-            ->where('id', $projectId)
-            ->update([
-                'actual_cost' => round($total, 2),
-                'updated_at'  => now(),
-            ]);
-    }
-
-    protected function syncComponentActualCost(int $componentId): void
-    {
-        $total = (float) ProjectCost::query()
-            ->where('project_component_id', $componentId)
-            ->where('status', 'posted')
-            ->sum('amount');
-
-        \Modules\Projects\Models\ProjectComponent::query()
-            ->where('id', $componentId)
-            ->update([
-                'actual_cost' => round($total, 2),
-                'updated_at'  => now(),
-            ]);
-    }
 }

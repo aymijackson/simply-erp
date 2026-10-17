@@ -67,6 +67,18 @@
         <div class="col-md-3">
             <strong>Reference</strong><br>{{ $issue->reference ?? '—' }}
         </div>
+        @if($issue->project)
+          <div class="col-md-3">
+            <strong>Project</strong><br>
+            {{ trim(($issue->project->project_code ?? '').' - '.($issue->project->project_name ?? '')) }}
+          </div>
+        @endif
+        @if($issue->projectComponent)
+          <div class="col-md-3">
+            <strong>Component</strong><br>
+            {{ trim(($issue->projectComponent->code ? $issue->projectComponent->code.' - ' : '').$issue->projectComponent->name) }}
+          </div>
+        @endif
         <div class="col-md-9">
             <strong>Reason</strong><br>{{ $issue->reason ?? '—' }}
         </div>

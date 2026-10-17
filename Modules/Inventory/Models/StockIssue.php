@@ -13,6 +13,7 @@ class StockIssue extends Model
         'issue_no', 'from_store_id', 'bom_header_id', 'sales_delivery_id', 'work_order_id',
         'reference', 'reason', 'issue_date', 'status', 'issue_type', 'supplier_id',
         'requested_by', 'approved_by', 'approved_at', 'posted_by', 'posted_at',
+        'project_id', 'project_component_id',
     ];
 
     protected $casts = [
@@ -44,6 +45,16 @@ class StockIssue extends Model
     public function supplier()
     {
         return $this->belongsTo(\App\Models\Supplier::class,'supplier_id');
+    }
+
+    public function project()
+    {
+        return $this->belongsTo(\Modules\Projects\Models\Project::class, 'project_id');
+    }
+
+    public function projectComponent()
+    {
+        return $this->belongsTo(\Modules\Projects\Models\ProjectComponent::class, 'project_component_id');
     }
 
     public function requestedBy() { return $this->belongsTo(\App\Models\User::class, 'requested_by'); }
