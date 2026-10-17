@@ -357,7 +357,7 @@ class ProjectCostController extends Controller
             'milestone_id'  => ['nullable', 'integer', 'exists:project_milestones,id'],
             'cost_date'     => ['required', 'date'],
             'cost_category' => ['required', 'in:materials,labour,logistics,subcontract,overhead,expense,other'],
-            'source_type'   => ['required', 'in:manual,purchase_order,goods_receipt,supplier_bill,expense,journal_entry,timesheet,stock_issue'],
+            'source_type'   => ['required', 'in:manual,purchase_order,goods_receipt,supplier_bill,expense,journal_entry,timesheet,stock_issue,work_order'],
             'source_id'     => ['nullable', 'integer'],
             'reference_no'  => ['nullable', 'string', 'max:100'],
             'description'   => ['nullable', 'string'],

@@ -75,6 +75,18 @@
         <div class="text-muted small">End</div>
         <div>{{ $wo->end_date ? \Carbon\Carbon::parse($wo->end_date)->format('d M Y H:i') : '—' }}</div>
       </div>
+      @if($wo->project_code || $wo->project_name)
+        <div class="col-md-3">
+          <div class="text-muted small">Project</div>
+          <div>{{ trim(($wo->project_code ?? '').' - '.($wo->project_name ?? '')) }}</div>
+        </div>
+      @endif
+      @if($wo->component_name)
+        <div class="col-md-3">
+          <div class="text-muted small">Project component</div>
+          <div>{{ trim(($wo->component_code ? $wo->component_code.' - ' : '').$wo->component_name) }}</div>
+        </div>
+      @endif
     </div>
   </div>
 
@@ -964,7 +976,11 @@ $('#btnComplete').on('click', ()=>{
   $.post(URLS.complete, {_token:CSRF})
     .done(res=>{
       updateStatusBadge('completed');
-      Swal.fire('Completed', `Total Cost: ${Number(res.summary.total_cost).toLocaleString()} (Unit: ${Number(res.summary.unit_cost).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2})})`, 'success');
+      let msg = `Total Cost: ${Number(res.summary.total_cost).toLocaleString()} (Unit: ${Number(res.summary.unit_cost).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2})})`;
+      if (res.summary.project_cost_created) {
+        msg += '<br><small class="text-muted">Project cost entries were created from this completion.</small>';
+      }
+      Swal.fire({title:'Completed', html: msg, icon:'success'});
       taskTbl.ajax.reload(null,false);
     })
     .fail(x=> Swal.fire('Error', x.responseJSON?.message || 'Failed', 'error'));

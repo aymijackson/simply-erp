@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\DB;
 use Modules\Production\Services\WorkOrderPostingService;
 use Modules\Inventory\Models\StockTransaction;
 use Modules\Inventory\Services\StockService;
+use Modules\Projects\Models\ProjectCost;
+use Modules\Projects\Services\ProjectCostRollupService;
 
 /**
  * Orchestrates WO lifecycle: release → start → complete → close.
@@ -15,6 +17,16 @@ use Modules\Inventory\Services\StockService;
  */
 class WorkOrderService
 {
+    public function __construct(private ProjectCostRollupService $rollup)
+    {
+    }
+
+    private const COST_TYPE_CATEGORY_MAP = [
+        'labour'    => 'labour',
+        'logistics' => 'logistics',
+        'overhead'  => 'overhead',
+    ];
+
     public function release(object $wo): void
     {
         if ($wo->status !== 'draft') {
@@ -176,12 +188,87 @@ class WorkOrderService
                 'updated_at'   => now(),
             ]);
 
+            // 6) Project cost tracking: mirror the finalized material/extra
+            // cost into the project cost ledger when this WO is tagged to a
+            // project, same idea as the Stock Issue -> Project linkage.
+            $projectCostCreated = false;
+            $projectId = $wo->project_id ?? null;
+            $componentId = $wo->project_component_id ?? null;
+
+            if ($projectId) {
+                $companyId = (int) ($wo->company_id ?? 1);
+
+                if ($materialCost > 0) {
+                    ProjectCost::create([
+                        'company_id'   => $companyId,
+                        'project_id'   => $projectId,
+                        'project_component_id' => $componentId,
+                        'cost_date'    => now(),
+                        'cost_category'=> 'materials',
+                        'source_type'  => 'work_order',
+                        'source_id'    => $wo->id,
+                        'reference_no' => $wo->work_order_number ?? null,
+                        'description'  => "Materials consumed — WO#{$wo->id}",
+                        'quantity'     => $qtyOutput,
+                        'unit_cost'    => round($unitCostFG, 4),
+                        'amount'       => round($materialCost, 2),
+                        'status'       => 'posted',
+                        'created_by'   => auth()->id(),
+                        'updated_by'   => auth()->id(),
+                    ]);
+                    $projectCostCreated = true;
+                }
+
+                if ($extraCost > 0) {
+                    $byCategory = DB::table('work_order_cost_lines as l')
+                        ->join('work_order_cost_types as t', 't.id', '=', 'l.work_order_cost_type_id')
+                        ->where('l.work_order_id', $wo->id)
+                        ->selectRaw('t.category, t.name, SUM(l.qty * l.rate) as amount')
+                        ->groupBy('t.category', 't.name')
+                        ->get();
+
+                    foreach ($byCategory as $row) {
+                        $amount = round((float) $row->amount, 2);
+                        if ($amount <= 0) {
+                            continue;
+                        }
+
+                        ProjectCost::create([
+                            'company_id'   => $companyId,
+                            'project_id'   => $projectId,
+                            'project_component_id' => $componentId,
+                            'cost_date'    => now(),
+                            'cost_category'=> self::COST_TYPE_CATEGORY_MAP[$row->category] ?? 'other',
+                            'source_type'  => 'work_order',
+                            'source_id'    => $wo->id,
+                            'reference_no' => $wo->work_order_number ?? null,
+                            'description'  => $row->name,
+                            'quantity'     => 1,
+                            'unit_cost'    => $amount,
+                            'amount'       => $amount,
+                            'status'       => 'posted',
+                            'created_by'   => auth()->id(),
+                            'updated_by'   => auth()->id(),
+                        ]);
+                        $projectCostCreated = true;
+                    }
+                }
+
+                if ($projectCostCreated) {
+                    $this->rollup->syncProjectActualCost($projectId);
+                    if ($componentId) {
+                        $this->rollup->syncComponentActualCost($componentId);
+                    }
+                }
+            }
+
             return [
                 'material_cost' => round($materialCost, 2),
                 'extra_cost'    => round($extraCost, 2),
                 'total_cost'    => round($totalCost, 2),
                 'unit_cost'     => round($unitCostFG, 4),
                 'journal_entry_id' => $journalEntryId,
+                'project_cost_created' => $projectCostCreated,
             ];
         });
     }

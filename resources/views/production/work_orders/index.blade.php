@@ -138,6 +138,17 @@
             <label class="form-label">End (optional)</label>
             <input type="datetime-local" id="end_date" name="end_date" class="form-control">
           </div>
+          @can('projects.projects.costs.view')
+          <div class="col-md-6">
+            <label class="form-label">Project</label>
+            <select id="wo_project_id" name="project_id" class="form-select"></select>
+            <div class="form-text">Optional - tags this work order's completion cost to a project.</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Project component</label>
+            <select id="wo_project_component_id" name="project_component_id" class="form-select"></select>
+          </div>
+          @endcan
           <div class="col-12">
             <label class="form-label">Notes</label>
             <textarea name="notes" id="notes" rows="3" class="form-control" placeholder="Optional"></textarea>
@@ -239,7 +250,9 @@ const URLS = {
   // select2 feeds
   variants:  "{{ route('admin.inventory.stock_issues.fetch_variants') }}",   // returns [{id,text,sku,...}]
   boms:      "{{ route('admin.production.boms.headers.select2') }}",                 // implement to return [{id,text:bom_code + name}]
-  routings:  "{{ route('admin.production.routings.select2') }}"              // returns [{id,text:name (sku/product)}]
+  routings:  "{{ route('admin.production.routings.select2') }}",             // returns [{id,text:name (sku/product)}]
+  projects:  "{{ route('admin.project_costs.lookups.projects') }}",          // returns {results:[{id,text}]} already
+  components:"{{ route('admin.project_costs.lookups.components') }}"        // returns {results:[{id,text}]} already, filtered by project_id
 };
 
 // Status badge helper (kept in JS for DT render)
@@ -308,6 +321,7 @@ function openCreate(){
   $('#woForm')[0].reset();
   $('#wo_id').val('');
   $('#variant_id, #bom_id, #routing_id').val(null).trigger('change');
+  if ($woProject.length) { $woProject.empty().trigger('change'); $woComponent.empty().trigger('change'); }
   $('.modal-title').text('New Work Order');
   woModal.show();
 }
@@ -327,6 +341,27 @@ $('#routing_id').select2({
   dropdownParent: $('#woModal'), width:'100%', placeholder:'-- select routing --', minimumInputLength:0
 });
 
+// Project -> Project Component cascade (optional cost-tracking tag). These
+// two lookups already return {results: [...]} themselves - unlike the
+// variant/bom/routing feeds above, whose endpoints return a bare array and
+// need processResults to wrap it. Passing the response through as-is here
+// avoids double-wrapping it into {results: {results: [...]}}, which crashes
+// select2's internal rendering (see the Stock Issue modal fix for the same bug).
+const $woProject = $('#wo_project_id');
+const $woComponent = $('#wo_project_component_id');
+
+if ($woProject.length) {
+  $woProject.select2({
+    ajax:{ url: URLS.projects, dataType:'json', delay:250, data:p=>({q:p.term}), processResults:d=>d },
+    dropdownParent: $('#woModal'), width:'100%', placeholder:'-- none --', allowClear:true, minimumInputLength:0
+  });
+  $woComponent.select2({
+    ajax:{ url: URLS.components, dataType:'json', delay:250, data:p=>({q:p.term, project_id:$woProject.val()||''}), processResults:d=>d },
+    dropdownParent: $('#woModal'), width:'100%', placeholder:'-- none --', allowClear:true, minimumInputLength:0
+  });
+  $woProject.on('change', function(){ $woComponent.empty().trigger('change'); });
+}
+
 // Save (create/update)
 $('#saveWoBtn').on('click', function(e){
   e.preventDefault();
@@ -345,6 +380,8 @@ $('#saveWoBtn').on('click', function(e){
     status: $('#status').val(),
     start_date: $('#start_date').val(),
     end_date: $('#end_date').val(),
+    project_id: $woProject.length ? ($woProject.val() || '') : '',
+    project_component_id: $woComponent.length ? ($woComponent.val() || '') : '',
     notes: $('#notes').val()
   };
 
@@ -389,6 +426,17 @@ $(document).on('click', '.edit-wo', function(){
   $('#start_date').val(r.start_date ? r.start_date.replace(' ', 'T') : '');
   $('#end_date').val(r.end_date ? r.end_date.replace(' ', 'T') : '');
   $('#notes').val(r.notes || '');
+
+  if ($woProject.length) {
+    $woProject.empty().trigger('change');
+    $woComponent.empty().trigger('change');
+    if (r.project_id) {
+      $woProject.append(new Option(r.project_label || ('Project #' + r.project_id), r.project_id, true, true)).trigger('change');
+    }
+    if (r.project_component_id) {
+      $woComponent.append(new Option(r.component_label || ('Component #' + r.project_component_id), r.project_component_id, true, true)).trigger('change');
+    }
+  }
 
   $('.modal-title').text('Edit Work Order');
   woModal.show();
