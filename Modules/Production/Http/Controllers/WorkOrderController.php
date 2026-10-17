@@ -108,7 +108,7 @@ class WorkOrderController extends Controller
             ->selectRaw("
                 w.id, w.status, w.quantity_to_produce, w.start_date, w.end_date,
                 w.work_order_number, w.product_variant_id, w.bom_header_id, w.routing_id,
-                w.store_id, w.notes, w.project_id, w.project_component_id,
+                w.store_id, w.project_id, w.project_component_id,
                 v.sku as variant_sku, COALESCE(p.product_name,'') as product_name,
                 b.bom_code, rt.name as routing_name, ls.name as store_name, w.created_at
             ");
