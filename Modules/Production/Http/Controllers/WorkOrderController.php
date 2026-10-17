@@ -131,13 +131,14 @@ class WorkOrderController extends Controller
             ->addColumn('actions', function($x){
                 $show = route('admin.production.work-orders.show', $x->id);
                 $open = '<a href="'.$show.'" class="btn btn-sm btn-outline-primary">Open</a>';
+                $dup  = ' <button class="btn btn-sm btn-secondary duplicate-wo" data-id="'.$x->id.'" title="Duplicate"><i class="fas fa-copy"></i></button>';
 
                 if ($x->status !== 'draft') {
-                    return $open;
+                    return $open . $dup;
                 }
 
                 $data = e(json_encode($x));
-                return $open . ' <button class="btn btn-sm btn-info edit-wo" data-record="'.$data.'"><i class="fas fa-edit"></i></button>';
+                return $open . $dup . ' <button class="btn btn-sm btn-info edit-wo" data-record="'.$data.'"><i class="fas fa-edit"></i></button>';
             })
             ->rawColumns(['status_badge','actions'])
             ->make(true);
@@ -237,6 +238,35 @@ class WorkOrderController extends Controller
         DB::table('work_orders')->where('id', $wo)->delete();
 
         return response()->json(['message' => 'Work Order deleted.']);
+    }
+
+    /**
+     * Clone a Work Order's plan (variant/BOM/routing/store/qty/project tag)
+     * into a fresh draft, for a future similar production run. work_order_number
+     * is DB-unique (store()/update() don't validate that today - a separate,
+     * pre-existing gap, not fixed here) so this generates its own guaranteed-
+     * unique number rather than risk a raw QueryException.
+     */
+    public function duplicate(Request $r, int $wo)
+    {
+        $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
+
+        $newId = DB::table('work_orders')->insertGetId([
+            'company_id'           => $row->company_id,
+            'work_order_number'    => "{$row->work_order_number}-COPY-" . time(),
+            'product_variant_id'   => $row->product_variant_id,
+            'bom_header_id'        => $row->bom_header_id,
+            'routing_id'           => $row->routing_id,
+            'store_id'             => $row->store_id,
+            'quantity_to_produce'  => $row->quantity_to_produce,
+            'status'               => 'draft',
+            'project_id'           => $row->project_id,
+            'project_component_id' => $row->project_component_id,
+            'created_at'           => now(),
+            'updated_at'           => now(),
+        ]);
+
+        return response()->json(['message' => 'Work Order duplicated.', 'id' => $newId]);
     }
 
     public function show(Request $r, int $wo)

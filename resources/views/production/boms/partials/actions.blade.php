@@ -35,4 +35,12 @@
        title="Show / Print">
         <i class="fas fa-eye"></i>
     </a>
+
+    {{-- Duplicate - the only way to make a variant of an approved (locked) BOM --}}
+    <button type="button"
+            class="btn btn-secondary duplicate-bom-btn"
+            data-id="{{ $b->id }}"
+            title="Duplicate">
+        <i class="fas fa-copy"></i>
+    </button>
 </div>

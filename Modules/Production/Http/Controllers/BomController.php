@@ -255,6 +255,48 @@ class BomController extends Controller
         return view('production.boms.show', compact('bom','canEdit'));
     }
 
+    /**
+     * Clone a BOM's header + items into a fresh draft BOM. This is the only
+     * way to make a variant of an approved BOM (update() refuses to touch
+     * one once status='approved' - the recipe is locked once it may already
+     * be referenced by Work Orders).
+     */
+    public function duplicate(Request $request, BomHeader $bom)
+    {
+        abort_unless(in_array((int) $bom->company_id, current_company_ids(), true), 404);
+
+        $bom->loadMissing('items');
+
+        $suffix = now()->format('His');
+        $newBom = DB::transaction(function () use ($bom, $suffix) {
+            $copy = BomHeader::create([
+                'company_id'         => $bom->company_id,
+                'product_variant_id' => $bom->product_variant_id,
+                'name'               => "{$bom->name} (Copy {$suffix})",
+                'bom_code'           => "{$bom->bom_code}-COPY-{$suffix}",
+                'description'        => $bom->description,
+                'yield_qty'          => $bom->yield_qty,
+                'status'             => 'draft',
+            ]);
+
+            foreach ($bom->items as $item) {
+                $copy->items()->create([
+                    'product_variant_id' => $item->product_variant_id,
+                    'qty_per_parent'     => $item->qty_per_parent,
+                    'unit_cost'          => $item->unit_cost,
+                ]);
+            }
+
+            return $copy;
+        });
+
+        $this->audit('duplicate', 'Duplicated BOM ' . ($bom->bom_code ?: $bom->name) . ' -> ' . $newBom->bom_code, $newBom, [
+            'source_bom_id' => $bom->id,
+        ]);
+
+        return response()->json(['message' => 'BOM duplicated.', 'id' => $newBom->id]);
+    }
+
     public function destroy(Request $request, BomHeader $bom)
     {
         abort_unless(in_array((int) $bom->company_id, current_company_ids(), true), 404);

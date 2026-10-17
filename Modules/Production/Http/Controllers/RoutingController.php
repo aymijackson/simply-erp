@@ -94,6 +94,9 @@ class RoutingController extends Controller
                 <button class="btn btn-sm btn-danger delete-routing" data-id="{$row->id}">
                     <i class="fas fa-trash"></i>
                 </button>
+                <button class="btn btn-sm btn-secondary duplicate-routing" data-id="{$row->id}" title="Duplicate">
+                    <i class="fas fa-copy"></i>
+                </button>
             HTML;
         })
         ->rawColumns(['checkbox','actions'])
@@ -186,6 +189,40 @@ class RoutingController extends Controller
 
         $routing->update($data);
         return response()->json(['message' => 'Routing updated']);
+    }
+
+    /** Clone a Routing's header + steps into a fresh Routing, for reuse on a future similar run. */
+    public function duplicate(Request $request, Routing $routing)
+    {
+        abort_unless(in_array((int) $routing->company_id, current_company_ids(), true), 404);
+
+        $routing->loadMissing('steps');
+
+        $newRouting = DB::transaction(function () use ($routing) {
+            // 'is_active' is in Routing's $fillable but doesn't exist on the
+            // live routings table at all (confirmed via Schema::getColumnListing)
+            // - store() never hits this since it never passes that key either.
+            $copy = Routing::create([
+                'company_id'         => $routing->company_id,
+                'name'               => "{$routing->name} (Copy)",
+                'description'        => $routing->description,
+                'product_variant_id' => $routing->product_variant_id,
+            ]);
+
+            foreach ($routing->steps as $step) {
+                $copy->steps()->create([
+                    'sequence'         => $step->sequence,
+                    'step_name'        => $step->step_name,
+                    'instructions'     => $step->instructions,
+                    'duration_minutes' => $step->duration_minutes,
+                    'work_center_id'   => $step->work_center_id,
+                ]);
+            }
+
+            return $copy;
+        });
+
+        return response()->json(['message' => 'Routing duplicated.', 'id' => $newRouting->id]);
     }
 
     public function destroy(Request $request, Routing $routing)

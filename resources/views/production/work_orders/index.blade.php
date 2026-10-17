@@ -466,5 +466,14 @@ $(document).on('click', '.del-wo', function(){
         .fail(x=> Swal.fire('Error', x.responseJSON?.message || 'Failed', 'error'));
     });
 });
+
+// Duplicate (works for any status - most useful on a completed/closed WO
+// to repeat a past successful run as a fresh draft)
+$(document).on('click', '.duplicate-wo', function(){
+  const id = $(this).data('id');
+  $.post(`{{ url('admin/production/work-orders') }}/${id}/duplicate`, {_token: CSRF})
+    .done(res => { tbl.ajax.reload(null, false); Swal.fire('Duplicated', res.message, 'success'); })
+    .fail(x => Swal.fire('Error', x.responseJSON?.message || 'Duplicate failed', 'error'));
+});
 </script>
 @endpush

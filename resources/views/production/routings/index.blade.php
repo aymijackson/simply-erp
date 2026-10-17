@@ -168,6 +168,15 @@ $('#routingTbl').on('click', '.delete-routing', function (e) {
   }
 });
 
+// Delegated duplicate
+$('#routingTbl').on('click', '.duplicate-routing', function (e) {
+  e.preventDefault();
+  const id = $(this).data('id');
+  $.post("{{ route('admin.production.routings.duplicate', ':id') }}".replace(':id', id), {_token: '{{ csrf_token() }}'})
+    .done(res => { routingDT.ajax.reload(null, false); Swal.fire('Duplicated', res.message, 'success'); })
+    .fail(x => Swal.fire('Error', x.responseJSON?.message || 'Duplicate failed', 'error'));
+});
+
 // New
 $('#addRoutingBtn').on('click', ()=>{
   $form[0].reset();

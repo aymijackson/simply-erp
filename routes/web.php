@@ -3072,6 +3072,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                Route::delete('/bulk-delete', [BomController::class, 'bulkDelete'])->name('bulk-delete')->middleware('permission:production.boms.delete');
                Route::delete('/{bom}', [BomController::class, 'destroy'])->name('destroy')->middleware('permission:production.boms.delete');
                Route::post('/{bom}/approve', [BomController::class, 'approve'])->name('approve')->middleware('permission:production.boms.approve');
+               Route::post('/{bom}/duplicate', [BomController::class, 'duplicate'])->name('duplicate')->middleware('permission:production.boms.create');
 
 
           });
@@ -3132,6 +3133,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                Route::put('/{id}', [RoutingController::class, 'update'])->name('update')->middleware('permission:production.routings.manage');
                Route::delete('/bulk-delete', [RoutingController::class, 'bulkDelete'])->name('bulk-delete')->middleware('permission:production.routings.manage');
                Route::delete('/{routing}', [RoutingController::class, 'destroy'])->name('destroy')->middleware('permission:production.routings.manage');
+               Route::post('/{routing}/duplicate', [RoutingController::class, 'duplicate'])->name('duplicate')->middleware('permission:production.routings.manage');
 
                Route::get('/{routing}/edit', [RoutingController::class, 'edit'])->name('edit')->middleware('permission:production.routings.view');
                Route::post('/{routing}/steps', [RoutingController::class, 'storeStep'])->name('store.steps')->middleware('permission:production.routings.manage');
@@ -3240,6 +3242,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                Route::get('/{wo}',          [\Modules\Production\Http\Controllers\WorkOrderController::class, 'show'])->name('show')->middleware('permission:production.work_orders.view');
                Route::put('/{wo}',          [\Modules\Production\Http\Controllers\WorkOrderController::class, 'update'])->name('update')->middleware('permission:production.work_orders.edit');
                Route::delete('/{wo}',       [\Modules\Production\Http\Controllers\WorkOrderController::class, 'destroy'])->name('destroy')->middleware('permission:production.work_orders.delete');
+               Route::post('/{wo}/duplicate', [\Modules\Production\Http\Controllers\WorkOrderController::class, 'duplicate'])->name('duplicate')->middleware('permission:production.work_orders.create');
 
                // Lifecycle
                Route::post('/{wo}/release',  [\Modules\Production\Http\Controllers\WorkOrderController::class, 'release'])->name('release')->middleware('permission:production.work_orders.release');

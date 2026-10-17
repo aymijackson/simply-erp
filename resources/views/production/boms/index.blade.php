@@ -111,6 +111,15 @@ $(function(){
                    });
                });
             });
+
+          $('#bomTbl tbody')
+            .off('click','.duplicate-bom-btn')
+            .on('click','.duplicate-bom-btn', e=>{
+               const id = $(e.currentTarget).data('id');
+               $.post(`/admin/production/boms/${id}/duplicate`, { _token: '{{ csrf_token() }}' })
+                   .done(res=>{ tbl.ajax.reload(null,false); Swal.fire('Duplicated', res.message, 'success'); })
+                   .fail(xhr=> Swal.fire('Error', xhr.responseJSON?.message || 'Duplicate failed', 'error'));
+            });
       }
   });
 
