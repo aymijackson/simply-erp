@@ -7,6 +7,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Yajra\DataTables\Facades\DataTables;
 use Modules\Production\Models\{ WorkorderTask, WorkOrderTaskTimeLog };
+use Modules\Production\Services\WorkOrderLabourCostingService;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Carbon\Carbon;
@@ -64,7 +65,7 @@ class WorkOrderTaskTimeLogsController extends Controller
     }
 
     // Create manual log (useful for adjustments/backfills)
-    public function store(Request $r, WorkOrderTask $task)
+    public function store(Request $r, WorkOrderTask $task, WorkOrderLabourCostingService $labourCosting)
 {
     abort_unless(in_array((int) $task->workOrder->company_id, current_company_ids(), true), 404);
 
@@ -131,10 +132,12 @@ class WorkOrderTaskTimeLogsController extends Controller
         $task->update(['actual_minutes' => $task->timeLogs()->sum('minutes')]);
     });
 
+    $labourCosting->syncTaskLabourCost($task);
+
     return response()->json(['success' => true, 'message' => 'Log added']);
 }
 
-    public function update(Request $r, WorkOrderTaskTimeLog $log)
+    public function update(Request $r, WorkOrderTaskTimeLog $log, WorkOrderLabourCostingService $labourCosting)
     {
         abort_unless(in_array((int) $log->task->workOrder->company_id, current_company_ids(), true), 404);
 
@@ -163,10 +166,12 @@ class WorkOrderTaskTimeLogsController extends Controller
             $log->task->update(['actual_minutes' => $log->task->timeLogs()->sum('minutes')]);
         });
 
+        $labourCosting->syncTaskLabourCost($log->task);
+
         return response()->json(['success'=>true,'message'=>'Log updated']);
     }
 
-    public function destroy(Request $r, WorkOrderTaskTimeLog $log)
+    public function destroy(Request $r, WorkOrderTaskTimeLog $log, WorkOrderLabourCostingService $labourCosting)
     {
         abort_unless(in_array((int) $log->task->workOrder->company_id, current_company_ids(), true), 404);
 
@@ -175,6 +180,8 @@ class WorkOrderTaskTimeLogsController extends Controller
             $log->delete();
             $task->update(['actual_minutes' => $task->timeLogs()->sum('minutes')]);
         });
+        $labourCosting->syncTaskLabourCost($task);
+
         return response()->json(['success'=>true,'message'=>'Log deleted']);
     }
 }

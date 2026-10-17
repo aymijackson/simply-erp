@@ -16,6 +16,7 @@ use Modules\Production\Models\{
     WorkOrderTaskChecklistItem
 };
 use Modules\HRM\Models\Employee;
+use Modules\Production\Services\WorkOrderLabourCostingService;
 
 class WorkOrderTaskController extends Controller
 {
@@ -273,7 +274,7 @@ HTML;
     }
 
     /** Stop timer and recompute actual minutes */
-    public function stop(Request $r, WorkOrderTask $task)
+    public function stop(Request $r, WorkOrderTask $task, WorkOrderLabourCostingService $labourCosting)
     {
         abort_unless(in_array((int) $task->workOrder->company_id, current_company_ids(), true), 404);
 
@@ -295,6 +296,7 @@ HTML;
         ]);
 
         $task->update(['actual_minutes' => $task->timeLogs()->sum('minutes')]);
+        $labourCosting->syncTaskLabourCost($task);
 
         return response()->json(['success'=>true,'message'=>'Timer stopped']);
     }

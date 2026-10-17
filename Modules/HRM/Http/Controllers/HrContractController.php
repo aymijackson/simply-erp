@@ -171,6 +171,7 @@ class HrContractController extends Controller
             'start_date'      => ['required','date'],
             'end_date'        => ['nullable','date','after_or_equal:start_date'],
             'basic_salary'    => ['required','numeric','min:0'],
+            'hourly_rate'     => ['nullable','numeric','min:0'],
             'currency_code'   => ['nullable','string','size:3'],
             'pay_frequency'   => ['required', Rule::in(['monthly','bi_weekly','weekly'])],
             'status'          => ['required', Rule::in(['draft','active','expired','terminated'])],
