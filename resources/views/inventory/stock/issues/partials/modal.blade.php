@@ -149,8 +149,13 @@ $(function () {
   const $projectComponent = $('#project_component_id');
 
   if ($project.length) {
+    // These two lookups (ProjectCostController::lookupProjects/lookupComponents)
+    // already return {results: [...]} themselves - unlike this file's other
+    // ajax selects (bom_header_id/sales_delivery_id/fetch_variants), whose
+    // endpoints return a bare array and need wrapping. processResults must
+    // pass the response through as-is here, not re-wrap it.
     s2($project, {
-      ajax: { url: '{{ route('admin.project_costs.lookups.projects') }}', dataType: 'json', delay: 250, data: p => ({ q: p.term }), processResults: d => ({ results: d }) },
+      ajax: { url: '{{ route('admin.project_costs.lookups.projects') }}', dataType: 'json', delay: 250, data: p => ({ q: p.term }), processResults: d => d },
       placeholder: '-- none --', allowClear: true, minimumInputLength: 0
     });
 
@@ -158,7 +163,7 @@ $(function () {
       ajax: {
         url: '{{ route('admin.project_costs.lookups.components') }}', dataType: 'json', delay: 250,
         data: p => ({ q: p.term, project_id: $project.val() || '' }),
-        processResults: d => ({ results: d })
+        processResults: d => d
       },
       placeholder: '-- none --', allowClear: true, minimumInputLength: 0
     });
