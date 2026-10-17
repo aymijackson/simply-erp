@@ -6,7 +6,7 @@
 <meta name="csrf-token" content="{{ csrf_token() }}">
 
 <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-start mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-start mb-3 gap-2">
         <div>
             <h1 class="h3 text-primary mb-0">{{ $project->project_name }}</h1>
             <small class="text-muted">{{ $project->project_code }} &middot; Projects / Portfolio Management</small>
@@ -19,21 +19,21 @@
     <div class="card shadow-sm mb-3">
         <div class="card-body">
             <div class="row g-3">
-                <div class="col-md-2"><strong>Status</strong><div>
+                <div class="col-6 col-md-2"><strong>Status</strong><div>
                     @php $sb = ['planned'=>'info','active'=>'success','on_hold'=>'warning text-dark','completed'=>'primary','cancelled'=>'danger'][$project->status] ?? 'secondary'; @endphp
                     <span class="badge bg-{{ $sb }}">{{ strtoupper($project->status) }}</span>
                 </div></div>
-                <div class="col-md-2"><strong>Priority</strong><div>
+                <div class="col-6 col-md-2"><strong>Priority</strong><div>
                     @php $pb = ['low'=>'light text-dark border','high'=>'warning text-dark','critical'=>'danger'][$project->priority] ?? 'info'; @endphp
                     <span class="badge bg-{{ $pb }}">{{ strtoupper($project->priority) }}</span>
                 </div></div>
-                <div class="col-md-2"><strong>Client</strong><div>{{ $project->client->name ?? '—' }}</div></div>
-                <div class="col-md-2"><strong>Location</strong><div>{{ $project->location->name ?? '—' }}</div></div>
-                <div class="col-md-2"><strong>Manager</strong><div>{{ $project->projectManager->name ?? '—' }}</div></div>
-                <div class="col-md-2"><strong>Dates</strong><div>{{ optional($project->start_date)->format('d-m-Y') ?: '—' }} &rarr; {{ optional($project->end_date)->format('d-m-Y') ?: '—' }}</div></div>
-                <div class="col-md-2"><strong>Budget</strong><div>{{ number_format((float) $project->budget, 2) }}</div></div>
-                <div class="col-md-2"><strong>Actual Cost</strong><div>{{ number_format((float) $project->actual_cost, 2) }}</div></div>
-                <div class="col-md-2">
+                <div class="col-6 col-md-2"><strong>Client</strong><div>{{ $project->client->name ?? '—' }}</div></div>
+                <div class="col-6 col-md-2"><strong>Location</strong><div>{{ $project->location->name ?? '—' }}</div></div>
+                <div class="col-6 col-md-2"><strong>Manager</strong><div>{{ $project->projectManager->name ?? '—' }}</div></div>
+                <div class="col-6 col-md-2"><strong>Dates</strong><div>{{ optional($project->start_date)->format('d-m-Y') ?: '—' }} &rarr; {{ optional($project->end_date)->format('d-m-Y') ?: '—' }}</div></div>
+                <div class="col-6 col-md-2"><strong>Budget</strong><div>{{ number_format((float) $project->budget, 2) }}</div></div>
+                <div class="col-6 col-md-2"><strong>Actual Cost</strong><div>{{ number_format((float) $project->actual_cost, 2) }}</div></div>
+                <div class="col-12 col-md-2">
                     <strong>Progress</strong>
                     @php $progress = $project->progress_percent; @endphp
                     @if($progress === null)
@@ -140,9 +140,9 @@
         {{-- Timeline --}}
         <div class="tab-pane fade" id="tabTimeline">
             <div class="card shadow-sm mb-3">
-                <div class="card-header d-flex justify-content-between align-items-center">
+                <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-1">
                     <strong>Timeline</strong>
-                    <small class="text-muted" id="ganttHint">Drag a bar to reschedule - dependent tasks shift automatically.</small>
+                    <small class="text-muted d-none d-sm-inline" id="ganttHint">Drag a bar to reschedule - dependent tasks shift automatically.</small>
                 </div>
                 <div class="card-body">
                     <div id="ganttContainer" class="table-responsive"></div>

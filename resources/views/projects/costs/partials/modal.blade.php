@@ -15,27 +15,27 @@
                     </div>
 
                     <div class="row g-3">
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <label class="text-muted small">Project <span class="text-danger">*</span></label>
                             <select class="form-control" id="project_id" name="project_id" style="width:100%"></select>
                         </div>
 
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <label class="text-muted small">Task</label>
                             <select class="form-control" id="task_id" name="task_id" style="width:100%"></select>
                         </div>
 
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <label class="text-muted small">Milestone</label>
                             <select class="form-control" id="milestone_id" name="milestone_id" style="width:100%"></select>
                         </div>
 
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <label class="text-muted small">Cost Date <span class="text-danger">*</span></label>
                             <input type="date" class="form-control" id="cost_date" name="cost_date">
                         </div>
 
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <label class="text-muted small">Cost Category</label>
                             <select class="form-control" id="cost_category" name="cost_category">
                                 <option value="materials">Materials</option>
@@ -48,7 +48,7 @@
                             </select>
                         </div>
 
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <label class="text-muted small">Source Type</label>
                             <select class="form-control" id="source_type" name="source_type">
                                 <option value="manual">Manual</option>
@@ -61,42 +61,42 @@
                             </select>
                         </div>
 
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <label class="text-muted small">Source ID</label>
                             <input type="number" class="form-control" id="source_id" name="source_id" min="0">
                         </div>
 
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <label class="text-muted small">Reference No</label>
                             <input type="text" class="form-control" id="reference_no" name="reference_no">
                         </div>
 
-                        <div class="col-md-6">
+                        <div class="col-12 col-md-6">
                             <label class="text-muted small">Description</label>
                             <input type="text" class="form-control" id="description" name="description">
                         </div>
 
-                        <div class="col-md-2">
+                        <div class="col-6 col-md-2">
                             <label class="text-muted small">Quantity</label>
                             <input type="number" step="0.01" min="0.01" class="form-control" id="quantity" name="quantity" value="1">
                         </div>
 
-                        <div class="col-md-2">
+                        <div class="col-6 col-md-2">
                             <label class="text-muted small">Unit Cost</label>
                             <input type="number" step="0.01" min="0" class="form-control" id="unit_cost" name="unit_cost" value="0">
                         </div>
 
-                        <div class="col-md-2">
+                        <div class="col-6 col-md-2">
                             <label class="text-muted small">Amount</label>
                             <input type="number" step="0.01" min="0" class="form-control" id="amount" name="amount" value="0">
                         </div>
 
-                        <div class="col-md-2">
+                        <div class="col-6 col-md-2">
                             <label class="text-muted small">Currency</label>
                             <input type="text" class="form-control" id="currency_code" name="currency_code" value="NGN">
                         </div>
 
-                        <div class="col-md-2">
+                        <div class="col-6 col-md-2">
                             <label class="text-muted small">Status</label>
                             <select class="form-control" id="status" name="status">
                                 <option value="draft">Draft</option>
@@ -105,7 +105,7 @@
                             </select>
                         </div>
 
-                        <div class="col-md-12">
+                        <div class="col-12">
                             <label class="text-muted small">Notes</label>
                             <textarea class="form-control" id="notes" name="notes" rows="2"></textarea>
                         </div>

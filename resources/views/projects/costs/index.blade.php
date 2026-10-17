@@ -20,12 +20,12 @@
     <div class="card shadow-sm mb-3">
         <div class="card-body">
             <div class="row g-2 align-items-end">
-                <div class="col-md-2">
+                <div class="col-6 col-md-2">
                     <label class="text-muted small">Project</label>
                     <select class="form-control" id="f_project_id" style="width:100%"></select>
                 </div>
 
-                <div class="col-md-2">
+                <div class="col-6 col-md-2">
                     <label class="text-muted small">Status</label>
                     <select class="form-control" id="f_status">
                         <option value="">All</option>
@@ -35,7 +35,7 @@
                     </select>
                 </div>
 
-                <div class="col-md-2">
+                <div class="col-6 col-md-2">
                     <label class="text-muted small">Category</label>
                     <select class="form-control" id="f_cost_category">
                         <option value="">All</option>
@@ -49,7 +49,7 @@
                     </select>
                 </div>
 
-                <div class="col-md-2">
+                <div class="col-6 col-md-2">
                     <label class="text-muted small">Source</label>
                     <select class="form-control" id="f_source_type">
                         <option value="">All</option>
@@ -63,23 +63,23 @@
                     </select>
                 </div>
 
-                <div class="col-md-1">
+                <div class="col-6 col-md-1">
                     <label class="text-muted small">From</label>
                     <input type="date" class="form-control" id="f_from">
                 </div>
 
-                <div class="col-md-1">
+                <div class="col-6 col-md-1">
                     <label class="text-muted small">To</label>
                     <input type="date" class="form-control" id="f_to">
                 </div>
 
-                <div class="col-md-2">
+                <div class="col-12 col-md-2">
                     <label class="text-muted small">Search</label>
                     <input type="text" class="form-control" id="f_q" placeholder="reference, description...">
                 </div>
             </div>
 
-            <div class="d-flex gap-2 mt-2 align-items-center">
+            <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
                 <button class="btn btn-outline-primary" id="applyBtn">
                     <i class="fas fa-filter"></i> Apply
                 </button>
@@ -87,7 +87,7 @@
                     <i class="fas fa-undo"></i> Reset
                 </button>
 
-                <div class="alert alert-info mb-0 flex-grow-1">
+                <div class="alert alert-info mb-0 flex-grow-1" style="min-width:200px">
                     <i class="fas fa-info-circle me-1"></i>
                     Track direct and indirect project costs here. Posted costs update the linked project's actual cost automatically.
                 </div>

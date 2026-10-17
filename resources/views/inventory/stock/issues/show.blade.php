@@ -12,13 +12,12 @@
 @endphp
 <div class="container-fluid">
   {{-- Header ---------------------------------------------------------------- --}}
-  <div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="h3 mb-3 text-primary">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <h1 class="h3 mb-0 text-primary">
       <i class="fas {{ $typeMeta['icon'] }} me-2"></i>
       Stock Issue <small>#{{ $issue->issue_no }}</small>
     </h1>
-    <div class="d-print-none">
-    
+    <div class="d-print-none d-flex flex-wrap gap-2">
           <span class="text-white btn btn-{{ $issue->status=='posted'?'success':'secondary' }}">
             {{ ucfirst($issue->status) }}
           </span>
@@ -37,44 +36,44 @@
    {{-- header block --}}
    <div class="card mb-4 shadow-sm">
      <div class="card-body row g-3">
-        <div class="col-md-3">
+        <div class="col-6 col-md-3">
             <strong>From Store</strong><br>{{ $issue->fromStore->name }}
         </div>
-        <div class="col-md-3">
+        <div class="col-6 col-md-3">
           <strong>Issue Type</strong><br>
           <span class="badge bg-{{ $typeMeta['class'] }} text-white">
             <i class="fas {{ $typeMeta['icon'] }} me-1"></i> {{ $typeMeta['label'] }}
           </span>
         </div>
         @if($issue->bomHeader)
-          <div class="col-md-3">
+          <div class="col-6 col-md-3">
             <strong>Linked BOM</strong><br>
             {{ ('#'.$issue->bomHeader->bom_code .' - '.$issue->bomHeader->name ) ?? '—' }}
           </div>
         @endif
 
         @if($issue->salesDelivery)
-          <div class="col-md-3">
+          <div class="col-6 col-md-3">
             <strong>Sales Delivery</strong><br>
             {{ $issue->salesDelivery->reference ?? ('#'.$issue->sales_delivery_id) }}
           </div>
         @endif
-        
-        <div class="col-md-3">
+
+        <div class="col-6 col-md-3">
           <strong>Posted&nbsp;at</strong><br>
           {{ optional($issue->posted_at)->format('d M Y H:i') ?? '—' }}
         </div>
-        <div class="col-md-3">
+        <div class="col-6 col-md-3">
             <strong>Reference</strong><br>{{ $issue->reference ?? '—' }}
         </div>
         @if($issue->project)
-          <div class="col-md-3">
+          <div class="col-6 col-md-3">
             <strong>Project</strong><br>
             {{ trim(($issue->project->project_code ?? '').' - '.($issue->project->project_name ?? '')) }}
           </div>
         @endif
         @if($issue->projectComponent)
-          <div class="col-md-3">
+          <div class="col-6 col-md-3">
             <strong>Component</strong><br>
             {{ trim(($issue->projectComponent->code ? $issue->projectComponent->code.' - ' : '').$issue->projectComponent->name) }}
           </div>

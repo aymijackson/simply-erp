@@ -18,7 +18,7 @@
               </div>
               <div class="card-body">
                 <div class="row g-3">
-                    <div class="col-md-3">
+                    <div class="col-6 col-md-3">
                         <label class="form-label">Issue type <span class="text-danger">*</span></label>
                         <select id="issue_type" name="issue_type" class="form-select form-control" required>
                             <option value="normal" selected>Normal</option>
@@ -27,7 +27,7 @@
                             <option value="scrap">Scrap / Write-off</option>
                         </select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-6 col-md-3">
                         <label class="form-label">From store <span class="text-danger">*</span></label>
                         <select id="from_store_id" name="from_store_id" class="form-select form-control select2-static" required>
                             <option value="">-- select --</option>
@@ -36,35 +36,35 @@
                             @endforeach
                         </select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-6 col-md-3">
                         <label class="form-label">Issue Date <span class="text-danger">*</span></label>
                         <input type="date" id="issue_date" name="issue_date" class="form-control" value="{{ now()->toDateString() }}" required>
                     </div>
                     {{-- BOM Header (for bom issues) --}}
-                    <div class="col-md-3 bom-only d-none">
+                    <div class="col-6 col-md-3 bom-only d-none">
                         <label class="form-label">BOM header <span class="text-danger">*</span></label>
                         <select id="bom_header_id" name="bom_header_id" class="form-select"></select>
                     </div>
                     {{-- Sales Delivery (for sales issues) --}}
-                    <div class="col-md-3 sales-only d-none">
+                    <div class="col-6 col-md-3 sales-only d-none">
                         <label class="form-label">Sales delivery <span class="text-danger">*</span></label>
                         <select id="sales_delivery_id" name="sales_delivery_id" class="form-select"></select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-6 col-md-3">
                         <label class="form-label">Reference</label>
                         <input type="text" id="reference" name="reference" class="form-control">
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-6 col-md-3">
                         <label class="form-label">Reason</label>
                         <input type="text" id="reason" name="reason" class="form-control">
                     </div>
                     @can('projects.projects.costs.view')
-                    <div class="col-md-3">
+                    <div class="col-6 col-md-3">
                         <label class="form-label">Project</label>
                         <select id="project_id" name="project_id" class="form-select"></select>
                         <small class="text-muted">Optional - tags this issue's cost to a project.</small>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-6 col-md-3">
                         <label class="form-label">Project component</label>
                         <select id="project_component_id" name="project_component_id" class="form-select"></select>
                     </div>
@@ -83,7 +83,7 @@
               </div>
               <div class="card-body">
                 <div class="table-responsive">
-                  <table id="linesTbl" class="table table-bordered align-middle">
+                  <table id="linesTbl" class="table table-bordered align-middle" style="min-width:700px">
                      <thead class="table-light">
                        <tr>
                          <th style="width:22%">Product</th>
