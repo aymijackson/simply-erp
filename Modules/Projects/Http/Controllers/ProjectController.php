@@ -167,28 +167,39 @@ class ProjectController extends Controller
             ->whereDate('due_date', '<', now()->toDateString())
             ->count();
 
-        $costByComponent = $project->components()
-            ->get()
-            ->map(fn ($c) => ['name' => $c->name, 'estimated_cost' => (float) $c->estimated_cost, 'actual_cost' => (float) $c->actual_cost]);
-
         $milestoneProgress = $project->milestones()->avg('progress_percent');
 
-        $invoiceTotals = $project->invoices()->selectRaw(
-            'COALESCE(SUM(total_amount),0) as invoiced, COALESCE(SUM(amount_paid),0) as collected, COALESCE(SUM(balance_due),0) as outstanding'
-        )->first();
-
-        return response()->json([
-            'budget' => (float) $project->budget,
-            'actual_cost' => (float) $project->actual_cost,
-            'cost_variance' => (float) $project->actual_cost - (float) $project->budget,
+        $data = [
             'task_status_counts' => $taskStatusCounts,
             'overdue_tasks' => $overdueTasks,
-            'cost_by_component' => $costByComponent,
             'milestone_progress_avg' => $milestoneProgress ? round((float) $milestoneProgress, 2) : null,
-            'invoiced' => (float) $invoiceTotals->invoiced,
-            'collected' => (float) $invoiceTotals->collected,
-            'outstanding' => (float) $invoiceTotals->outstanding,
-        ]);
+        ];
+
+        // Cost/budget and invoice figures are only computed and returned for
+        // users who can actually see those sections - the show page's
+        // @can-wrapped KPI cards and charts rely on these keys simply being
+        // absent, not just hidden client-side (the raw JSON is otherwise
+        // visible via devtools regardless of what gets rendered).
+        if (auth()->user()?->can('projects.projects.costs.view')) {
+            $data['budget'] = (float) $project->budget;
+            $data['actual_cost'] = (float) $project->actual_cost;
+            $data['cost_variance'] = (float) $project->actual_cost - (float) $project->budget;
+            $data['cost_by_component'] = $project->components()
+                ->get()
+                ->map(fn ($c) => ['name' => $c->name, 'estimated_cost' => (float) $c->estimated_cost, 'actual_cost' => (float) $c->actual_cost]);
+        }
+
+        if (auth()->user()?->can('projects.projects.invoices.view')) {
+            $invoiceTotals = $project->invoices()->selectRaw(
+                'COALESCE(SUM(total_amount),0) as invoiced, COALESCE(SUM(amount_paid),0) as collected, COALESCE(SUM(balance_due),0) as outstanding'
+            )->first();
+
+            $data['invoiced'] = (float) $invoiceTotals->invoiced;
+            $data['collected'] = (float) $invoiceTotals->collected;
+            $data['outstanding'] = (float) $invoiceTotals->outstanding;
+        }
+
+        return response()->json($data);
     }
 
     public function store(Request $request)

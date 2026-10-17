@@ -31,8 +31,10 @@
                 <div class="col-6 col-md-2"><strong>Location</strong><div>{{ $project->location->name ?? '—' }}</div></div>
                 <div class="col-6 col-md-2"><strong>Manager</strong><div>{{ $project->projectManager->name ?? '—' }}</div></div>
                 <div class="col-6 col-md-2"><strong>Dates</strong><div>{{ optional($project->start_date)->format('d-m-Y') ?: '—' }} &rarr; {{ optional($project->end_date)->format('d-m-Y') ?: '—' }}</div></div>
+                @can('projects.projects.costs.view')
                 <div class="col-6 col-md-2"><strong>Budget</strong><div>{{ number_format((float) $project->budget, 2) }}</div></div>
                 <div class="col-6 col-md-2"><strong>Actual Cost</strong><div>{{ number_format((float) $project->actual_cost, 2) }}</div></div>
+                @endcan
                 <div class="col-12 col-md-2">
                     <strong>Progress</strong>
                     @php $progress = $project->progress_percent; @endphp
@@ -52,15 +54,31 @@
 
     <ul class="nav nav-tabs" id="projectTabs">
         <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabOverview">Overview</button></li>
+        @can('projects.components.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabComponents">Components</button></li>
+        @endcan
+        @can('projects.tasks.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabTasks">Tasks</button></li>
         <li class="nav-item"><button class="nav-link" id="tabTimelineBtn" data-bs-toggle="tab" data-bs-target="#tabTimeline">Timeline</button></li>
+        @endcan
+        @can('projects.projects.budgets.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabBudgets">Budgets</button></li>
+        @endcan
+        @can('projects.projects.costs.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCosts">Costs</button></li>
+        @endcan
+        @can('projects.projects.milestones.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabMilestones">Milestones</button></li>
+        @endcan
+        @can('projects.projects.invoices.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabInvoices">Invoices</button></li>
+        @endcan
+        @canany(['sales.quotes.view', 'sales.boqs.view'])
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabQuotes">Quotes &amp; BoQs</button></li>
+        @endcanany
+        @can('documents.view.index')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabDocuments">Documents</button></li>
+        @endcan
     </ul>
 
     <div class="tab-content pt-3">
@@ -68,11 +86,13 @@
         <div class="tab-pane fade show active" id="tabOverview">
             <div class="row g-3 mb-3" id="kpiCards"></div>
             <div class="row g-3">
+                @can('projects.projects.costs.view')
                 <div class="col-md-6">
                     <div class="card shadow-sm"><div class="card-header">Cost by Component</div>
                         <div class="card-body"><canvas id="chartCostByComponent" height="160"></canvas></div>
                     </div>
                 </div>
+                @endcan
                 <div class="col-md-6">
                     <div class="card shadow-sm"><div class="card-header">Tasks by Status</div>
                         <div class="card-body"><canvas id="chartTaskStatus" height="160"></canvas></div>
@@ -81,6 +101,7 @@
             </div>
         </div>
 
+        @can('projects.components.view')
         {{-- Components --}}
         <div class="tab-pane fade" id="tabComponents">
             <div class="card shadow-sm mb-3">
@@ -104,7 +125,9 @@
                 </div>
             </div>
         </div>
+        @endcan
 
+        @can('projects.tasks.view')
         {{-- Tasks --}}
         <div class="tab-pane fade" id="tabTasks">
             <div class="card shadow-sm">
@@ -165,7 +188,9 @@
                 </div>
             </div>
         </div>
+        @endcan
 
+        @can('projects.projects.budgets.view')
         {{-- Budgets --}}
         <div class="tab-pane fade" id="tabBudgets">
             <div class="card shadow-sm">
@@ -191,7 +216,9 @@
                 </div>
             </div>
         </div>
+        @endcan
 
+        @can('projects.projects.costs.view')
         {{-- Costs --}}
         <div class="tab-pane fade" id="tabCosts">
             <div class="card shadow-sm mb-3">
@@ -249,7 +276,9 @@
                 </div>
             </div>
         </div>
+        @endcan
 
+        @can('projects.projects.milestones.view')
         {{-- Milestones --}}
         <div class="tab-pane fade" id="tabMilestones">
             <div class="card shadow-sm">
@@ -276,7 +305,9 @@
                 </div>
             </div>
         </div>
+        @endcan
 
+        @can('projects.projects.invoices.view')
         {{-- Invoices --}}
         <div class="tab-pane fade" id="tabInvoices">
             <div class="card shadow-sm">
@@ -304,10 +335,13 @@
                 </div>
             </div>
         </div>
+        @endcan
 
+        @canany(['sales.quotes.view', 'sales.boqs.view'])
         {{-- Quotes & BoQs --}}
         <div class="tab-pane fade" id="tabQuotes">
             <div class="row g-3">
+                @can('sales.quotes.view')
                 <div class="col-md-6">
                     <div class="card shadow-sm">
                         <div class="card-header d-flex justify-content-between align-items-center">
@@ -330,6 +364,8 @@
                         </div>
                     </div>
                 </div>
+                @endcan
+                @can('sales.boqs.view')
                 <div class="col-md-6">
                     <div class="card shadow-sm">
                         <div class="card-header d-flex justify-content-between align-items-center">
@@ -351,13 +387,17 @@
                         </div>
                     </div>
                 </div>
+                @endcan
             </div>
         </div>
+        @endcanany
 
+        @can('documents.view.index')
         {{-- Documents --}}
         <div class="tab-pane fade" id="tabDocuments">
             @include('documents.partials.linked-documents-tab', ['model' => $project])
         </div>
+        @endcan
     </div>
 </div>
 
@@ -396,6 +436,8 @@ const ganttDataUrl = "{{ route('admin.projects.gantt', $project->id) }}";
 const taskRescheduleBaseUrl = "{{ url('admin/project-tasks') }}";
 const milestoneRescheduleBaseUrl = "{{ url('admin/project-milestones') }}";
 const canEditMilestones = @can('projects.projects.milestones.edit') true @else false @endcan;
+const canViewCosts = @can('projects.projects.costs.view') true @else false @endcan;
+const canViewInvoices = @can('projects.projects.invoices.view') true @else false @endcan;
 
 function swalOk(msg){ if (window.Swal?.fire) return Swal.fire({icon:'success', title:'Success', text: msg || 'Done.'}); alert(msg || 'Done.'); }
 function swalErr(msg){ if (window.Swal?.fire) return Swal.fire({icon:'error', title:'Error', text: msg || 'Something went wrong.'}); alert(msg || 'Error'); }
@@ -416,26 +458,32 @@ let ganttLoaded = false;
 async function loadAnalytics(){
     const a = await $.get(analyticsUrl);
 
-    $('#kpiCards').html([
-        `<div class="col-md-2"><div class="card shadow-sm h-100"><div class="card-body text-center"><div class="h5 mb-0">${Number(a.budget).toFixed(2)}</div><small class="text-muted">Budget</small></div></div></div>`,
-        `<div class="col-md-2"><div class="card shadow-sm h-100"><div class="card-body text-center"><div class="h5 mb-0">${Number(a.actual_cost).toFixed(2)}</div><small class="text-muted">Actual Cost</small></div></div></div>`,
-        `<div class="col-md-2"><div class="card shadow-sm h-100"><div class="card-body text-center"><div class="h5 mb-0">${Number(a.cost_variance).toFixed(2)}</div><small class="text-muted">Cost Variance</small></div></div></div>`,
-        `<div class="col-md-2"><div class="card shadow-sm h-100"><div class="card-body text-center"><div class="h5 mb-0">${a.overdue_tasks}</div><small class="text-muted">Overdue Tasks</small></div></div></div>`,
-        `<div class="col-md-2"><div class="card shadow-sm h-100"><div class="card-body text-center"><div class="h5 mb-0">${a.milestone_progress_avg ?? '—'}${a.milestone_progress_avg !== null ? '%' : ''}</div><small class="text-muted">Avg Milestone Progress</small></div></div></div>`,
-        `<div class="col-md-2"><div class="card shadow-sm h-100"><div class="card-body text-center"><div class="h5 mb-0">${Number(a.outstanding).toFixed(2)}</div><small class="text-muted">Invoices Outstanding</small></div></div></div>`,
-    ].join(''));
+    const cards = [];
+    if (canViewCosts) {
+        cards.push(`<div class="col-md-2"><div class="card shadow-sm h-100"><div class="card-body text-center"><div class="h5 mb-0">${Number(a.budget).toFixed(2)}</div><small class="text-muted">Budget</small></div></div></div>`);
+        cards.push(`<div class="col-md-2"><div class="card shadow-sm h-100"><div class="card-body text-center"><div class="h5 mb-0">${Number(a.actual_cost).toFixed(2)}</div><small class="text-muted">Actual Cost</small></div></div></div>`);
+        cards.push(`<div class="col-md-2"><div class="card shadow-sm h-100"><div class="card-body text-center"><div class="h5 mb-0">${Number(a.cost_variance).toFixed(2)}</div><small class="text-muted">Cost Variance</small></div></div></div>`);
+    }
+    cards.push(`<div class="col-md-2"><div class="card shadow-sm h-100"><div class="card-body text-center"><div class="h5 mb-0">${a.overdue_tasks}</div><small class="text-muted">Overdue Tasks</small></div></div></div>`);
+    cards.push(`<div class="col-md-2"><div class="card shadow-sm h-100"><div class="card-body text-center"><div class="h5 mb-0">${a.milestone_progress_avg ?? '—'}${a.milestone_progress_avg !== null ? '%' : ''}</div><small class="text-muted">Avg Milestone Progress</small></div></div></div>`);
+    if (canViewInvoices) {
+        cards.push(`<div class="col-md-2"><div class="card shadow-sm h-100"><div class="card-body text-center"><div class="h5 mb-0">${Number(a.outstanding).toFixed(2)}</div><small class="text-muted">Invoices Outstanding</small></div></div></div>`);
+    }
+    $('#kpiCards').html(cards.join(''));
 
-    if (chartCost) chartCost.destroy();
-    chartCost = new Chart(document.getElementById('chartCostByComponent'), {
-        type: 'bar',
-        data: {
-            labels: a.cost_by_component.map(c => c.name),
-            datasets: [
-                { label: 'Estimated', data: a.cost_by_component.map(c => c.estimated_cost), backgroundColor: '#0d6efd' },
-                { label: 'Actual', data: a.cost_by_component.map(c => c.actual_cost), backgroundColor: '#198754' },
-            ]
-        }
-    });
+    if (canViewCosts) {
+        if (chartCost) chartCost.destroy();
+        chartCost = new Chart(document.getElementById('chartCostByComponent'), {
+            type: 'bar',
+            data: {
+                labels: a.cost_by_component.map(c => c.name),
+                datasets: [
+                    { label: 'Estimated', data: a.cost_by_component.map(c => c.estimated_cost), backgroundColor: '#0d6efd' },
+                    { label: 'Actual', data: a.cost_by_component.map(c => c.actual_cost), backgroundColor: '#198754' },
+                ]
+            }
+        });
+    }
 
     if (chartStatus) chartStatus.destroy();
     const statusLabels = Object.keys(a.task_status_counts || {});
