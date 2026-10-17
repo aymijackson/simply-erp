@@ -129,6 +129,17 @@
             </select>
             <div class="form-text">Where raw materials are issued from and finished goods are received into.</div>
           </div>
+          @can('projects.projects.costs.view')
+          <div class="col-md-6">
+            <label class="form-label">Project</label>
+            <select id="wo_project_id" name="project_id" class="form-select"></select>
+            <div class="form-text">Optional - tags this work order's completion cost to a project.</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Project component</label>
+            <select id="wo_project_component_id" name="project_component_id" class="form-select"></select>
+          </div>
+          @endcan
           <div class="col-md-3">
             <label class="form-label">Qty to Produce *</label>
             <input type="number" step="0.0001" min="0.0001" id="qty" name="quantity_to_produce" class="form-control" required>
@@ -148,17 +159,6 @@
             <label class="form-label">End (optional)</label>
             <input type="datetime-local" id="end_date" name="end_date" class="form-control">
           </div>
-          @can('projects.projects.costs.view')
-          <div class="col-md-6">
-            <label class="form-label">Project</label>
-            <select id="wo_project_id" name="project_id" class="form-select"></select>
-            <div class="form-text">Optional - tags this work order's completion cost to a project.</div>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label">Project component</label>
-            <select id="wo_project_component_id" name="project_component_id" class="form-select"></select>
-          </div>
-          @endcan
           <div class="col-12">
             <label class="form-label">Notes</label>
             <textarea name="notes" id="notes" rows="3" class="form-control" placeholder="Optional"></textarea>
@@ -367,9 +367,13 @@ if ($woProject.length) {
   });
   $woComponent.select2({
     ajax:{ url: URLS.components, dataType:'json', delay:250, data:p=>({q:p.term, project_id:$woProject.val()||''}), processResults:d=>d },
-    dropdownParent: $('#woModal'), width:'100%', placeholder:'-- none --', allowClear:true, minimumInputLength:0
+    dropdownParent: $('#woModal'), width:'100%', placeholder:'-- select a project first --', allowClear:true, minimumInputLength:0
+  }).prop('disabled', true);
+
+  $woProject.on('change', function(){
+    const hasProject = !!$woProject.val();
+    $woComponent.prop('disabled', !hasProject).empty().trigger('change');
   });
-  $woProject.on('change', function(){ $woComponent.empty().trigger('change'); });
 }
 
 // Save (create/update)

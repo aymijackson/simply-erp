@@ -341,9 +341,16 @@ class ProjectCostController extends Controller
         $q = trim((string) $request->get('q', ''));
         $projectId = $request->get('project_id');
 
+        // No project selected yet -> no components to offer, not "all of
+        // them". when() treats '' the same as missing, so this must be an
+        // explicit early return rather than a when() clause.
+        if (!$projectId) {
+            return response()->json(['results' => []]);
+        }
+
         $rows = \Modules\Projects\Models\ProjectComponent::query()
             ->whereIn('company_id', current_company_ids())
-            ->when($projectId, fn ($query) => $query->where('project_id', $projectId))
+            ->where('project_id', $projectId)
             ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
             ->orderBy('name')
             ->limit(30)
