@@ -277,8 +277,17 @@ class WorkOrderController extends Controller
 
     public function complete(Request $r, int $wo)
     {
+        $data = $r->validate([
+            'good_qty'  => ['nullable', 'numeric', 'min:0'],
+            'scrap_qty' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
         $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
-        $res = $this->svc->complete($row);
+        $res = $this->svc->complete(
+            $row,
+            isset($data['good_qty']) ? (float) $data['good_qty'] : null,
+            isset($data['scrap_qty']) ? (float) $data['scrap_qty'] : null,
+        );
         return response()->json(['message'=>'Work Order completed.', 'summary'=>$res]);
     }
 

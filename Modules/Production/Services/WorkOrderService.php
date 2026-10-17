@@ -103,7 +103,7 @@ class WorkOrderService
         ]);
     }
 
-    public function complete(object $wo): array
+    public function complete(object $wo, ?float $goodQty = null, ?float $scrapQty = null): array
     {
         if ($wo->status !== 'in_progress') {
             abort(422, 'Work Order must be in progress to complete.');
@@ -113,7 +113,7 @@ class WorkOrderService
             abort(422, 'This Work Order has no store set - cannot receive finished goods.');
         }
 
-        return DB::transaction(function () use ($wo) {
+        return DB::transaction(function () use ($wo, $goodQty, $scrapQty) {
             // 1) Ensure all steps done (optional strictness)
             $left = DB::table('work_order_steps')
                 ->where('work_order_id', $wo->id)
@@ -138,7 +138,14 @@ class WorkOrderService
                 ->value('total');
 
             $totalCost  = (float)$materialCost + (float)$extraCost;
-            $qtyOutput  = (float)$wo->quantity_to_produce;
+            // Good/scrap split: defaults reproduce the pre-existing behaviour
+            // exactly (full planned qty received, zero scrap) when the
+            // caller doesn't supply a real count.
+            $qtyOutput  = $goodQty ?? (float) $wo->quantity_to_produce;
+            $scrapOut   = $scrapQty ?? 0.0;
+            $yieldPercent = ($qtyOutput + $scrapOut) > 0
+                ? round(($qtyOutput / ($qtyOutput + $scrapOut)) * 100, 2)
+                : null;
             $unitCostFG = $qtyOutput > 0 ? ($totalCost / $qtyOutput) : 0.0;
 
             $companyId = (int) ($wo->company_id ?? 1);
@@ -185,6 +192,9 @@ class WorkOrderService
                 'total_cost'   => round($totalCost, 2),
                 'costs_materials' => round($materialCost, 2),
                 'costs_total'  => round($totalCost, 2),
+                'good_qty'     => round($qtyOutput, 4),
+                'scrap_qty'    => round($scrapOut, 4),
+                'yield_percent'=> $yieldPercent,
                 'updated_at'   => now(),
             ]);
 
@@ -269,6 +279,9 @@ class WorkOrderService
                 'unit_cost'     => round($unitCostFG, 4),
                 'journal_entry_id' => $journalEntryId,
                 'project_cost_created' => $projectCostCreated,
+                'good_qty'      => round($qtyOutput, 4),
+                'scrap_qty'     => round($scrapOut, 4),
+                'yield_percent' => $yieldPercent,
             ];
         });
     }

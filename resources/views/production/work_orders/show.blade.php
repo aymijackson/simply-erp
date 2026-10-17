@@ -79,6 +79,16 @@
         <div class="text-muted small">End</div>
         <div>{{ $wo->end_date ? \Carbon\Carbon::parse($wo->end_date)->format('d M Y H:i') : '—' }}</div>
       </div>
+      @if($wo->good_qty !== null)
+        <div class="col-md-3">
+          <div class="text-muted small">Good / Scrap</div>
+          <div>{{ number_format((float)$wo->good_qty, 4) }} / {{ number_format((float)($wo->scrap_qty ?? 0), 4) }}</div>
+        </div>
+        <div class="col-md-3">
+          <div class="text-muted small">Yield</div>
+          <div>{{ $wo->yield_percent !== null ? number_format((float)$wo->yield_percent, 2).'%' : '—' }}</div>
+        </div>
+      @endif
       @if($wo->project_code || $wo->project_name)
         <div class="col-md-3">
           <div class="text-muted small">Project</div>
@@ -510,6 +520,7 @@
 <script>
 const WO_ID = {{ (int)$wo->id }};
 const CSRF  = @json(csrf_token());
+const WO_PLANNED_QTY = {{ (float)$wo->quantity_to_produce }};
 
 // Endpoints
 const URLS = {
@@ -976,11 +987,33 @@ $('#btnStart').on('click', ()=>{
     .done(()=>{ updateStatusBadge('in_progress'); stepTbl.ajax.reload(null,false); taskTbl.ajax.reload(null,false); })
     .fail(x=> Swal.fire('Error', x.responseJSON?.message || 'Failed', 'error'));
 });
-$('#btnComplete').on('click', ()=>{
-  $.post(URLS.complete, {_token:CSRF})
+$('#btnComplete').on('click', async ()=>{
+  const { value: formValues, isConfirmed } = await Swal.fire({
+    title: 'Complete Work Order',
+    html:
+      `<div class="text-start">
+        <label class="form-label mb-0 small">Good quantity produced</label>
+        <input type="number" id="swal_good_qty" class="swal2-input m-0 mb-2" step="0.0001" min="0" value="${WO_PLANNED_QTY}">
+        <label class="form-label mb-0 small">Scrap / rejected quantity</label>
+        <input type="number" id="swal_scrap_qty" class="swal2-input m-0" step="0.0001" min="0" value="0">
+      </div>`,
+    focusConfirm: false,
+    showCancelButton: true,
+    confirmButtonText: 'Complete',
+    preConfirm: () => ({
+      good_qty: document.getElementById('swal_good_qty').value,
+      scrap_qty: document.getElementById('swal_scrap_qty').value,
+    })
+  });
+  if (!isConfirmed) return;
+
+  $.post(URLS.complete, {_token:CSRF, good_qty: formValues.good_qty, scrap_qty: formValues.scrap_qty})
     .done(res=>{
       updateStatusBadge('completed');
       let msg = `Total Cost: ${Number(res.summary.total_cost).toLocaleString()} (Unit: ${Number(res.summary.unit_cost).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2})})`;
+      if (res.summary.yield_percent !== null && res.summary.yield_percent !== undefined) {
+        msg += `<br>Yield: ${Number(res.summary.yield_percent).toFixed(2)}% (Good: ${res.summary.good_qty}, Scrap: ${res.summary.scrap_qty})`;
+      }
       if (res.summary.project_cost_created) {
         msg += '<br><small class="text-muted">Project cost entries were created from this completion.</small>';
       }
