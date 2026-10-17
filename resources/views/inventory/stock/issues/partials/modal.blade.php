@@ -164,7 +164,7 @@ $(function () {
     });
 
     $project.on('change', function () {
-      $projectComponent.val(null).trigger('change');
+      $projectComponent.empty().trigger('change');
     });
   }
 
@@ -350,7 +350,7 @@ $(function () {
      $('#issueForm')[0].reset(); $('#issueId').val(''); $('#linesBody').empty();
      $fromStore.val('').trigger('change');
      $('#issue_date').val('{{ now()->toDateString() }}');
-     if ($project.length) { $project.val(null).trigger('change'); $projectComponent.val(null).trigger('change'); }
+     if ($project.length) { $project.empty().trigger('change'); $projectComponent.empty().trigger('change'); }
      buildRow(); toggleIssueMode();
      $('#issueModalLabel').text('New Stock Issue'); $issueModal.modal('show');
   });
@@ -379,8 +379,8 @@ $(function () {
         }
 
         if ($project.length) {
-          $project.val(null).trigger('change');
-          $projectComponent.val(null).trigger('change');
+          $project.empty().trigger('change');
+          $projectComponent.empty().trigger('change');
           if (json.project_id) {
             $project.append(new Option(json.project_label || ('Project #' + json.project_id), json.project_id, true, true)).trigger('change');
           }
