@@ -3,7 +3,6 @@ namespace Modules\Production\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Modules\Production\Models\BomHeader;
-use Modules\Production\Models\RawMaterial;      
 use Modules\Inventory\Models\Product\ProductVariant;
 
 class BomItem extends Model

@@ -754,7 +754,6 @@
     @endcanany
 
     @canany([
-      'production.raw_materials.view',
       'production.boms.view',
       'production.bom_items.view',
       'production.bom_deficits.view',
@@ -770,11 +769,6 @@
         </a>
         <div id="collapseManufacturing" class="collapse" data-bs-parent="#accordionSidebar">
           <div class="bg-white py-2 collapse-inner rounded">
-            @can('production.raw_materials.view')
-              <a class="collapse-item" href="{{ route('admin.production.raw-materials.index') }}">
-                <i class="fas fa-cubes"></i><span>Raw Materials</span>
-              </a>
-            @endcan
             @can('production.boms.view')
               <a class="collapse-item" href="{{ route('admin.production.boms.index') }}">
                 <i class="fas fa-stream"></i><span>Bill of Materials (BOM)</span>

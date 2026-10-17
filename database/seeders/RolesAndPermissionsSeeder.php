@@ -532,8 +532,6 @@ class RolesAndPermissionsSeeder extends Seeder
             'production.boms.delete',
             'production.boms.edit',
             'production.boms.view',
-            'production.raw_materials.manage',
-            'production.raw_materials.view',
             'production.routings.manage',
             'production.routings.steps.view',
             'production.routings.view',

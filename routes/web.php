@@ -149,7 +149,6 @@ use Modules\Production\Http\Controllers\BomDeficitController;
 use Modules\Production\Http\Controllers\BomDeficitTransferController;
 use Modules\Production\Http\Controllers\BOMItemController;
 use Modules\Production\Http\Controllers\WorkOrderController;     
-use Modules\Production\Http\Controllers\RawMaterialController;
 use Modules\Production\Http\Controllers\WorkCenterController;
 use Modules\Production\Http\Controllers\RoutingController;
 use Modules\Production\Http\Controllers\RoutingStepController;
@@ -3082,18 +3081,6 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
 
           });
 
-          Route::prefix('raw-materials')->name('raw-materials.')->group(function () {
-
-               Route::get('/', [RawMaterialController::class, 'index'])->name('index')->middleware('permission:production.raw_materials.view');
-               Route::get('/datatable', [RawMaterialController::class, 'datatable'])->name('datatable')->middleware('permission:production.raw_materials.view');
-               Route::get('/{raw_material}/edit', [RawMaterialController::class, 'edit'])->name('edit')->middleware('permission:production.raw_materials.view');
-               Route::post('/', [RawMaterialController::class, 'store'])->name('store')->middleware('permission:production.raw_materials.manage');
-               Route::put('/{raw_material}', [RawMaterialController::class, 'update'])->name('update')->middleware('permission:production.raw_materials.manage');
-               Route::delete('/bulk-delete', [RawMaterialController::class, 'bulkDelete'])->name('bulk-delete')->middleware('permission:production.raw_materials.manage');
-               Route::delete('/{raw_material}', [RawMaterialController::class, 'destroy'])->name('destroy')->middleware('permission:production.raw_materials.manage');
-
-          });
-
           Route::prefix('work-centers')->name('work-centers.')->group(function () {
 
                Route::get('/', [WorkCenterController::class, 'index'])->name('index')->middleware('permission:production.work_centers.view');
@@ -3534,46 +3521,6 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
 
      
           
-          Route::prefix('raw-materials')
-               ->name('raw-materials.')
-               ->middleware('permission:inventory.products.view')
-               ->group(function () {
-               Route::get('/', [ProductController::class, 'raw_materials'])
-                    ->name('list'); 
-
-               Route::get('/attributes', [ProductController::class, 'raw_materials_attributes'])
-                    ->name('attributes');  
-
-               Route::prefix('categories')
-                    ->name('categories.')
-                    ->group(function () {
-                         Route::get('/', [ProductController::class, 'raw_materials_categories'])
-                         ->name('list'); 
-
-                         Route::get('/metrics', [ProductController::class, 'raw_materials_metrics'])
-                         ->name('metrics'); 
-
-                         Route::get('/datatable', [ProductController::class, 'raw_materials_categories_datatable'])
-                         ->name('datatable'); 
-
-                         Route::put('/', [ProductController::class, 'update_raw_materials_categories'])
-                         ->name('update'); 
-
-                         Route::post('/', [ProductController::class, 'store_raw_materials_categories'])
-                         ->name('store'); 
-               });
-
-               Route::get('/datatable', [ProductController::class, 'raw_materials_datatable'])
-                    ->name('datatable'); 
-
-               // Define the correct metrics route separately
-               Route::get('/metrics', [ProductController::class, 'get_raw_materials_metrics'])
-                    ->name('raw-materials.metrics'); 
-
-               // Define the correct metrics route separately
-               Route::post('/', [ProductController::class, 'store_raw_material'])
-                    ->name('raw-materials.store'); 
-          });
 Route::prefix('products')
     ->name('products.')
     ->group(function () {

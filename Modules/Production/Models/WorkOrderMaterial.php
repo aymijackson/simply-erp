@@ -24,11 +24,6 @@ class WorkOrderMaterial extends Model
         return $this->belongsTo(WorkOrder::class);
     }
 
-    public function material(): BelongsTo
-    {
-        return $this->belongsTo(RawMaterial::class);
-    }
-
     public function product_variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');

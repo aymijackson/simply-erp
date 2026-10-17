@@ -5,7 +5,6 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
-use Modules\Production\Models\RawMaterial;
 use Modules\Inventory\Models\Product\Unit;
 use Yajra\DataTables\Facades\DataTables;
 use Modules\Production\Models\{BomHeader,BomItem};
