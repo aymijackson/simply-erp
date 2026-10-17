@@ -208,18 +208,24 @@ $('#resetBtn').on('click', function(){
 });
 
 function s2($el, url, placeholder){
+    const isMultiple = $el.prop('multiple');
+
     $el.select2({
         theme:'bootstrap-5',
         width:'100%',
         placeholder,
-        allowClear:true,
+        allowClear: !isMultiple,
         dropdownParent: $('#projectModal'),
         ajax:{
             url,
             dataType:'json',
             delay:200,
             data: p => ({ q: p.term || '' }),
-            processResults: d => d,
+            processResults: d => {
+                if (!isMultiple) return d;
+                const selected = ($el.val() || []).map(String);
+                return { results: (d.results || []).filter(r => !selected.includes(String(r.id))) };
+            },
             cache:true
         }
     });
