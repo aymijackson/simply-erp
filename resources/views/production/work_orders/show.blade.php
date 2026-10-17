@@ -68,6 +68,10 @@
         <div>{{ $wo->routing_name ?: '—' }}</div>
       </div>
       <div class="col-md-3">
+        <div class="text-muted small">Store</div>
+        <div>{{ $wo->store_name ?: '—' }}</div>
+      </div>
+      <div class="col-md-3">
         <div class="text-muted small">Start</div>
         <div>{{ $wo->start_date ? \Carbon\Carbon::parse($wo->start_date)->format('d M Y H:i') : '—' }}</div>
       </div>

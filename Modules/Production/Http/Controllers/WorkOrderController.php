@@ -103,11 +103,14 @@ class WorkOrderController extends Controller
             ->leftJoin('products as p', 'p.id', '=', 'v.product_id')
             ->leftJoin('bom_headers as b', 'b.id', '=', 'w.bom_header_id')
             ->leftJoin('routings as rt', 'rt.id', '=', 'w.routing_id')
+            ->leftJoin('location_stores as ls', 'ls.id', '=', 'w.store_id')
             ->whereIn('w.company_id', current_company_ids())
             ->selectRaw("
                 w.id, w.status, w.quantity_to_produce, w.start_date, w.end_date,
+                w.work_order_number, w.product_variant_id, w.bom_header_id, w.routing_id,
+                w.store_id, w.notes, w.project_id, w.project_component_id,
                 v.sku as variant_sku, COALESCE(p.product_name,'') as product_name,
-                b.bom_code, rt.name as routing_name, w.created_at
+                b.bom_code, rt.name as routing_name, ls.name as store_name, w.created_at
             ");
 
         return DataTables::of($q)
@@ -127,7 +130,14 @@ class WorkOrderController extends Controller
             })
             ->addColumn('actions', function($x){
                 $show = route('admin.production.work-orders.show', $x->id);
-                return '<a href="'.$show.'" class="btn btn-sm btn-outline-primary">Open</a>';
+                $open = '<a href="'.$show.'" class="btn btn-sm btn-outline-primary">Open</a>';
+
+                if ($x->status !== 'draft') {
+                    return $open;
+                }
+
+                $data = e(json_encode($x));
+                return $open . ' <button class="btn btn-sm btn-info edit-wo" data-record="'.$data.'"><i class="fas fa-edit"></i></button>';
             })
             ->rawColumns(['status_badge','actions'])
             ->make(true);
@@ -147,6 +157,7 @@ class WorkOrderController extends Controller
             'product_variant_id' => ['required','integer','exists:product_variants,id'],
             'bom_header_id'      => ['required','integer','exists:bom_headers,id'],
             'routing_id'         => ['required','integer','exists:routings,id'],
+            'store_id'           => ['required','integer','exists:location_stores,id'],
             'quantity_to_produce'=> ['required','numeric','min:0.0001'],
             'start_date' => ['nullable','date'],
             'end_date' => ['nullable','date'],
@@ -162,6 +173,7 @@ class WorkOrderController extends Controller
             'product_variant_id'  => $data['product_variant_id'],
             'bom_header_id'       => $data['bom_header_id'],
             'routing_id'          => $data['routing_id'],
+            'store_id'            => $data['store_id'],
             'quantity_to_produce' => $data['quantity_to_produce'],
             'status'              => 'draft',
             'start_date'              => isset($data['start_date']) ? $data['start_date'] : NULL,
@@ -185,6 +197,7 @@ class WorkOrderController extends Controller
             'product_variant_id' => ['required','integer','exists:product_variants,id'],
             'bom_header_id'      => ['required','integer','exists:bom_headers,id'],
             'routing_id'         => ['required','integer','exists:routings,id'],
+            'store_id'           => ['required','integer','exists:location_stores,id'],
             'quantity_to_produce'=> ['required','numeric','min:0.0001'],
             'start_date' => ['nullable','date'],
             'end_date' => ['nullable','date'],
@@ -201,6 +214,7 @@ class WorkOrderController extends Controller
             'product_variant_id'  => $data['product_variant_id'],
             'bom_header_id'       => $data['bom_header_id'],
             'routing_id'          => $data['routing_id'],
+            'store_id'            => $data['store_id'],
             'quantity_to_produce' => $data['quantity_to_produce'],
             'start_date'          => $data['start_date'] ?? null,
             'end_date'            => $data['end_date'] ?? null,
@@ -234,11 +248,12 @@ class WorkOrderController extends Controller
             ->leftJoin('routings as rt', 'rt.id', '=', 'w.routing_id')
             ->leftJoin('projects as pj', 'pj.id', '=', 'w.project_id')
             ->leftJoin('project_components as pc', 'pc.id', '=', 'w.project_component_id')
+            ->leftJoin('location_stores as ls', 'ls.id', '=', 'w.store_id')
             ->where('w.id', $wo)
             ->whereIn('w.company_id', current_company_ids())
             ->selectRaw("
                w.*, v.sku as variant_sku, COALESCE(p.product_name,'') as product_name,
-               b.bom_code, rt.name as routing_name,
+               b.bom_code, rt.name as routing_name, ls.name as store_name,
                pj.project_code, pj.project_name, pc.name as component_name, pc.code as component_code
             ")
             ->firstOrFail();

@@ -119,6 +119,16 @@
             <label class="form-label">Routing *</label>
             <select id="routing_id" name="routing_id" class="form-select" required></select>
           </div>
+          <div class="col-md-6">
+            <label class="form-label">Store *</label>
+            <select id="wo_store_id" name="store_id" class="form-select" required>
+              <option value="">-- select --</option>
+              @foreach($stores as $s)
+                <option value="{{ $s->id }}">{{ $s->name }}</option>
+              @endforeach
+            </select>
+            <div class="form-text">Where raw materials are issued from and finished goods are received into.</div>
+          </div>
           <div class="col-md-3">
             <label class="form-label">Qty to Produce *</label>
             <input type="number" step="0.0001" min="0.0001" id="qty" name="quantity_to_produce" class="form-control" required>
@@ -376,6 +386,7 @@ $('#saveWoBtn').on('click', function(e){
     product_variant_id: $('#variant_id').val(),
     bom_header_id: $('#bom_id').val(),
     routing_id: $('#routing_id').val(),
+    store_id: $('#wo_store_id').val(),
     quantity_to_produce: $('#qty').val(),
     status: $('#status').val(),
     start_date: $('#start_date').val(),
@@ -399,7 +410,7 @@ $('#saveWoBtn').on('click', function(e){
     });
 });
 
-// Edit (if you later add inline Edit; for now index uses View/Delete)
+// Edit (draft work orders only - the server only renders this button for drafts)
 $(document).on('click', '.edit-wo', function(){
   const r = $(this).data('record'); // supply from server if you add an edit button
   $('#woForm')[0].reset();
@@ -421,6 +432,8 @@ $(document).on('click', '.edit-wo', function(){
     $('#routing_id').append(opt3).trigger('change');
   } else { $('#routing_id').val(null).trigger('change'); }
 
+  $('#wo_store_id').val(r.store_id || '');
+  $('#work_order_number').val(r.work_order_number || '');
   $('#qty').val(r.quantity_to_produce || '');
   $('#status').val(r.status || 'draft');
   $('#start_date').val(r.start_date ? r.start_date.replace(' ', 'T') : '');
