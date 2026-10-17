@@ -552,6 +552,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'production.work_orders.export',
             'production.work_orders.release',
             'production.work_orders.view',
+            'production.analytics.view',
             'projects.assets.view',
             'projects.maintenance.view',
             'projects.projects.budgets.create',

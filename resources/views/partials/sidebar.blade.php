@@ -761,7 +761,8 @@
       'production.bom_deficit_transactions.view',
       'production.work_orders.view',
       'production.work_order_materials.view',
-      'production.work_order_steps.view'
+      'production.work_order_steps.view',
+      'production.analytics.view'
     ])
       <li class="nav-item">
         <a class="nav-link collapsed" href="#" data-bs-toggle="collapse" data-bs-target="#collapseManufacturing">
@@ -797,6 +798,11 @@
             @can('production.work_orders.view')
               <a class="collapse-item" href="{{ route('admin.production.work-orders.index') }}">
                 <i class="fas fa-tasks"></i><span>Work Orders</span>
+              </a>
+            @endcan
+            @can('production.analytics.view')
+              <a class="collapse-item" href="{{ route('admin.production.analytics.index') }}">
+                <i class="fas fa-chart-pie"></i><span>Production Analytics</span>
               </a>
             @endcan
           </div>

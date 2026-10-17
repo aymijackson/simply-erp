@@ -3008,6 +3008,11 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
      /** Production */
      Route::prefix('production')->name('production.')->group(function () {
 
+          Route::prefix('analytics')->name('analytics.')->group(function () {
+               Route::get('/', [\Modules\Production\Http\Controllers\ProductionAnalyticsController::class, 'index'])->name('index')->middleware('permission:production.analytics.view');
+               Route::get('/data', [\Modules\Production\Http\Controllers\ProductionAnalyticsController::class, 'data'])->name('data')->middleware('permission:production.analytics.view');
+          });
+
           Route::prefix('boms')->name('boms.')->group(function () {
 
                Route::prefix('headers')->name('headers.')->group(function () {
