@@ -38,6 +38,7 @@ use Modules\CRM\Http\Controllers\CustomerSegmentationController;
 use Modules\CRM\Http\Controllers\InteractionsController;
 use Modules\CRM\Http\Controllers\InteractionAnalyticsController;
 use Modules\CRM\Http\Controllers\LeadController;
+use Modules\CRM\Http\Controllers\LeadSourceController;
 use Modules\CRM\Http\Controllers\LeadAnalyticsController;
 use Modules\CRM\Http\Controllers\NotesController;
 use Modules\CRM\Http\Controllers\NotesAnalyticsController;
@@ -2635,7 +2636,25 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             
                 Route::post('/bulk-delete', [LeadController::class, 'bulkDelete'])
                     ->middleware('permission:crm.leads.bulk_delete')
-                    ->name('bulk_delete');     
+                    ->name('bulk_delete');
+          });
+
+          Route::prefix('lead-sources')->name('lead-sources.')->group(function () {
+                Route::get('/', [LeadSourceController::class, 'index'])
+                    ->middleware('permission:crm.lead_sources.view')
+                    ->name('index');
+
+                Route::post('/', [LeadSourceController::class, 'store'])
+                    ->middleware('permission:crm.lead_sources.create')
+                    ->name('store');
+
+                Route::put('/{id}', [LeadSourceController::class, 'update'])
+                    ->middleware('permission:crm.lead_sources.edit')
+                    ->name('update');
+
+                Route::delete('/{id}', [LeadSourceController::class, 'destroy'])
+                    ->middleware('permission:crm.lead_sources.delete')
+                    ->name('destroy');
           });
 
           Route::prefix('notes')->name('notes.')->group(function () {

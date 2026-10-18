@@ -182,6 +182,7 @@
   @if(canAccessModule('crm'))
     @canany([
       'crm.leads.view',
+      'crm.lead_sources.view',
       'crm.opportunities.view',
       'crm.activities.view',
       'crm.notes.view',
@@ -199,6 +200,11 @@
             @can('crm.leads.view')
               <a class="collapse-item" href="{{ route('admin.crm.leads.index') }}">
                 <i class="fas fa-user-plus"></i><span>Leads</span>
+              </a>
+            @endcan
+            @can('crm.lead_sources.view')
+              <a class="collapse-item" href="{{ route('admin.crm.lead-sources.index') }}">
+                <i class="fas fa-tags"></i><span>Lead Sources</span>
               </a>
             @endcan
             @can('crm.opportunities.view')

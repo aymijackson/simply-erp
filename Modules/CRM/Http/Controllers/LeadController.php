@@ -5,6 +5,7 @@ namespace Modules\CRM\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Modules\CRM\Models\Lead;
+use Modules\CRM\Models\LeadSource;
 use App\Models\Company;
 use Modules\HRM\Models\Employee;
 use Illuminate\Validation\Rule;
@@ -16,8 +17,9 @@ class LeadController extends Controller
     {
         $companies = Company::select('id','name')->whereIn('id', user_company_ids())->orderBy('name')->get();
         $employees = Employee::select('id','first_name','last_name')->orderBy('first_name')->get();
+        $leadSources = LeadSource::active()->whereIn('company_id', current_company_ids())->orderBy('name')->get();
 
-        return view('crm.leads.index', compact('companies','employees'));
+        return view('crm.leads.index', compact('companies','employees','leadSources'));
     }
 
     public function datatable(Request $request)
@@ -88,7 +90,7 @@ class LeadController extends Controller
             'phone'          => ['nullable', 'string', 'max:50'],
             'company_id'     => ['required', Rule::in(user_company_ids())],
             'position'       => ['nullable', 'string', 'max:100'],
-            'source'         => ['nullable', 'string', 'max:100'],
+            'source'         => ['nullable', 'string', 'max:100', Rule::in($this->sourceNames())],
             'status'         => ['required', 'string', Rule::in(['new','contacted','qualified','converted','closed'])],
             'follow_up_date' => ['nullable', 'date'],
             'assigned_to'    => ['nullable', 'exists:employees,id'],
@@ -127,7 +129,7 @@ class LeadController extends Controller
             'phone'           => ['nullable','string','max:50'],
             'company_id'     =>  ['required', Rule::in(user_company_ids())],
             'position'        => ['nullable','string','max:100'],
-            'source'          => ['nullable','string','max:100'],
+            'source'          => ['nullable','string','max:100', Rule::in($this->sourceNames($lead->source))],
             'status'          => ['required', Rule::in(['new','contacted','qualified','converted','closed'])],
             'notes'           => ['nullable','string'],
             'follow_up_date'  => ['nullable','date'],
@@ -208,6 +210,23 @@ class LeadController extends Controller
    protected function authorizeCompany(Lead $lead): void
     {
         abort_unless(in_array((int) $lead->company_id, current_company_ids(), true), 404);
+    }
+
+    /**
+     * Only constrains NEW/changed source values - a lead keeps whatever
+     * free-text source it already had (legacy data from before this list
+     * existed, or a since-renamed/deactivated LeadSource) unless the user
+     * actually picks something else, via the optional $keepExisting value.
+     */
+    protected function sourceNames(?string $keepExisting = null): array
+    {
+        $names = LeadSource::active()->whereIn('company_id', current_company_ids())->pluck('name')->all();
+
+        if ($keepExisting) {
+            $names[] = $keepExisting;
+        }
+
+        return array_values(array_unique($names));
     }
 
    private function audit(string $action, ?string $description = null, $subject = null, array $meta = []): void

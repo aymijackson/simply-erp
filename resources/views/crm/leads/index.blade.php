@@ -154,7 +154,12 @@
 
                     <div class="col-md-6">
                         <label class="form-label">Source</label>
-                        <input type="text" name="source" id="source" class="form-control">
+                        <select name="source" id="source" class="form-control">
+                            <option value="">—</option>
+                            @foreach($leadSources ?? [] as $s)
+                                <option value="{{ $s->name }}">{{ $s->name }}</option>
+                            @endforeach
+                        </select>
                         <small class="text-danger" data-err="source"></small>
                     </div>
 
@@ -445,7 +450,16 @@
         $('#email').val(record.email || '');
         $('#phone').val(record.phone || '');
         $('#position').val(record.position || '');
-        $('#source').val(record.source || '');
+
+        // Legacy leads may carry a free-text source from before this list
+        // existed - keep it visible/selected rather than silently blanking
+        // it out if it's not one of the current admin-managed options.
+        const $source = $('#source');
+        if (record.source && $source.find('option[value="' + CSS.escape(record.source) + '"]').length === 0) {
+            $source.append(new Option(record.source, record.source, false, false));
+        }
+        $source.val(record.source || '');
+
         $('#status').val(record.status || 'new');
         $('#follow_up_date').val(record.follow_up_date || '');
         $('#assigned_to').val(record.assigned_to || '');
