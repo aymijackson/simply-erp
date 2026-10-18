@@ -4,9 +4,12 @@ namespace Modules\Sales\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Modules\Inventory\Models\Product\ProductVariant;
+use Modules\Sales\Models\Concerns\HasResolvedLineImage;
 
 class BoqLine extends Model
 {
+    use HasResolvedLineImage;
+
     protected $table = 'boq_lines';
 
     protected $fillable = [

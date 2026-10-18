@@ -166,7 +166,7 @@ class SalesQuoteController extends Controller
     public function show(SalesQuote $quote)
     {
         $this->authorizeCompany($quote);
-        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.taxCode', 'lines.catalogItem', 'salesOrder', 'reviewer', 'project', 'linkedProject']);
+        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.variant.primaryImage', 'lines.variant.activeImages', 'lines.taxCode', 'lines.catalogItem', 'salesOrder', 'reviewer', 'project', 'linkedProject']);
 
         return view('sales.quotes.show', ['quote' => $quote, 'company' => pdf_company_branding()]);
     }
@@ -620,11 +620,12 @@ class SalesQuoteController extends Controller
                 'description' => $c->description,
                 'uom' => $c->default_uom,
                 'unit_price' => (float) $c->default_unit_price,
+                'image_url' => $c->image_path ? Storage::disk('uploads')->url($c->image_path) : null,
             ]);
 
         $variants = ProductVariant::query()
             ->select(['product_variants.id', 'product_variants.sku', 'product_variants.product_id'])
-            ->with(['product:id,product_name'])
+            ->with(['product:id,product_name', 'primaryImage', 'activeImages' => fn ($q) => $q->limit(1)])
             ->when($term !== '', function ($q) use ($term) {
                 $q->where(function ($qq) use ($term) {
                     $qq->where('product_variants.sku', 'like', "%{$term}%")
@@ -643,6 +644,7 @@ class SalesQuoteController extends Controller
                 'description' => trim($v->sku.' '.($v->product?->product_name ? '— '.$v->product->product_name : '')),
                 'uom' => null,
                 'unit_price' => null,
+                'image_url' => $v->display_image_path ? Storage::disk('public')->url($v->display_image_path) : null,
             ]);
 
         return response()->json($catalog->concat($variants)->values());
@@ -656,7 +658,7 @@ class SalesQuoteController extends Controller
      */
     protected function buildQuoteViewModel(SalesQuote $quote): array
     {
-        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.catalogItem']);
+        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.variant.primaryImage', 'lines.variant.activeImages', 'lines.catalogItem']);
 
         $ungroupedLines = $quote->lines->whereNull('section_id')->sortBy('id')->values();
         $sections = $quote->sections->map(fn ($section) => [

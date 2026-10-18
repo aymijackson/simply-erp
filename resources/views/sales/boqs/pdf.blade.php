@@ -18,6 +18,7 @@
         .summary-table td { padding: 6px 4px; }
         .grand-total td { font-weight: bold; color: #b30000; border-top: 2px solid #333; }
         .letterhead-name { font-size: 16px; font-weight: bold; }
+        img.line-image { max-width: 50px; max-height: 50px; }
 
         /* dompdf renders position:fixed elements on every page - the
            standard dompdf watermark technique. Sits behind body content
@@ -61,14 +62,15 @@
                 <th>DESCRIPTION</th>
                 <th style="width:8%;">UoM</th>
                 <th class="right" style="width:8%;">QTY</th>
-                <th class="right" style="width:16%;">UNIT PRICE</th>
-                <th class="right" style="width:16%;">AMOUNT</th>
+                <th class="right" style="width:14%;">UNIT PRICE</th>
+                <th class="right" style="width:14%;">AMOUNT</th>
+                <th class="center" style="width:10%;">IMAGE</th>
             </tr>
         </thead>
         <tbody>
             <tr class="section-row">
                 <td>{{ $group['code'] }}</td>
-                <td colspan="5">{{ $group['title'] }} @if($group['note'])<span style="font-weight:normal;">{{ $group['note'] }}</span>@endif</td>
+                <td colspan="6">{{ $group['title'] }} @if($group['note'])<span style="font-weight:normal;">{{ $group['note'] }}</span>@endif</td>
             </tr>
             @foreach($group['lines'] as $i => $l)
                 <tr>
@@ -78,11 +80,13 @@
                     <td class="right">{{ $l->is_lump_sum ? '' : number_format((float)$l->qty, 2) }}</td>
                     <td class="right">{{ $l->is_lump_sum ? '' : number_format((float)$l->unit_price, 2) }}</td>
                     <td class="right">{{ number_format((float)$l->amount, 2) }}</td>
+                    <td class="center">@include('partials.pdf.line-image-cell', ['line' => $l])</td>
                 </tr>
             @endforeach
             <tr class="subtotal-row">
                 <td colspan="5" class="right">&#8358; {{ number_format($group['subtotal'], 2) }}</td>
                 <td class="right">&#8358; {{ number_format($group['subtotal'], 2) }}</td>
+                <td></td>
             </tr>
         </tbody>
     </table>

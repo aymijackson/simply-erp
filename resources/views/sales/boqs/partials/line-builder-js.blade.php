@@ -33,12 +33,20 @@ function initLineSourceSelect2($el){
         if (d.uom) $row.find('.line-uom').val(d.uom);
         if (d.unit_price !== null && d.unit_price !== undefined) $row.find('.line-unit-price').val(d.unit_price);
         recalcLineAmount($row);
+
+        const $thumb = $row.find('.line-item-thumb');
+        if (d.image_url) {
+            $thumb.attr('src', d.image_url).attr('data-zoom-src', d.image_url).attr('data-zoom-caption', d.description || '').removeClass('d-none');
+        } else {
+            $thumb.addClass('d-none');
+        }
     });
 
     $el.on('select2:clear', function(){
         const $row = $(this).closest('tr');
         $row.find('.product-variant-id').val('');
         $row.find('.catalog-item-id').val('');
+        $row.find('.line-item-thumb').addClass('d-none');
     });
 }
 
@@ -102,7 +110,10 @@ function addLineRow(prefill){
                 <i class="fas fa-grip-vertical text-muted line-drag-handle"></i>
             </td>
             <td>
-                <select class="form-control line-source-select" style="width:100%;"></select>
+                <div class="d-flex align-items-start gap-2">
+                    <img class="line-item-thumb d-none rounded border flex-shrink-0" style="width:32px;height:32px;object-fit:cover;cursor:zoom-in;" data-zoomable>
+                    <select class="form-control line-source-select" style="width:100%;"></select>
+                </div>
                 <input type="hidden" class="product-variant-id" name="lines[${idx}][product_variant_id]" value="${prefill.product_variant_id || ''}">
                 <input type="hidden" class="catalog-item-id" name="lines[${idx}][catalog_item_id]" value="${prefill.catalog_item_id || ''}">
                 ${sectionInput}

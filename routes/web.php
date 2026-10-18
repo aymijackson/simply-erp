@@ -3585,6 +3585,14 @@ Route::prefix('products')
             Route::post('/{variant}/images', [ProductController::class, 'uploadVariantImages'])->name('images.upload');
             Route::post('/images/{id}/primary', [ProductController::class, 'setPrimaryVariantImage'])->name('images.primary');
             Route::delete('/images/{id}', [ProductController::class, 'deleteVariantImage'])->name('images.destroy');
+
+            // ProductVariantImage::getFileUrlAttribute() has always pointed
+            // here, but the route itself was never registered - the
+            // controller method (viewVariantImage) already existed and
+            // worked, so this was a pure route-registration gap. Fatal
+            // RouteNotFoundException any time a variant's image gallery
+            // rendered - found while wiring click-to-zoom onto it.
+            Route::get('/images/{id}/view', [ProductController::class, 'viewVariantImage'])->name('images.view');
         });
 
         /*

@@ -173,7 +173,7 @@ class ProductController extends Controller
 
         $q = ProductVariant::query()
             ->select(['product_variants.id', 'product_variants.sku', 'product_variants.product_id'])
-            ->with(['product:id,product_name'])
+            ->with(['product:id,product_name', 'primaryImage', 'activeImages' => fn ($q) => $q->limit(1)])
             ->orderBy('product_variants.sku');
 
         if ($productId) {
@@ -198,7 +198,11 @@ class ProductController extends Controller
             $pname = optional($v->product)->product_name;
             $label = $v->sku . ($pname ? " — {$pname}" : "");
 
-            return ['id' => $v->id, 'text' => $label];
+            return [
+                'id' => $v->id,
+                'text' => $label,
+                'image_url' => $v->display_image_path ? \Illuminate\Support\Facades\Storage::disk('public')->url($v->display_image_path) : null,
+            ];
         });
 
         return response()->json($items);

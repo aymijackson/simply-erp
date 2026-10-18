@@ -14,8 +14,8 @@
     <td class="text-end">{{ number_format((float)$l->tax_amount, 2) }}</td>
     <td class="text-end">{{ number_format((float)$l->line_total, 2) }}</td>
     <td>
-        @if($l->image_path)
-            <img src="{{ \Illuminate\Support\Facades\Storage::disk('uploads')->url($l->image_path) }}" style="max-height:36px; max-width:50px;">
+        @if($l->resolved_image_url)
+            <img src="{{ $l->resolved_image_url }}" style="max-height:36px; max-width:50px; cursor:zoom-in;" data-zoomable data-zoom-src="{{ $l->resolved_image_url }}" data-zoom-caption="{{ $l->display_description }}">
         @endif
     </td>
 </tr>

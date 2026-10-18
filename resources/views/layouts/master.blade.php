@@ -383,6 +383,8 @@
   });
 </script>
 
+@include('partials.image-zoom')
+
 @stack('scripts')
 </body>
 </html>

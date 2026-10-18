@@ -4,6 +4,7 @@ namespace Modules\Sales\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Storage;
 use Modules\Sales\Models\SalesQuoteCatalogItem;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -21,14 +22,18 @@ class SalesQuoteCatalogController extends Controller
                 ? '<span class="badge bg-success">Active</span>'
                 : '<span class="badge bg-secondary">Inactive</span>')
             ->addColumn('default_unit_price_fmt', fn ($c) => number_format((float) $c->default_unit_price, 2))
+            ->addColumn('thumbnail', fn ($c) => $c->image_path
+                ? '<img src="'.Storage::disk('uploads')->url($c->image_path).'" class="rounded" style="width:40px;height:40px;object-fit:cover;cursor:zoom-in;" data-zoomable data-zoom-src="'.Storage::disk('uploads')->url($c->image_path).'" data-zoom-caption="'.e($c->description).'">'
+                : '<span class="text-muted">—</span>')
             ->addColumn('actions', function ($row) {
+                $row->image_url = $row->image_path ? Storage::disk('uploads')->url($row->image_path) : null;
                 $data = htmlspecialchars(json_encode($row), ENT_QUOTES, 'UTF-8');
                 return '
                     <button class="btn btn-sm btn-info edit-catalog-item" data-record="'.$data.'"><i class="fas fa-edit"></i></button>
                     <button class="btn btn-sm btn-danger delete-catalog-item" data-id="'.$row->id.'"><i class="fas fa-trash-alt"></i></button>
                 ';
             })
-            ->rawColumns(['active_badge', 'actions'])
+            ->rawColumns(['active_badge', 'actions', 'thumbnail'])
             ->make(true);
     }
 
@@ -46,7 +51,7 @@ class SalesQuoteCatalogController extends Controller
             })
             ->orderBy('description')
             ->limit(20)
-            ->get(['id', 'code', 'description', 'default_uom', 'default_unit_price']);
+            ->get(['id', 'code', 'description', 'default_uom', 'default_unit_price', 'image_path']);
 
         return response()->json($rows->map(fn ($c) => [
             'id' => 'catalog-'.$c->id,
@@ -56,6 +61,7 @@ class SalesQuoteCatalogController extends Controller
             'description' => $c->description,
             'uom' => $c->default_uom,
             'unit_price' => (float) $c->default_unit_price,
+            'image_url' => $c->image_path ? Storage::disk('uploads')->url($c->image_path) : null,
         ]));
     }
 
@@ -67,10 +73,16 @@ class SalesQuoteCatalogController extends Controller
             'default_uom'         => 'nullable|string|max:20',
             'default_unit_price'  => 'nullable|numeric|min:0',
             'is_active'           => 'nullable|boolean',
+            'image'               => 'nullable|image|max:2048',
         ]);
 
         $data['company_id'] = current_company_id();
         $data['is_active'] = $data['is_active'] ?? true;
+
+        if ($request->hasFile('image')) {
+            $data['image_path'] = $request->file('image')->store('catalog-item-images', 'uploads');
+        }
+        unset($data['image']);
 
         SalesQuoteCatalogItem::create($data);
         return response()->json(['message' => 'Catalog item added']);
@@ -86,17 +98,37 @@ class SalesQuoteCatalogController extends Controller
             'default_uom'         => 'nullable|string|max:20',
             'default_unit_price'  => 'nullable|numeric|min:0',
             'is_active'           => 'nullable|boolean',
+            'image'               => 'nullable|image|max:2048',
+            'remove_image'        => 'nullable|boolean',
         ]);
 
         $data['is_active'] = $data['is_active'] ?? false;
 
+        $oldImagePath = $catalog_item->image_path;
+
+        if ($request->hasFile('image')) {
+            $data['image_path'] = $request->file('image')->store('catalog-item-images', 'uploads');
+        } elseif ($request->boolean('remove_image')) {
+            $data['image_path'] = null;
+        }
+        unset($data['image'], $data['remove_image']);
+
         $catalog_item->update($data);
+
+        if ($oldImagePath && $oldImagePath !== $catalog_item->image_path) {
+            Storage::disk('uploads')->delete($oldImagePath);
+        }
+
         return response()->json(['message' => 'Catalog item updated']);
     }
 
     public function destroy(Request $request, SalesQuoteCatalogItem $catalog_item)
     {
         abort_unless(in_array((int) $catalog_item->company_id, current_company_ids(), true), 404);
+
+        if ($catalog_item->image_path) {
+            Storage::disk('uploads')->delete($catalog_item->image_path);
+        }
 
         $catalog_item->delete();
         return response()->json(['message' => 'Deleted']);

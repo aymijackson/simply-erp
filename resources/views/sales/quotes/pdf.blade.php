@@ -78,11 +78,7 @@
                 <td class="center">{{ $line->uom ?? '—' }}</td>
                 <td class="right">{{ number_format((float)$line->unit_price, 2) }}</td>
                 <td class="right">{{ number_format((float)$line->line_total, 2) }}</td>
-                <td class="center">
-                    @if($line->image_path && \Illuminate\Support\Facades\Storage::disk('uploads')->exists($line->image_path))
-                        <img class="line-image" src="data:{{ \Illuminate\Support\Facades\Storage::disk('uploads')->mimeType($line->image_path) }};base64,{{ base64_encode(\Illuminate\Support\Facades\Storage::disk('uploads')->get($line->image_path)) }}">
-                    @endif
-                </td>
+                <td class="center">@include('partials.pdf.line-image-cell', ['line' => $line])</td>
             </tr>
         @endforeach
 
@@ -96,11 +92,7 @@
                     <td class="center">{{ $line->uom ?? '—' }}</td>
                     <td class="right">{{ number_format((float)$line->unit_price, 2) }}</td>
                     <td class="right">{{ number_format((float)$line->line_total, 2) }}</td>
-                    <td class="center">
-                        @if($line->image_path && \Illuminate\Support\Facades\Storage::disk('uploads')->exists($line->image_path))
-                            <img class="line-image" src="data:{{ \Illuminate\Support\Facades\Storage::disk('uploads')->mimeType($line->image_path) }};base64,{{ base64_encode(\Illuminate\Support\Facades\Storage::disk('uploads')->get($line->image_path)) }}">
-                        @endif
-                    </td>
+                    <td class="center">@include('partials.pdf.line-image-cell', ['line' => $line])</td>
                 </tr>
             @endforeach
         @endforeach

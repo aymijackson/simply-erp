@@ -14,6 +14,7 @@ class SalesQuoteCatalogItem extends Model
         'description',
         'default_uom',
         'default_unit_price',
+        'image_path',
         'is_active',
     ];
 

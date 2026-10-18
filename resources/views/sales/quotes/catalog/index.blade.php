@@ -19,6 +19,7 @@
             <table class="table table-bordered w-100" id="catalogItemsTable">
                 <thead class="table-light">
                     <tr>
+                        <th>Photo</th>
                         <th>Code</th>
                         <th>Description</th>
                         <th>UOM</th>
@@ -61,6 +62,17 @@
                         <label class="form-label">Default Unit Price</label>
                         <input type="number" name="default_unit_price" class="form-control" id="default_unit_price" step="0.01" min="0" value="0">
                     </div>
+                    <div class="col-12">
+                        <label class="form-label">Photo</label>
+                        <div id="current_image_wrap" class="mb-2 d-none">
+                            <img id="current_image_preview" src="" alt="" style="width:60px;height:60px;object-fit:cover;cursor:zoom-in;" class="rounded border" data-zoomable>
+                            <div class="form-check form-check-inline ms-2">
+                                <input type="checkbox" class="form-check-input" id="remove_image" name="remove_image" value="1">
+                                <label class="form-check-label" for="remove_image">Remove current photo</label>
+                            </div>
+                        </div>
+                        <input type="file" name="image" class="form-control" id="image" accept="image/*">
+                    </div>
                     <div class="col-12 form-check form-switch">
                         <input type="checkbox" class="form-check-input" id="is_active" name="is_active" value="1" checked>
                         <label class="form-check-label" for="is_active">Active</label>
@@ -85,6 +97,7 @@ $(function () {
         processing: true,
         ajax: '{{ route("admin.sales.quote-catalog.datatable") }}',
         columns: [
+            { data: 'thumbnail', orderable: false, searchable: false },
             { data: 'code', render: v => v || '—' },
             { data: 'description' },
             { data: 'default_uom', render: v => v || '—' },
@@ -98,6 +111,8 @@ $(function () {
         $('#catalogItemForm')[0].reset();
         $('#catalog_item_id').val('');
         $('#is_active').prop('checked', true);
+        $('#current_image_wrap').addClass('d-none');
+        $('#remove_image').prop('checked', false);
         $('#catalogItemModalLabel').text('Add Catalog Item');
         modal.show();
     });
@@ -106,10 +121,18 @@ $(function () {
         e.preventDefault();
         const id = $('#catalog_item_id').val();
         const url = id ? `{{ url('admin/sales/quote-catalog') }}/${id}` : '{{ route("admin.sales.quote-catalog.store") }}';
-        const method = id ? 'PUT' : 'POST';
-        const data = $(this).serialize() + (id ? '&_method=PUT' : '') + '&is_active=' + ($('#is_active').is(':checked') ? 1 : 0);
 
-        $.post(url, data, function (res) {
+        const formData = new FormData(this);
+        formData.set('is_active', $('#is_active').is(':checked') ? 1 : 0);
+        if (id) formData.set('_method', 'PUT');
+
+        $.ajax({
+            url,
+            method: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+        }).done(function (res) {
             modal.hide();
             table.ajax.reload(null, false);
             Swal.fire('Success', res.message, 'success');
@@ -127,6 +150,14 @@ $(function () {
         $('#default_uom').val(data.default_uom);
         $('#default_unit_price').val(data.default_unit_price);
         $('#is_active').prop('checked', !!data.is_active);
+        $('#image').val('');
+        $('#remove_image').prop('checked', false);
+        if (data.image_url) {
+            $('#current_image_preview').attr('src', data.image_url).attr('data-zoom-src', data.image_url).attr('data-zoom-caption', data.description || '');
+            $('#current_image_wrap').removeClass('d-none');
+        } else {
+            $('#current_image_wrap').addClass('d-none');
+        }
         $('#catalogItemModalLabel').text('Edit Catalog Item');
         modal.show();
     });

@@ -7,6 +7,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Inventory\Models\Product\ProductVariant;
 use Modules\Projects\Models\Project;
@@ -82,7 +83,7 @@ class BoqController extends Controller
     public function show(Boq $boq)
     {
         $this->authorizeCompany($boq);
-        $boq->load(['customer', 'customerSite', 'sections', 'lines.variant.product', 'lines.catalogItem']);
+        $boq->load(['customer', 'customerSite', 'sections', 'lines.variant.product', 'lines.variant.primaryImage', 'lines.variant.activeImages', 'lines.catalogItem']);
 
         return view('sales.boqs.show', ['boq' => $boq, 'company' => pdf_company_branding()]);
     }
@@ -234,11 +235,12 @@ class BoqController extends Controller
                 'description' => $c->description,
                 'uom' => $c->default_uom,
                 'unit_price' => (float) $c->default_unit_price,
+                'image_url' => $c->image_path ? Storage::disk('uploads')->url($c->image_path) : null,
             ]);
 
         $variants = ProductVariant::query()
             ->select(['product_variants.id', 'product_variants.sku', 'product_variants.product_id'])
-            ->with(['product:id,product_name'])
+            ->with(['product:id,product_name', 'primaryImage', 'activeImages' => fn ($q) => $q->limit(1)])
             ->when($term !== '', function ($q) use ($term) {
                 $q->where(function ($qq) use ($term) {
                     $qq->where('product_variants.sku', 'like', "%{$term}%")
@@ -256,6 +258,7 @@ class BoqController extends Controller
                 'description' => trim($v->sku.' '.($v->product?->product_name ? '— '.$v->product->product_name : '')),
                 'uom' => null,
                 'unit_price' => null,
+                'image_url' => $v->display_image_path ? Storage::disk('public')->url($v->display_image_path) : null,
             ]);
 
         return response()->json($catalog->concat($variants)->values());
@@ -327,7 +330,7 @@ class BoqController extends Controller
      */
     protected function buildBoqViewModel(Boq $boq): array
     {
-        $boq->load(['customer', 'customerSite', 'sections', 'lines.variant.product', 'lines.catalogItem']);
+        $boq->load(['customer', 'customerSite', 'sections', 'lines.variant.product', 'lines.variant.primaryImage', 'lines.variant.activeImages', 'lines.catalogItem']);
 
         $groups = $boq->sections->map(fn ($section) => [
             'code' => $section->code,

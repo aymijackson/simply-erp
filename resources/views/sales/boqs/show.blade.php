@@ -49,7 +49,7 @@
         <h6 class="fw-bold mb-2">Other Items</h6>
         <table class="table table-sm table-bordered mb-4">
           <thead class="table-light">
-            <tr><th>#</th><th>Description</th><th>UoM</th><th class="text-end">Qty</th><th class="text-end">Unit Price</th><th class="text-end">Amount</th></tr>
+            <tr><th>#</th><th>Description</th><th>UoM</th><th class="text-end">Qty</th><th class="text-end">Unit Price</th><th class="text-end">Amount</th><th>Image</th></tr>
           </thead>
           <tbody>
             @foreach($ungrouped as $i => $l)
@@ -57,7 +57,7 @@
             @endforeach
           </tbody>
           <tfoot>
-            <tr class="table-light fw-bold"><td colspan="5" class="text-end">Subtotal</td><td class="text-end">{{ number_format($ungrouped->sum('amount'), 2) }}</td></tr>
+            <tr class="table-light fw-bold"><td colspan="5" class="text-end">Subtotal</td><td class="text-end">{{ number_format($ungrouped->sum('amount'), 2) }}</td><td></td></tr>
           </tfoot>
         </table>
       @endif
@@ -71,7 +71,7 @@
         <h6 class="fw-bold mb-2">{{ $section->code ? $section->code.' — ' : '' }}{{ $section->title }} @if($section->note)<span class="text-muted fw-normal">{{ $section->note }}</span>@endif</h6>
         <table class="table table-sm table-bordered mb-2">
           <thead class="table-light">
-            <tr><th>#</th><th>Description</th><th>UoM</th><th class="text-end">Qty</th><th class="text-end">Unit Price</th><th class="text-end">Amount</th></tr>
+            <tr><th>#</th><th>Description</th><th>UoM</th><th class="text-end">Qty</th><th class="text-end">Unit Price</th><th class="text-end">Amount</th><th>Image</th></tr>
           </thead>
           <tbody>
             @foreach($sectionLines as $i => $l)
@@ -79,7 +79,7 @@
             @endforeach
           </tbody>
           <tfoot>
-            <tr class="table-light fw-bold"><td colspan="5" class="text-end">Subtotal</td><td class="text-end">{{ number_format($sectionSubtotal, 2) }}</td></tr>
+            <tr class="table-light fw-bold"><td colspan="5" class="text-end">Subtotal</td><td class="text-end">{{ number_format($sectionSubtotal, 2) }}</td><td></td></tr>
           </tfoot>
         </table>
       @endforeach
