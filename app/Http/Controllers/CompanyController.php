@@ -49,8 +49,9 @@ class CompanyController extends Controller
     public function select2(Request $r)
     {
         $q = trim($r->input('q', ''));
-    
+
         $rows = Company::query()
+            ->whereIn('id', user_company_ids())
             ->when($q !== '', fn($qq) => $qq->where('name', 'like', "%{$q}%"))
             ->orderBy('name')
             ->limit(20)
