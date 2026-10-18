@@ -95,6 +95,27 @@ class ActivityController extends Controller
         };
     }
 
+    /**
+     * Legacy data can carry a related_type that predates the allow-list
+     * (the old UI was a free-text input that accepted literally anything,
+     * e.g. someone once typed "furniture") - resolving those via a real
+     * morphTo eager load crashes with "Class not found" the moment any row
+     * in the result set has one. Only ever instantiate a known-safe class;
+     * everything else falls back to the old "Type #id" display untouched.
+     */
+    private function describeRelated(?string $type, ?int $id): string
+    {
+        if (!$type) return '—';
+
+        if (!in_array($type, self::RELATABLE_TYPES, true)) {
+            return class_basename($type).' #'.$id;
+        }
+
+        $related = $id ? $type::find($id) : null;
+
+        return class_basename($type).': '.$this->relatedLabel($type, $related);
+    }
+
     /** Same existence + company-scope check as InteractionsController::store(). */
     private function assertRelatedExistsAndVisible(array $data): void
     {
@@ -115,7 +136,6 @@ class ActivityController extends Controller
                 'owner:id,first_name,last_name',
                 'creator:id,name',
                 'updater:id,name',
-                'related',
             ])
             ->whereHas('owner', fn ($o) => $o->whereIn('company_id', current_company_ids()))
             ->select('activities.*')
@@ -142,10 +162,7 @@ class ActivityController extends Controller
             ->addColumn('created_by', fn($row) => $row->creator?->name ?? '—')
             ->addColumn('updated_by', fn($row) => $row->updater?->name ?? '—')
 
-            ->addColumn('related_to', function ($row) {
-                if (!$row->related_type) return '—';
-                return class_basename($row->related_type).': '.$this->relatedLabel($row->related_type, $row->related);
-            })
+            ->addColumn('related_to', fn ($row) => $this->describeRelated($row->related_type, $row->related_id))
 
             ->addColumn('actions', function ($row) {
                 $record = htmlspecialchars(json_encode([
@@ -158,7 +175,9 @@ class ActivityController extends Controller
                     'owner_id' => $row->owner_id,
                     'related_type' => $row->related_type,
                     'related_id' => $row->related_id,
-                    'related_label' => $row->related_type ? $this->relatedLabel($row->related_type, $row->related) : '',
+                    'related_label' => in_array($row->related_type, self::RELATABLE_TYPES, true)
+                        ? $this->relatedLabel($row->related_type, $row->related_id ? $row->related_type::find($row->related_id) : null)
+                        : '',
                 ]), ENT_QUOTES, 'UTF-8');
 
                 $btn = '';
