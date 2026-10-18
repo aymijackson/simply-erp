@@ -179,16 +179,18 @@ function addSectionRow(title, code){
     const row = `
         <tr class="table-secondary section-row" data-section="${sIdx}">
             <td></td>
-            <td colspan="9">
+            <td colspan="8">
                 <div class="d-flex gap-2 align-items-center">
                     <i class="fas fa-layer-group"></i>
                     <input type="text" class="form-control form-control-sm" style="max-width:140px;" name="sections[${sIdx}][code]" placeholder="Code (optional)" value="${code || ''}">
                     <input type="text" class="form-control form-control-sm fw-bold" name="sections[${sIdx}][title]" placeholder="Section title, e.g. Kitchen / Building A" value="${title || ''}" required>
-                    <div class="btn-group ms-auto">
-                        <button type="button" class="btn btn-sm btn-outline-secondary moveSectionUpBtn" title="Move this whole section up"><i class="fas fa-arrow-up"></i></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary moveSectionDownBtn" title="Move this whole section down"><i class="fas fa-arrow-down"></i></button>
-                    </div>
-                    <button type="button" class="btn btn-sm btn-outline-danger removeSectionBtn"><i class="fas fa-trash"></i></button>
+                </div>
+            </td>
+            <td class="text-center">
+                <div class="btn-group">
+                    <button type="button" class="btn btn-sm btn-outline-secondary moveSectionUpBtn" title="Move this whole section up"><i class="fas fa-arrow-up"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary moveSectionDownBtn" title="Move this whole section down"><i class="fas fa-arrow-down"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-danger removeSectionBtn" title="Delete this section"><i class="fas fa-trash"></i></button>
                 </div>
             </td>
         </tr>
