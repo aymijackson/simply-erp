@@ -162,13 +162,20 @@
               </select>
             </div>
 
-            <div class="col-md-6">
-              <label class="form-label">Related (optional)</label>
-              <div class="d-flex gap-2">
-                <input type="text" class="form-control" id="related_type" placeholder="e.g. Modules\CRM\Models\Lead">
-                <input type="number" class="form-control" id="related_id" placeholder="ID">
-              </div>
-              <small class="text-muted">You can keep this blank if not linking to a record.</small>
+            <div class="col-md-3">
+              <label class="form-label">Related To (optional)</label>
+              <select class="form-control" id="related_type">
+                <option value="">— None —</option>
+                <option value="Modules\CRM\Models\Customer">Customer</option>
+                <option value="Modules\CRM\Models\Lead">Lead</option>
+                <option value="Modules\CRM\Models\Opportunity">Opportunity</option>
+              </select>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label">&nbsp;</label>
+              <select class="form-control" id="related_id" style="width:100%"></select>
+              <small class="text-muted">Pick a type first, then search.</small>
             </div>
 
           </div>
@@ -191,6 +198,57 @@
 (function () {
   $.ajaxSetup({
     headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')}
+  });
+
+  const routes = {
+    fetchRelatables: @json(route('admin.crm.activities.fetch_relatables')),
+    customerS2: @json(route('admin.customers.select2')),
+  };
+
+  function relatedSelect2Url(type){
+    return type === 'Modules\\CRM\\Models\\Customer' ? routes.customerS2 : routes.fetchRelatables;
+  }
+  function relatedAjaxData(type, params){
+    return type === 'Modules\\CRM\\Models\\Customer'
+      ? { q: params.term || '' }
+      : { type: type, q: params.term || '' };
+  }
+
+  function initRelatedSelect2(type, selectedId=null, selectedText=null){
+    const $el = $('#related_id');
+    if ($el.hasClass('select2-hidden-accessible')) $el.select2('destroy');
+    $el.empty();
+
+    if (!type) {
+      $el.prop('disabled', true);
+      return;
+    }
+
+    $el.prop('disabled', false).select2({
+      theme: 'bootstrap4',
+      dropdownParent: $('#activityModal'),
+      placeholder: 'Search...',
+      allowClear: true,
+      ajax: {
+        url: relatedSelect2Url(type),
+        dataType: 'json',
+        delay: 250,
+        data: params => relatedAjaxData(type, params),
+        processResults: data => ({ results: data }),
+        cache: true
+      }
+    });
+
+    if (selectedId && selectedText) {
+      const opt = new Option(selectedText, selectedId, true, true);
+      $el.append(opt).trigger('change');
+    } else {
+      $el.val(null).trigger('change');
+    }
+  }
+
+  $('#related_type').on('change', function(){
+    initRelatedSelect2($(this).val());
   });
 
   const canEdit = @json(auth()->user()->can('crm.activities.edit'));
@@ -236,7 +294,7 @@
     $('#due_date').val('');
     $('#owner_id').val('');
     $('#related_type').val('');
-    $('#related_id').val('');
+    initRelatedSelect2('');
   }
 
   $('#openAddModal').on('click', function(){
@@ -260,8 +318,9 @@
     $('#status').val(rec.status);
     $('#due_date').val(rec.due_date);
     $('#owner_id').val(rec.owner_id);
-    $('#related_type').val(rec.related_type);
-    $('#related_id').val(rec.related_id);
+
+    $('#related_type').val(rec.related_type || '');
+    initRelatedSelect2(rec.related_type, rec.related_id, rec.related_label || 'Selected');
 
     $('#activityModal').modal('show');
   });

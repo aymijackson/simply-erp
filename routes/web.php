@@ -2380,7 +2380,11 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                 Route::get('/datatable', [ActivityController::class, 'datatable'])
                 ->middleware('permission:crm.activities.view')
                 ->name('datatable');
-            
+
+                Route::get('/fetch-relatables', [ActivityController::class, 'fetchRelatables'])
+                ->middleware('permission:crm.activities.view')
+                ->name('fetch_relatables');
+
                 Route::post('/', [ActivityController::class, 'store'])
                     ->middleware('permission:crm.activities.create')
                     ->name('store');

@@ -5,6 +5,9 @@ namespace Modules\CRM\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Modules\CRM\Models\Activity;
+use Modules\CRM\Models\Customer;
+use Modules\CRM\Models\Lead;
+use Modules\CRM\Models\Opportunity;
 use Modules\HRM\Models\Employee;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +15,14 @@ use Yajra\DataTables\Facades\DataTables;
 
 class ActivityController extends Controller
 {
+    /**
+     * Same restricted set as Notes/Interactions - the "Related" field is
+     * free-text in the schema (nullableMorphs, no enum) but nothing in the
+     * app has ever linked an Activity to anything outside these three, and
+     * there's no search endpoint for anything else anyway.
+     */
+    private const RELATABLE_TYPES = [Customer::class, Lead::class, Opportunity::class];
+
     public function index()
     {
         // for filters + modal selects
@@ -20,9 +31,81 @@ class ActivityController extends Controller
         return view('crm.activities.index', compact('employees'));
     }
 
+    /**
+     * Same shape as InteractionsController::fetchInteractables() /
+     * NotesController::fetchNotables() - Customer reuses CustomerController@select2
+     * instead (see activities/index.blade.php), same as those two.
+     */
+    public function fetchRelatables(Request $request)
+    {
+        $request->validate([
+            'type' => ['required', Rule::in([Lead::class, Opportunity::class])],
+        ]);
+
+        $model = $request->type;
+        $q = trim((string) $request->get('q', ''));
+
+        $query = (new $model)->query();
+
+        switch ($model) {
+            case Lead::class:
+                $query->select('id', DB::raw("CONCAT(lead_name, IFNULL(CONCAT(' - ', email), '')) AS text"))
+                    ->whereIn('company_id', current_company_ids())
+                    ->when($q !== '', function ($qq) use ($q) {
+                        $qq->where('lead_name', 'like', "%{$q}%")
+                           ->orWhere('email', 'like', "%{$q}%")
+                           ->orWhere('phone', 'like', "%{$q}%");
+                    });
+                break;
+
+            case Opportunity::class:
+                $query->select('id', DB::raw("CONCAT(title, ' (', FORMAT(value,2), ')') AS text"))
+                    ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
+                    ->when($q !== '', function ($qq) use ($q) {
+                        $qq->where('title', 'like', "%{$q}%");
+                    });
+                break;
+        }
+
+        return response()->json($query->limit(50)->get());
+    }
+
     protected function authorizeCompany(Activity $activity): void
     {
         abort_unless(in_array((int) $activity->owner?->company_id, current_company_ids(), true), 404);
+    }
+
+    /** Same shape as InteractionsController - Opportunity has no own company_id. */
+    private function relatedCompanyId($related): ?int
+    {
+        return $related instanceof Opportunity
+            ? $related->customer?->company_id
+            : $related?->company_id;
+    }
+
+    private function relatedLabel(?string $type, $related): string
+    {
+        if (!$related) return '—';
+
+        return match (class_basename($type)) {
+            'Customer'    => $related->name ?? '—',
+            'Lead'        => $related->lead_name ?? '—',
+            'Opportunity' => $related->title ?? '—',
+            default       => '—',
+        };
+    }
+
+    /** Same existence + company-scope check as InteractionsController::store(). */
+    private function assertRelatedExistsAndVisible(array $data): void
+    {
+        if (empty($data['related_type']) || empty($data['related_id'])) {
+            return;
+        }
+
+        $model = $data['related_type'];
+        $related = (new $model)->whereKey($data['related_id'])->first();
+        abort_unless($related, 422, 'Selected record not found.');
+        abort_unless(in_array((int) $this->relatedCompanyId($related), current_company_ids(), true), 422, 'Selected record not found.');
     }
 
     public function datatable(Request $request)
@@ -32,6 +115,7 @@ class ActivityController extends Controller
                 'owner:id,first_name,last_name',
                 'creator:id,name',
                 'updater:id,name',
+                'related',
             ])
             ->whereHas('owner', fn ($o) => $o->whereIn('company_id', current_company_ids()))
             ->select('activities.*')
@@ -59,7 +143,8 @@ class ActivityController extends Controller
             ->addColumn('updated_by', fn($row) => $row->updater?->name ?? '—')
 
             ->addColumn('related_to', function ($row) {
-                return $row->related_type ? class_basename($row->related_type).' #'.$row->related_id : '—';
+                if (!$row->related_type) return '—';
+                return class_basename($row->related_type).': '.$this->relatedLabel($row->related_type, $row->related);
             })
 
             ->addColumn('actions', function ($row) {
@@ -73,6 +158,7 @@ class ActivityController extends Controller
                     'owner_id' => $row->owner_id,
                     'related_type' => $row->related_type,
                     'related_id' => $row->related_id,
+                    'related_label' => $row->related_type ? $this->relatedLabel($row->related_type, $row->related) : '',
                 ]), ENT_QUOTES, 'UTF-8');
 
                 $btn = '';
@@ -100,9 +186,11 @@ class ActivityController extends Controller
             'due_date'      => ['required','date'],
             'status'        => ['required', Rule::in(['pending','completed','overdue'])],
             'owner_id'      => ['required', Rule::exists('employees','id')->whereIn('company_id', user_company_ids())],
-            'related_type'  => ['nullable','string'],
-            'related_id'    => ['nullable','integer'],
+            'related_type'  => ['nullable', 'required_with:related_id', 'string', Rule::in(self::RELATABLE_TYPES)],
+            'related_id'    => ['nullable', 'required_with:related_type', 'integer'],
         ]);
+
+        $this->assertRelatedExistsAndVisible($data);
 
         $activity = Activity::create($data); // model booted() fills created_by/updated_by
 
@@ -137,9 +225,11 @@ class ActivityController extends Controller
             'due_date'      => ['required','date'],
             'status'        => ['required', Rule::in(['pending','completed','overdue'])],
             'owner_id'      => ['required', Rule::exists('employees','id')->whereIn('company_id', user_company_ids())],
-            'related_type'  => ['nullable','string'],
-            'related_id'    => ['nullable','integer'],
+            'related_type'  => ['nullable', 'required_with:related_id', 'string', Rule::in(self::RELATABLE_TYPES)],
+            'related_id'    => ['nullable', 'required_with:related_type', 'integer'],
         ]);
+
+        $this->assertRelatedExistsAndVisible($data);
 
         $before = $activity->only([
             'subject','description','activity_type','due_date','status','owner_id','related_type','related_id',
