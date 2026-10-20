@@ -2,7 +2,7 @@
 
 namespace Modules\Projects\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -14,7 +14,7 @@ use Modules\Projects\Models\ProjectMilestone;
 use Modules\Projects\Models\ProjectTask;
 use Modules\Projects\Models\ProjectTimesheet;
 
-class ProjectInvoiceController extends Controller
+class ProjectInvoiceController extends BaseController
 {
     public function __construct()
     {
@@ -208,6 +208,8 @@ class ProjectInvoiceController extends Controller
 
             $this->syncLines($invoice, $data['lines']);
 
+            $this->audit('projects.invoices', 'created', "Invoice created for project #{$invoice->project_id}.", $invoice);
+
             return response()->json([
                 'message' => 'Project invoice created successfully.',
                 'id'      => $invoice->id,
@@ -255,6 +257,8 @@ class ProjectInvoiceController extends Controller
 
             $this->syncLines($invoice, $data['lines']);
 
+            $this->audit('projects.invoices', 'updated', "Invoice #{$invoice->id} updated.", $invoice);
+
             return response()->json([
                 'message' => 'Project invoice updated successfully.',
             ]);
@@ -271,6 +275,8 @@ class ProjectInvoiceController extends Controller
         if ($invoice->status !== 'draft') {
             return response()->json(['message' => 'Only draft invoices can be deleted.'], 422);
         }
+
+        $this->audit('projects.invoices', 'deleted', "Invoice #{$invoice->id} deleted.", $invoice);
 
         DB::transaction(function () use ($invoice) {
             $this->releaseInvoiceSources($invoice);
@@ -303,6 +309,8 @@ class ProjectInvoiceController extends Controller
             ]);
         });
 
+        $this->audit('projects.invoices', 'posted', "Invoice #{$invoice->id} posted.", $invoice);
+
         return response()->json([
             'message' => 'Project invoice posted successfully.',
         ]);
@@ -329,6 +337,8 @@ class ProjectInvoiceController extends Controller
                 'updated_by'=> auth()->id(),
             ]);
         });
+
+        $this->audit('projects.invoices', 'voided', "Invoice #{$invoice->id} voided.", $invoice);
 
         return response()->json([
             'message' => 'Project invoice voided successfully.',

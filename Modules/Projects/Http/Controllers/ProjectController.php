@@ -2,14 +2,14 @@
 
 namespace Modules\Projects\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Modules\CRM\Models\Customer;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Modules\Projects\Models\Project;
 
-class ProjectController extends Controller
+class ProjectController extends BaseController
 {
     public function __construct()
     {
@@ -239,6 +239,8 @@ class ProjectController extends Controller
         $project->members()->sync($data['member_ids'] ?? []);
         $project->companies()->sync(array_unique([$project->company_id, ...($data['company_ids'] ?? [])]));
 
+        $this->audit('projects.projects', 'created', "Project '{$project->project_name}' created.", $project);
+
         return response()->json([
             'message' => 'Project created successfully.',
             'id'      => $project->id,
@@ -274,6 +276,8 @@ class ProjectController extends Controller
         $project->members()->sync($data['member_ids'] ?? []);
         $project->companies()->sync(array_unique([$project->company_id, ...($data['company_ids'] ?? [])]));
 
+        $this->audit('projects.projects', 'updated', "Project '{$project->project_name}' updated.", $project);
+
         return response()->json([
             'message' => 'Project updated successfully.',
         ]);
@@ -284,6 +288,9 @@ class ProjectController extends Controller
         $project = Project::visibleToCompanies(current_company_ids())
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('id', $visibleIds))
             ->findOrFail($id);
+
+        $this->audit('projects.projects', 'deleted', "Project '{$project->project_name}' deleted.", $project);
+
         $project->delete();
 
         return response()->json([
@@ -434,6 +441,8 @@ class ProjectController extends Controller
                     'budget_amount'       => $line->line_total,
                 ]);
             }
+
+            $this->audit('projects.projects', 'created_from_quote', "Project '{$project->project_name}' created from quote {$quote->quote_no}.", $project, ['quote_id' => $quote->id]);
 
             return $project;
         });

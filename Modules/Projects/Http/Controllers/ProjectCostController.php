@@ -2,7 +2,7 @@
 
 namespace Modules\Projects\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -12,7 +12,7 @@ use Modules\Projects\Models\ProjectMilestone;
 use Modules\Projects\Models\ProjectTask;
 use Modules\Projects\Services\ProjectCostRollupService;
 
-class ProjectCostController extends Controller
+class ProjectCostController extends BaseController
 {
     public function __construct(protected ProjectCostRollupService $rollup)
     {
@@ -210,6 +210,8 @@ class ProjectCostController extends Controller
             $this->rollup->syncComponentActualCost($cost->project_component_id);
         }
 
+        $this->audit('projects.costs', 'created', "Cost of {$cost->amount} added to project #{$cost->project_id}.", $cost);
+
         return response()->json([
             'message' => 'Project cost created successfully.',
             'id'      => $cost->id,
@@ -261,6 +263,8 @@ class ProjectCostController extends Controller
             $this->rollup->syncComponentActualCost($componentId);
         }
 
+        $this->audit('projects.costs', 'updated', "Cost #{$cost->id} updated.", $cost);
+
         return response()->json([
             'message' => 'Project cost updated successfully.',
         ]);
@@ -275,6 +279,7 @@ class ProjectCostController extends Controller
 
         $projectId = $cost->project_id;
         $componentId = $cost->project_component_id;
+        $this->audit('projects.costs', 'deleted', "Cost #{$cost->id} deleted.", $cost);
         $cost->delete();
 
         $this->rollup->syncProjectActualCost($projectId);

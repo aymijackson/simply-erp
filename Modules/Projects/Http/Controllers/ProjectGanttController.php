@@ -160,6 +160,14 @@ class ProjectGanttController extends BaseController
             'updated_by'  => auth()->id(),
         ]);
 
+        $this->audit(
+            module: 'projects.milestones',
+            action: 'reschedule',
+            description: "Rescheduled milestone {$milestone->milestone_name} to {$milestone->target_date->toDateString()}.",
+            subject: $milestone,
+            meta: ['target_date' => $milestone->target_date->toDateString()]
+        );
+
         return response()->json([
             'message' => 'Milestone rescheduled.',
             'milestone' => [

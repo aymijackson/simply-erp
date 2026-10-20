@@ -2,14 +2,14 @@
 
 namespace Modules\Projects\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Modules\Projects\Models\Project;
 use Modules\Projects\Models\ProjectMilestone;
 
-class ProjectMilestoneController extends Controller
+class ProjectMilestoneController extends BaseController
 {
     public function __construct()
     {
@@ -166,6 +166,8 @@ class ProjectMilestoneController extends Controller
             'updated_by'       => auth()->id(),
         ]);
 
+        $this->audit('projects.milestones', 'created', "Milestone '{$milestone->milestone_name}' created.", $milestone);
+
         return response()->json([
             'message' => 'Milestone created successfully.',
             'id' => $milestone->id,
@@ -182,6 +184,7 @@ class ProjectMilestoneController extends Controller
         abort_unless(Project::visibleToCompanies(current_company_ids())->where('id', $data['project_id'])->exists(), 404);
         abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
+        $oldStatus = $milestone->status;
         $status = $data['status'];
         $completedAt = $status === 'completed'
             ? ($milestone->completed_at ?: now())
@@ -204,6 +207,13 @@ class ProjectMilestoneController extends Controller
             'updated_by'       => auth()->id(),
         ]);
 
+        $this->audit('projects.milestones', 'updated', "Milestone '{$milestone->milestone_name}' updated (status: {$status}).", $milestone);
+
+        if ($oldStatus !== 'completed' && $status === 'completed') {
+            $this->audit('projects.milestones', 'completed', "Milestone '{$milestone->milestone_name}' reached.", $milestone);
+            $this->notifyOwner($milestone, 'Milestone reached', "Milestone '{$milestone->milestone_name}' has been marked complete.");
+        }
+
         return response()->json([
             'message' => 'Milestone updated successfully.',
         ]);
@@ -215,10 +225,44 @@ class ProjectMilestoneController extends Controller
         $milestone = ProjectMilestone::whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->findOrFail($id);
+        $this->audit('projects.milestones', 'deleted', "Milestone '{$milestone->milestone_name}' deleted.", $milestone);
         $milestone->delete();
 
         return response()->json([
             'message' => 'Milestone deleted successfully.',
+        ]);
+    }
+
+    /**
+     * Tells the milestone's owner when it's marked complete - skipped when
+     * the actor is the owner themselves, or no owner is set.
+     */
+    private function notifyOwner(ProjectMilestone $milestone, string $title, string $message): void
+    {
+        if (empty($milestone->owner_id) || (int) $milestone->owner_id === (int) auth()->id()) {
+            return;
+        }
+
+        $owner = User::find($milestone->owner_id);
+        if (!$owner) {
+            return;
+        }
+
+        \App\Services\EventNotifier::notify([[
+            'email' => $owner->email,
+            'name' => $owner->name,
+            'user_id' => $owner->id,
+        ]], [
+            'subject' => $title,
+            'heading' => $title,
+            'title' => $title,
+            'message' => $message,
+            'lines' => ['Milestone' => $milestone->milestone_name],
+            'view_url' => url('/admin/projects/milestones'),
+            'view_label' => 'View Milestone',
+            'type' => 'projects',
+            'reference_type' => 'project_milestone',
+            'reference_id' => $milestone->id,
         ]);
     }
 

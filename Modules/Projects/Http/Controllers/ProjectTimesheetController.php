@@ -2,7 +2,7 @@
 
 namespace Modules\Projects\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -12,7 +12,7 @@ use Modules\Projects\Models\ProjectMilestone;
 use Modules\Projects\Models\ProjectTask;
 use Modules\Projects\Models\ProjectTimesheet;
 
-class ProjectTimesheetController extends Controller
+class ProjectTimesheetController extends BaseController
 {
     public function __construct()
     {
@@ -219,6 +219,8 @@ class ProjectTimesheetController extends Controller
             $this->syncApprovedTimesheetToProjectCost($row);
         }
 
+        $this->audit('projects.timesheets', 'created', "Timesheet entry created for employee #{$row->employee_id}.", $row);
+
         return response()->json([
             'message' => 'Timesheet entry created successfully.',
             'id' => $row->id,
@@ -273,6 +275,8 @@ class ProjectTimesheetController extends Controller
             $this->syncApprovedTimesheetToProjectCost($row);
         }
 
+        $this->audit('projects.timesheets', 'updated', "Timesheet entry #{$row->id} updated.", $row);
+
         return response()->json([
             'message' => 'Timesheet entry updated successfully.',
         ]);
@@ -288,6 +292,8 @@ class ProjectTimesheetController extends Controller
         if ($row->status === 'approved') {
             $this->removeApprovedTimesheetProjectCost($row->id, $row->company_id, $row->project_id);
         }
+
+        $this->audit('projects.timesheets', 'deleted', "Timesheet entry #{$row->id} deleted.", $row);
 
         $row->delete();
 
@@ -315,6 +321,8 @@ class ProjectTimesheetController extends Controller
             'rejected_by' => null,
         ]);
 
+        $this->audit('projects.timesheets', 'submitted', "Timesheet entry #{$row->id} submitted.", $row);
+
         return response()->json(['message' => 'Timesheet submitted successfully.']);
     }
 
@@ -340,6 +348,9 @@ class ProjectTimesheetController extends Controller
         ]);
 
         $this->syncApprovedTimesheetToProjectCost($row->fresh());
+
+        $this->audit('projects.timesheets', 'approved', "Timesheet entry #{$row->id} approved.", $row);
+        $this->notifyTimesheetStatus($row, 'approved');
 
         return response()->json(['message' => 'Timesheet approved successfully.']);
     }
@@ -370,6 +381,9 @@ class ProjectTimesheetController extends Controller
         ]);
 
         $this->removeApprovedTimesheetProjectCost($row->id, $row->company_id, $row->project_id);
+
+        $this->audit('projects.timesheets', 'rejected', "Timesheet entry #{$row->id} rejected.", $row);
+        $this->notifyTimesheetStatus($row, 'rejected');
 
         return response()->json(['message' => 'Timesheet rejected successfully.']);
     }
@@ -460,6 +474,40 @@ class ProjectTimesheetController extends Controller
             ]);
 
         return response()->json(['results' => $rows]);
+    }
+
+    /**
+     * Tells the employee (ProjectTimesheet::employee() is actually a User
+     * here, not an HRM Employee) their timesheet entry was approved/
+     * rejected - skipped when the actor is the employee themselves.
+     */
+    private function notifyTimesheetStatus(ProjectTimesheet $row, string $status): void
+    {
+        if (empty($row->employee_id) || (int) $row->employee_id === (int) auth()->id()) {
+            return;
+        }
+
+        $user = User::find($row->employee_id);
+        if (!$user) {
+            return;
+        }
+
+        $title = $status === 'approved' ? 'Timesheet approved' : 'Timesheet rejected';
+
+        \App\Services\EventNotifier::notify([[
+            'email' => $user->email,
+            'name' => $user->name,
+            'user_id' => $user->id,
+        ]], [
+            'subject' => $title,
+            'heading' => $title,
+            'title' => $title,
+            'message' => "Your timesheet entry for {$row->entry_date} was {$status}.",
+            'lines' => ['Date' => (string) $row->entry_date, 'Hours' => (string) $row->hours],
+            'type' => 'projects',
+            'reference_type' => 'project_timesheet',
+            'reference_id' => $row->id,
+        ]);
     }
 
     protected function validateTimesheet(Request $request): array

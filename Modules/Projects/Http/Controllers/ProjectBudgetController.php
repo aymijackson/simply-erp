@@ -2,7 +2,9 @@
 
 namespace Modules\Projects\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
+use App\Models\User;
+use App\Services\EventNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -13,7 +15,7 @@ use Modules\Projects\Models\ProjectBudgetLine;
 use Modules\Projects\Models\ProjectMilestone;
 use Modules\Projects\Models\ProjectTask;
 
-class ProjectBudgetController extends Controller
+class ProjectBudgetController extends BaseController
 {
     public function __construct()
     {
@@ -198,6 +200,8 @@ class ProjectBudgetController extends Controller
             $this->syncLines($budget, $data['lines']);
             $this->syncProjectBudgetRollup($budget->project_id, $companyId);
 
+            $this->audit('projects.budgets', 'created', "Budget '{$budget->budget_name}' created.", $budget);
+
             return response()->json([
                 'message' => 'Project budget created successfully.',
                 'id'      => $budget->id,
@@ -217,7 +221,9 @@ class ProjectBudgetController extends Controller
         abort_unless(Project::visibleToCompanies(current_company_ids())->where('id', $data['project_id'])->exists(), 404);
         abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
-        return DB::transaction(function () use ($companyId, $budget, $data) {
+        $oldStatus = $budget->status;
+
+        return DB::transaction(function () use ($companyId, $budget, $data, $oldStatus) {
             $oldProjectId = $budget->project_id;
             $total = $this->computeBudgetTotal($data['lines']);
 
@@ -244,6 +250,13 @@ class ProjectBudgetController extends Controller
                 $this->syncProjectBudgetRollup($budget->project_id, $companyId);
             }
 
+            $this->audit('projects.budgets', 'updated', "Budget '{$budget->budget_name}' updated (status: {$budget->status}).", $budget);
+
+            if ($oldStatus !== 'approved' && $budget->status === 'approved') {
+                $this->audit('projects.budgets', 'approved', "Budget '{$budget->budget_name}' approved.", $budget);
+                $this->notifyCreator($budget, 'Budget approved', "Budget '{$budget->budget_name}' has been approved.");
+            }
+
             return response()->json([
                 'message' => 'Project budget updated successfully.',
             ]);
@@ -260,6 +273,8 @@ class ProjectBudgetController extends Controller
 
         $projectId = $budget->project_id;
 
+        $this->audit('projects.budgets', 'deleted', "Budget '{$budget->budget_name}' deleted.", $budget);
+
         DB::transaction(function () use ($budget) {
             ProjectBudgetLine::where('project_budget_id', $budget->id)->delete();
             $budget->delete();
@@ -269,6 +284,39 @@ class ProjectBudgetController extends Controller
 
         return response()->json([
             'message' => 'Project budget deleted successfully.',
+        ]);
+    }
+
+    /**
+     * Tells whoever created the budget when someone else approves it -
+     * skipped when the actor is the creator themselves.
+     */
+    private function notifyCreator(ProjectBudget $budget, string $title, string $message): void
+    {
+        if (empty($budget->created_by) || (int) $budget->created_by === (int) auth()->id()) {
+            return;
+        }
+
+        $creator = User::find($budget->created_by);
+        if (!$creator) {
+            return;
+        }
+
+        EventNotifier::notify([[
+            'email' => $creator->email,
+            'name' => $creator->name,
+            'user_id' => $creator->id,
+        ]], [
+            'subject' => $title,
+            'heading' => $title,
+            'title' => $title,
+            'message' => $message,
+            'lines' => ['Budget' => $budget->budget_name],
+            'view_url' => url('/admin/projects/budgets'),
+            'view_label' => 'View Budget',
+            'type' => 'projects',
+            'reference_type' => 'project_budget',
+            'reference_id' => $budget->id,
         ]);
     }
 

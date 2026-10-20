@@ -2,13 +2,13 @@
 
 namespace Modules\Projects\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Modules\Projects\Models\Project;
 use Modules\Projects\Models\ProjectComponent;
 
-class ProjectComponentController extends Controller
+class ProjectComponentController extends BaseController
 {
     protected function authorizeCompany(ProjectComponent $component): void
     {
@@ -137,6 +137,8 @@ class ProjectComponentController extends Controller
             'updated_by'     => auth()->id(),
         ]);
 
+        $this->audit('projects.components', 'created', "Component '{$component->name}' created.", $component);
+
         return response()->json(['message' => 'Component created successfully.', 'id' => $component->id]);
     }
 
@@ -156,12 +158,15 @@ class ProjectComponentController extends Controller
             'updated_by'     => auth()->id(),
         ]);
 
+        $this->audit('projects.components', 'updated', "Component '{$component->name}' updated.", $component);
+
         return response()->json(['message' => 'Component updated successfully.']);
     }
 
     public function destroy(ProjectComponent $component)
     {
         $this->authorizeCompany($component);
+        $this->audit('projects.components', 'deleted', "Component '{$component->name}' deleted.", $component);
         $component->delete();
 
         return response()->json(['message' => 'Component deleted successfully.']);
