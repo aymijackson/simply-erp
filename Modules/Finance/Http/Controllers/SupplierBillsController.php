@@ -2,7 +2,7 @@
 
 namespace Modules\Finance\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Modules\Finance\Services\ThreeWayMatchService;
 
-class SupplierBillsController extends Controller
+class SupplierBillsController extends BaseController
 {
     public function index()
     {
@@ -244,6 +244,8 @@ class SupplierBillsController extends Controller
 
             $this->syncLines($id, $data['lines']);
 
+            $this->audit('finance.supplier_bills', 'created', "Supplier bill #{$id} created.", null, ['bill_id' => $id]);
+
             return response()->json([
                 'message' => 'Supplier bill created.',
                 'id' => $id,
@@ -314,6 +316,8 @@ class SupplierBillsController extends Controller
 
             $this->syncLines((int) $billId, $data['lines']);
 
+            $this->audit('finance.supplier_bills', 'updated', "Supplier bill #{$billId} updated.", null, ['bill_id' => (int) $billId]);
+
             return response()->json(['message' => 'Supplier bill updated.']);
         });
     }
@@ -343,6 +347,8 @@ class SupplierBillsController extends Controller
                 ->where('bill_id', (int) $billId)
                 ->delete();
         });
+
+        $this->audit('finance.supplier_bills', 'deleted', "Supplier bill #{$billId} deleted.", null, ['bill_id' => (int) $billId]);
 
         return response()->json(['message' => 'Deleted.']);
     }
@@ -376,6 +382,8 @@ class SupplierBillsController extends Controller
                 ->whereIn('bill_id', $ids)
                 ->delete();
         });
+
+        $this->audit('finance.supplier_bills', 'bulk_deleted', $ids->count() . ' supplier bill(s) deleted.', null, ['ids' => $ids->values()->all()]);
 
         return response()->json(['message' => 'Selected bills deleted.']);
     }
@@ -449,6 +457,8 @@ class SupplierBillsController extends Controller
 
             $matchService->applyBilledQty((int) $billId);
 
+            $this->audit('finance.supplier_bills', 'posted', "Supplier bill #{$billId} posted (JE #{$jeId}).", null, ['bill_id' => (int) $billId, 'journal_entry_id' => $jeId]);
+
             return response()->json(['message' => 'Bill posted.']);
         });
     }
@@ -477,6 +487,8 @@ class SupplierBillsController extends Controller
                 'voided_by' => auth()->id(),
                 'updated_at' => now(),
             ]);
+
+        $this->audit('finance.supplier_bills', 'voided', "Supplier bill #{$billId} voided.", null, ['bill_id' => (int) $billId]);
 
         return response()->json(['message' => 'Bill voided.']);
     }

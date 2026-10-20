@@ -2,13 +2,13 @@
 
 namespace Modules\Finance\Http\Controllers\Tax;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Modules\Finance\Models\Tax\TaxRate;
 use Yajra\DataTables\Facades\DataTables;
 use Carbon\Carbon;
 
-class TaxRateController extends Controller
+class TaxRateController extends BaseController
 {
     public function index(Request $request)
     {
@@ -90,7 +90,7 @@ class TaxRateController extends Controller
             return response()->json(['ok' => false, 'message' => 'Tax rate code already exists.'], 422);
         }
 
-        TaxRate::create([
+        $rate = TaxRate::create([
             'company_id' => $companyId,
             'name' => $data['name'],
             'code' => $data['code'],
@@ -101,6 +101,8 @@ class TaxRateController extends Controller
             'is_compound' => isset($data['is_compound']) ? (int)$data['is_compound'] : 0,
             'is_active' => isset($data['is_active']) ? (int)$data['is_active'] : 1,
         ]);
+
+        $this->audit('finance.tax_rates', 'created', "Tax rate {$rate->code} created.", $rate);
 
         return response()->json(['ok' => true, 'message' => 'Tax rate created.']);
     }
@@ -145,6 +147,8 @@ class TaxRateController extends Controller
             'is_active' => isset($data['is_active']) ? (int)$data['is_active'] : 1,
         ]);
 
+        $this->audit('finance.tax_rates', 'updated', "Tax rate {$row->code} updated.", $row);
+
         return response()->json(['ok' => true, 'message' => 'Tax rate updated.']);
     }
 
@@ -155,6 +159,8 @@ class TaxRateController extends Controller
         $row = TaxRate::whereIn('company_id', current_company_ids())
             ->where('id', $id)
             ->firstOrFail();
+
+        $this->audit('finance.tax_rates', 'deleted', "Tax rate {$row->code} deleted.", $row);
 
         $row->delete();
 

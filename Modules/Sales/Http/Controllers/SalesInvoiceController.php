@@ -27,10 +27,19 @@ class SalesInvoiceController extends Controller
         $this->middleware('permission:sales.invoices.delete')->only(['destroy']);
     }
 
+    /**
+     * This used to be an empty stub ("replace with your actual audit system")
+     * despite every call site below already passing real data - every post/
+     * cancel/delete of a Sales Invoice has silently logged nothing until now.
+     */
     private function audit(string $action, string $description, $subject = null, array $meta = []): void
     {
-        // ✅ Replace with your actual audit system
-        // $this->audit(action: $action, description: $description, subject: $subject, meta: $meta);
+        $user = auth()->user();
+        if (!$user || !method_exists($user, 'logActivity')) {
+            return;
+        }
+
+        $user->logActivity('sales.invoices', $action, $description, $subject, $meta);
     }
 
     public function index()

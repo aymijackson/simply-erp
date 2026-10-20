@@ -2,13 +2,13 @@
 
 namespace Modules\Finance\Http\Controllers\FixedAssets;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Modules\Finance\Models\FixedAssets\FixedAsset;
 use Modules\Finance\Models\FixedAssets\FixedAssetCategory;
 
-class FixedAssetController extends Controller
+class FixedAssetController extends BaseController
 {
     public function index(Request $request)
     {
@@ -107,7 +107,9 @@ class FixedAssetController extends Controller
 
         $data['status'] = 'draft';
 
-        FixedAsset::create($data);
+        $asset = FixedAsset::create($data);
+
+        $this->audit('finance.fixed_assets', 'created', "Fixed asset {$asset->asset_code} created.", $asset);
 
         return response()->json(['ok'=>true,'message'=>'Asset created (Draft).']);
     }
@@ -160,6 +162,8 @@ class FixedAssetController extends Controller
 
         $asset->update($data);
 
+        $this->audit('finance.fixed_assets', 'updated', "Fixed asset {$asset->asset_code} updated.", $asset);
+
         return response()->json(['ok'=>true,'message'=>'Asset updated.']);
     }
 
@@ -171,6 +175,8 @@ class FixedAssetController extends Controller
         if ($asset->status !== 'draft') {
             return response()->json(['ok'=>false,'message'=>'Only Draft assets can be deleted.'], 422);
         }
+
+        $this->audit('finance.fixed_assets', 'deleted', "Fixed asset {$asset->asset_code} deleted.", $asset);
 
         $asset->delete();
         return response()->json(['ok'=>true,'message'=>'Asset deleted.']);
@@ -198,6 +204,9 @@ class FixedAssetController extends Controller
         }
 
         $asset->update(['status'=>'active']);
+
+        $this->audit('finance.fixed_assets', 'activated', "Fixed asset {$asset->asset_code} activated.", $asset);
+
         return response()->json(['ok'=>true,'message'=>'Asset activated.']);
     }
 

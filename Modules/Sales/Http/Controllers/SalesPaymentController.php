@@ -2,8 +2,8 @@
 
 namespace Modules\Sales\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\URL;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 use Modules\Finance\Services\Posting\SalesPaymentPostingService;
 
-class SalesPaymentController extends Controller
+class SalesPaymentController extends BaseController
 {
     public function __construct()
     {
@@ -123,6 +123,8 @@ class SalesPaymentController extends Controller
                 'status'          => 'draft',
             ]);
 
+            $this->audit('sales.payments', 'created', "Payment #{$payment->id} created.", $payment);
+
             return response()->json([
                 'message'  => 'Payment created.',
                 'redirect' => route('admin.sales.payments.edit', $payment->id),
@@ -153,6 +155,8 @@ class SalesPaymentController extends Controller
                 'reference'       => $data['reference'] ?? $payment->reference,
                 'remarks'         => $data['remarks'] ?? $payment->remarks,
             ]);
+
+            $this->audit('sales.payments', 'updated', "Payment #{$payment->id} updated.", $payment);
 
             return response()->json(['message'=>'Payment updated.']);
         });
@@ -267,7 +271,9 @@ class SalesPaymentController extends Controller
     
             $allocated = (float) $payment->allocations()->sum('amount_applied');
             $unallocated = max(0, (float)$payment->amount_received - $allocated);
-    
+
+            $this->audit('sales.payments', 'allocations_saved', "Payment #{$payment->id} allocations saved (total {$allocated}).", $payment);
+
             return response()->json([
                 'message' => 'Allocations saved.',
                 'allocated_total' => $allocated,
@@ -306,6 +312,8 @@ class SalesPaymentController extends Controller
             SalesPaymentPostingService::post($companyId, $payment->id);
         });
 
+        $this->audit('sales.payments', 'posted', "Payment #{$payment->id} posted.", $payment);
+
         return response()->json(['message'=>'Payment posted.']);
     }
 
@@ -326,6 +334,8 @@ class SalesPaymentController extends Controller
         // Optional: remove allocations on void
         $payment->allocations()->delete();
 
+        $this->audit('sales.payments', 'voided', "Payment #{$payment->id} voided.", $payment);
+
         return response()->json(['message'=>'Payment voided.']);
     }
 
@@ -336,6 +346,8 @@ class SalesPaymentController extends Controller
         if ($payment->status !== 'draft') {
             return response()->json(['message'=>'Only draft payments can be deleted.'], 422);
         }
+
+        $this->audit('sales.payments', 'deleted', "Payment #{$payment->id} deleted.", $payment);
 
         $payment->allocations()->delete();
         $payment->delete();

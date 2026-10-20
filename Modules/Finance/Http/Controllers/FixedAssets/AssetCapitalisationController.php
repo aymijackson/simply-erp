@@ -2,14 +2,14 @@
 
 namespace Modules\Finance\Http\Controllers\FixedAssets;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Modules\Finance\Models\FixedAssets\AssetCapitalisation;
 use Modules\Finance\Models\FixedAssets\FixedAsset;
 use Modules\Finance\Models\FixedAssets\FixedAssetCategory;
 
-class AssetCapitalisationController extends Controller
+class AssetCapitalisationController extends BaseController
 {
     public function index(Request $request)
     {
@@ -64,7 +64,7 @@ class AssetCapitalisationController extends Controller
 
         $total = $data['total_cost'] ?? ((float)$data['unit_cost'] * (int)$data['quantity']);
 
-        AssetCapitalisation::create([
+        $cap = AssetCapitalisation::create([
             'company_id'=>$companyId,
             'source_module'=>$data['source_module'],
             'source_table'=>$data['source_table'],
@@ -83,6 +83,8 @@ class AssetCapitalisationController extends Controller
             'created_at'=>now(),
             'updated_at'=>now(),
         ]);
+
+        $this->audit('finance.asset_capitalisations', 'created', "Asset capitalisation '{$cap->asset_name}' queued.", $cap);
 
         return response()->json(['ok'=>true,'message'=>'Capitalisation queued (Pending).']);
     }
@@ -137,6 +139,8 @@ class AssetCapitalisationController extends Controller
             'updated_at'=>now(),
         ]);
 
+        $this->audit('finance.asset_capitalisations', 'converted', "Asset capitalisation '{$row->asset_name}' converted to fixed asset {$asset->asset_code}.", $row, ['asset_id' => $asset->id]);
+
         return response()->json(['ok'=>true,'message'=>'Converted to Fixed Asset successfully.','asset_id'=>$asset->id]);
     }
 
@@ -158,6 +162,8 @@ class AssetCapitalisationController extends Controller
             'void_reason'=>$data['reason'],
             'updated_at'=>now(),
         ]);
+
+        $this->audit('finance.asset_capitalisations', 'voided', "Asset capitalisation '{$row->asset_name}' voided: {$data['reason']}", $row);
 
         return response()->json(['ok'=>true,'message'=>'Capitalisation entry voided.']);
     }

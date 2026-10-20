@@ -2,13 +2,13 @@
 
 namespace Modules\Finance\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Modules\Finance\Services\Posting\BankTransactionPostingService;
 
-class BankTransactionsController extends Controller
+class BankTransactionsController extends BaseController
 {
     public function __construct()
     {
@@ -152,6 +152,8 @@ class BankTransactionsController extends Controller
             $this->syncLines($id, $data['type'], $data['lines'] ?? []);
             $this->recalcTotal($id);
 
+            $this->audit('finance.bank_transactions', 'created', "Bank transaction #{$id} ({$data['type']}) created.", null, ['bank_transaction_id' => $id]);
+
             return response()->json(['message'=>'Bank transaction created.','id'=>$id]);
         });
     }
@@ -191,6 +193,8 @@ class BankTransactionsController extends Controller
             $this->syncLines($id, $data['type'], $data['lines'] ?? []);
             $this->recalcTotal($id);
 
+            $this->audit('finance.bank_transactions', 'updated', "Bank transaction #{$id} updated.", null, ['bank_transaction_id' => $id]);
+
             return response()->json(['message'=>'Bank transaction updated.']);
         });
     }
@@ -209,6 +213,9 @@ class BankTransactionsController extends Controller
         if ($row->status === 'posted') return response()->json(['message'=>'Cannot delete a posted transaction. Unpost first.'], 422);
 
         DB::table('finance_bank_transactions')->where('id', $id)->update(['deleted_at'=>now()]);
+
+        $this->audit('finance.bank_transactions', 'deleted', "Bank transaction #{$id} deleted.", null, ['bank_transaction_id' => $id]);
+
         return response()->json(['message'=>'Deleted.']);
     }
 
@@ -234,6 +241,8 @@ class BankTransactionsController extends Controller
             ->whereIn('id', $ids)
             ->update(['deleted_at'=>now()]);
 
+        $this->audit('finance.bank_transactions', 'bulk_deleted', count($ids) . ' bank transaction(s) deleted.', null, ['ids' => $ids]);
+
         return response()->json(['message'=>'Selected transactions deleted.']);
     }
 
@@ -248,6 +257,8 @@ class BankTransactionsController extends Controller
 
         $jeId = BankTransactionPostingService::post($companyId, (int)$txn);
 
+        $this->audit('finance.bank_transactions', 'posted', "Bank transaction #{$txn} posted (JE #{$jeId}).", null, ['bank_transaction_id' => (int)$txn, 'journal_entry_id' => $jeId]);
+
         return response()->json(['message'=>"Posted successfully (JE ID: {$jeId}).", 'journal_entry_id'=>$jeId]);
     }
 
@@ -261,6 +272,8 @@ class BankTransactionsController extends Controller
         if (!$companyId) return response()->json(['message'=>'Not found.'], 404);
 
         BankTransactionPostingService::unpost($companyId, (int)$txn);
+
+        $this->audit('finance.bank_transactions', 'unposted', "Bank transaction #{$txn} unposted.", null, ['bank_transaction_id' => (int)$txn]);
 
         return response()->json(['message'=>"Unposted successfully."]);
     }

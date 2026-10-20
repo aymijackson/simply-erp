@@ -2,14 +2,14 @@
 
 namespace Modules\Finance\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Modules\Finance\Models\FinanceJournalEntry;
 use Modules\Finance\Models\FinanceJournalEntryLine;
 
-class JournalEntriesController extends Controller
+class JournalEntriesController extends BaseController
 {
     public function __construct()
     {
@@ -256,6 +256,8 @@ class JournalEntriesController extends Controller
             $lines = $this->normalizeLines($data['lines'], $je->id);
             FinanceJournalEntryLine::insert($lines);
 
+            $this->audit('finance.journals', 'created', "Journal entry {$je->entry_no} created.", $je);
+
             return response()->json(['message'=>'Journal entry created.', 'id'=>$je->id]);
         });
     }
@@ -286,6 +288,8 @@ class JournalEntriesController extends Controller
             $lines = $this->normalizeLines($data['lines'], $entry->id);
             FinanceJournalEntryLine::insert($lines);
 
+            $this->audit('finance.journals', 'updated', "Journal entry {$entry->entry_no} updated.", $entry);
+
             return response()->json(['message'=>'Journal entry updated.']);
         });
     }
@@ -297,6 +301,8 @@ class JournalEntriesController extends Controller
         if ($entry->status !== 'draft') {
             return response()->json(['message'=>'Only draft entries can be deleted.'], 422);
         }
+
+        $this->audit('finance.journals', 'deleted', "Journal entry {$entry->entry_no} deleted.", $entry);
 
         return DB::transaction(function() use ($entry){
             $entry->lines()->delete();
@@ -331,6 +337,9 @@ class JournalEntriesController extends Controller
                 'posted_at' => now(),
                 'posted_by' => auth()->id(),
             ]);
+
+            $this->audit('finance.journals', 'posted', "Journal entry {$entry->entry_no} posted.", $entry);
+
             return response()->json(['message'=>'Posted.']);
         });
     }
@@ -388,6 +397,8 @@ class JournalEntriesController extends Controller
                 'reversed_by' => auth()->id(),
             ]);
 
+            $this->audit('finance.journals', 'reversed', "Journal entry {$entry->entry_no} reversed by {$rev->entry_no}.", $entry, ['reversal_id' => $rev->id]);
+
             return response()->json(['message'=>'Reversed (reversal JE created).', 'reversal_id'=>$rev->id]);
         });
     }
@@ -402,6 +413,9 @@ class JournalEntriesController extends Controller
 
         return DB::transaction(function() use ($entry){
             $entry->update(['status'=>'voided']);
+
+            $this->audit('finance.journals', 'voided', "Journal entry {$entry->entry_no} voided.", $entry);
+
             return response()->json(['message'=>'Voided.']);
         });
     }

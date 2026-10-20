@@ -3,7 +3,9 @@
 
 namespace Modules\Finance\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
+use App\Models\User;
+use App\Services\EventNotifier;
 use Illuminate\Http\Request;
 use Modules\Finance\Http\Requests\StoreBankReconciliationRequest;
 use Modules\Finance\Models\BankAccount;
@@ -12,7 +14,7 @@ use Modules\Finance\Models\BankStatementLine;
 use Modules\Finance\Services\BankReconciliationService;
 use Yajra\DataTables\Facades\DataTables;
 
-class BankReconciliationController extends Controller
+class BankReconciliationController extends BaseController
 {
     public function index()
     {
@@ -69,6 +71,8 @@ class BankReconciliationController extends Controller
         // Snapshot opening balance for reference
         $recon->system_opening_balance = $svc->computeSystemOpeningBalance($recon);
         $recon->save();
+
+        $this->audit('finance.bank_reconciliations', 'created', "Bank reconciliation #{$recon->id} created.", $recon);
 
         return redirect()->route('admin.finance.bank_reconciliations.show', $recon->id)
             ->with('success', 'Reconciliation created.');
@@ -128,6 +132,11 @@ class BankReconciliationController extends Controller
         $recon = BankReconciliation::query()->whereIn('company_id', current_company_ids())->findOrFail($id);
         $res = $svc->close($recon);
 
+        if ($res['ok'] ?? false) {
+            $this->audit('finance.bank_reconciliations', 'closed', "Bank reconciliation #{$recon->id} closed.", $recon);
+            $this->notifyPreparer($recon, 'Bank reconciliation closed', "Reconciliation #{$recon->id} has been closed.");
+        }
+
         return response()->json($res, $res['ok'] ? 200 : 422);
     }
 
@@ -138,6 +147,43 @@ class BankReconciliationController extends Controller
         $recon = BankReconciliation::query()->whereIn('company_id', current_company_ids())->findOrFail($id);
         $svc->undoClose($recon);
 
+        $this->audit('finance.bank_reconciliations', 'undo_closed', "Bank reconciliation #{$recon->id} reopened.", $recon);
+        $this->notifyPreparer($recon, 'Bank reconciliation reopened', "Reconciliation #{$recon->id} has been reopened for changes.");
+
         return response()->json(['ok' => true, 'message' => 'Reconciliation reopened.']);
+    }
+
+    /**
+     * Tells whoever originally prepared the reconciliation when someone else
+     * closes/reopens it - skipped when the actor is the preparer themselves
+     * (no point notifying someone about their own action).
+     */
+    private function notifyPreparer(BankReconciliation $recon, string $title, string $message): void
+    {
+        if (empty($recon->created_by) || (int) $recon->created_by === (int) auth()->id()) {
+            return;
+        }
+
+        $preparer = User::find($recon->created_by);
+        if (!$preparer) {
+            return;
+        }
+
+        EventNotifier::notify([[
+            'email' => $preparer->email,
+            'name' => $preparer->name,
+            'user_id' => $preparer->id,
+        ]], [
+            'subject' => $title,
+            'heading' => $title,
+            'title' => $title,
+            'message' => $message,
+            'lines' => ['Reconciliation' => "#{$recon->id}"],
+            'view_url' => url('/admin/finance/bank-reconciliations/' . $recon->id),
+            'view_label' => 'View Reconciliation',
+            'type' => 'finance',
+            'reference_type' => 'bank_reconciliation',
+            'reference_id' => $recon->id,
+        ]);
     }
 }

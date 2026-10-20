@@ -2,12 +2,12 @@
 
 namespace Modules\Finance\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ChartOfAccountsController extends Controller
+class ChartOfAccountsController extends BaseController
 {
     public function __construct()
     {
@@ -207,6 +207,8 @@ class ChartOfAccountsController extends Controller
             'updated_at' => now(),
         ]);
 
+        $this->audit('finance.chart_of_accounts', 'created', "Account {$data['code']} created.", null, ['account_id' => $id]);
+
         return response()->json(['message' => 'Account created.', 'id' => $id]);
     }
 
@@ -252,6 +254,8 @@ class ChartOfAccountsController extends Controller
                 'updated_at' => now(),
             ]);
 
+        $this->audit('finance.chart_of_accounts', 'updated', "Account {$data['code']} updated.", null, ['account_id' => (int)$account]);
+
         return response()->json(['message' => 'Account updated.']);
     }
 
@@ -287,6 +291,8 @@ class ChartOfAccountsController extends Controller
 
         DB::table('finance_accounts')->where('id', (int)$account)->delete();
 
+        $this->audit('finance.chart_of_accounts', 'deleted', "Account {$row->code} deleted.", null, ['account_id' => (int)$account]);
+
         return response()->json(['message' => 'Account deleted.']);
     }
 
@@ -316,6 +322,8 @@ class ChartOfAccountsController extends Controller
             ->whereIn('company_id', current_company_ids())
             ->whereIn('id', $safeIds)
             ->delete();
+
+        $this->audit('finance.chart_of_accounts', 'bulk_deleted', count($safeIds) . ' account(s) deleted.', null, ['ids' => $safeIds]);
 
         return response()->json(['message' => 'Selected accounts deleted (safe items only).']);
     }

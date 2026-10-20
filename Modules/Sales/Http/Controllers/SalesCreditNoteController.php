@@ -2,8 +2,8 @@
 
 namespace Modules\Sales\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
@@ -11,7 +11,7 @@ use Modules\Sales\Models\SalesCreditNote;
 use Modules\Sales\Models\SalesCreditNoteLine;
 use Modules\Sales\Models\SalesInvoice;
 
-class SalesCreditNoteController extends Controller
+class SalesCreditNoteController extends BaseController
 {
     public function __construct()
     {
@@ -118,6 +118,8 @@ class SalesCreditNoteController extends Controller
 
             $this->recalcTotals($cn);
 
+            $this->audit('sales.credit_notes', 'created', "Credit note #{$cn->id} created.", $cn);
+
             return response()->json([
                 'message' => 'Credit note created.',
                 'redirect' => route('admin.sales.credit-notes.edit', $cn->id),
@@ -151,6 +153,8 @@ class SalesCreditNoteController extends Controller
             $this->syncLines($creditNote, $request->input('lines', []));
             $this->recalcTotals($creditNote);
 
+            $this->audit('sales.credit_notes', 'updated', "Credit note #{$creditNote->id} updated.", $creditNote);
+
             return response()->json(['message'=>'Credit note updated.']);
         });
     }
@@ -177,6 +181,8 @@ class SalesCreditNoteController extends Controller
             'posted_by' => auth()->id(),
         ]);
 
+        $this->audit('sales.credit_notes', 'posted', "Credit note #{$creditNote->id} posted.", $creditNote);
+
         return response()->json(['message'=>'Credit note posted.']);
     }
 
@@ -194,6 +200,8 @@ class SalesCreditNoteController extends Controller
             'voided_by' => auth()->id(),
         ]);
 
+        $this->audit('sales.credit_notes', 'voided', "Credit note #{$creditNote->id} voided.", $creditNote);
+
         return response()->json(['message'=>'Credit note voided.']);
     }
 
@@ -204,6 +212,8 @@ class SalesCreditNoteController extends Controller
         if ($creditNote->status !== 'draft') {
             return response()->json(['message'=>'Only draft credit notes can be deleted.'], 422);
         }
+
+        $this->audit('sales.credit_notes', 'deleted', "Credit note #{$creditNote->id} deleted.", $creditNote);
 
         $creditNote->delete(); // cascades to lines
         return response()->json(['message'=>'Deleted.']);

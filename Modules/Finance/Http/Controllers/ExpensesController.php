@@ -2,12 +2,12 @@
 
 namespace Modules\Finance\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ExpensesController extends Controller
+class ExpensesController extends BaseController
 {
     public function __construct()
     {
@@ -230,6 +230,8 @@ class ExpensesController extends Controller
 
             $this->recalcTotals($id);
 
+            $this->audit('finance.expenses', 'created', "Expense #{$id} created.", null, ['expense_id' => $id]);
+
             return response()->json(['message'=>'Expense created.','id'=>$id]);
         });
     }
@@ -271,6 +273,8 @@ class ExpensesController extends Controller
 
             $this->recalcTotals((int)$expenseId);
 
+            $this->audit('finance.expenses', 'updated', "Expense #{$expenseId} updated.", null, ['expense_id' => (int)$expenseId]);
+
             return response()->json(['message'=>'Expense updated.']);
         });
     }
@@ -293,6 +297,8 @@ class ExpensesController extends Controller
                 'updated_at'=>now(),
             ]);
         });
+
+        $this->audit('finance.expenses', 'deleted', "Expense #{$expenseId} deleted.", null, ['expense_id' => (int)$expenseId]);
 
         return response()->json(['message'=>'Deleted.']);
     }
@@ -450,6 +456,8 @@ class ExpensesController extends Controller
                     'updated_at' => now(),
                 ]);
 
+            $this->audit('finance.expenses', 'posted', "Expense #{$expenseId} posted (JE #{$jeId}).", null, ['expense_id' => (int)$expenseId, 'journal_entry_id' => $jeId]);
+
             return response()->json(['message'=>'Expense posted.']);
         });
     }
@@ -484,6 +492,8 @@ class ExpensesController extends Controller
                         'updated_at'=>now(),
                     ]);
             }
+
+            $this->audit('finance.expenses', 'voided', "Expense #{$expenseId} voided.", null, ['expense_id' => (int)$expenseId]);
 
             return response()->json(['message'=>'Expense voided.']);
         });

@@ -2,12 +2,12 @@
 
 namespace Modules\Finance\Http\Controllers\Tax;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Modules\Finance\Models\Tax\TaxCode;
 use Modules\Finance\Models\Tax\TaxRate;
 
-class TaxCodeController extends Controller
+class TaxCodeController extends BaseController
 {
     public function index(Request $request)
     {
@@ -95,7 +95,7 @@ class TaxCodeController extends Controller
             TaxRate::where('company_id', $companyId)->where('id', $data['rate_id'])->firstOrFail();
         }
 
-        TaxCode::create([
+        $taxCode = TaxCode::create([
             'company_id' => $companyId,
             'name' => $data['name'],
             'code' => $data['code'],
@@ -107,6 +107,8 @@ class TaxCodeController extends Controller
             'notes' => $data['notes'] ?? null,
             'is_active' => isset($data['is_active']) ? (int)$data['is_active'] : 1,
         ]);
+
+        $this->audit('finance.tax_codes', 'created', "Tax code {$taxCode->code} created.", $taxCode);
 
         return response()->json(['ok' => true, 'message' => 'Tax code created.']);
     }
@@ -157,6 +159,8 @@ class TaxCodeController extends Controller
             'is_active' => isset($data['is_active']) ? (int)$data['is_active'] : 1,
         ]);
 
+        $this->audit('finance.tax_codes', 'updated', "Tax code {$row->code} updated.", $row);
+
         return response()->json(['ok' => true, 'message' => 'Tax code updated.']);
     }
 
@@ -167,6 +171,8 @@ class TaxCodeController extends Controller
         $row = TaxCode::whereIn('company_id', current_company_ids())
             ->where('id', $id)
             ->firstOrFail();
+
+        $this->audit('finance.tax_codes', 'deleted', "Tax code {$row->code} deleted.", $row);
 
         $row->delete();
 

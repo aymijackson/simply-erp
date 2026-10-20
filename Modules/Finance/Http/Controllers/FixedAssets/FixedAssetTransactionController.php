@@ -2,14 +2,14 @@
 
 namespace Modules\Finance\Http\Controllers\FixedAssets;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Modules\Finance\Models\FixedAssets\FixedAsset;
 use Modules\Finance\Models\FixedAssets\FixedAssetTransaction;
 use Modules\Finance\Services\JournalPostingService;
 use Modules\Finance\Services\FixedAssets\FixedAssetPostingService;
 
-class FixedAssetTransactionController extends Controller
+class FixedAssetTransactionController extends BaseController
 {
     public function index(Request $request, $assetId)
     {
@@ -79,6 +79,8 @@ class FixedAssetTransactionController extends Controller
             'updated_at' => now(),
         ]);
 
+        $this->audit('finance.fixed_asset_transactions', 'created', "Fixed asset {$data['txn_type']} transaction #{$txn->id} created for asset {$asset->asset_code}.", $txn);
+
         return response()->json(['ok'=>true,'message'=>'Transaction created (Draft).', 'id'=>$txn->id]);
     }
 
@@ -123,6 +125,8 @@ class FixedAssetTransactionController extends Controller
                 'posted_by' => $request->user()->id,
                 'updated_at' => now(),
             ]);
+
+            $this->audit('finance.fixed_asset_transactions', 'posted', "Fixed asset {$txn->txn_type} transaction #{$txn->id} posted (JE #{$jid}).", $txn, ['journal_entry_id' => $jid]);
 
             return response()->json(['ok'=>true,'message'=>'Transaction posted to GL.','journal_entry_id'=>$jid]);
 
@@ -175,6 +179,8 @@ class FixedAssetTransactionController extends Controller
                     'disposal_notes' => null,
                 ]);
             }
+
+            $this->audit('finance.fixed_asset_transactions', 'voided', "Fixed asset {$txn->txn_type} transaction #{$txn->id} voided: {$data['reason']}", $txn, ['reversal_journal_id' => $revId]);
 
             return response()->json(['ok'=>true,'message'=>'Transaction voided and GL reversal posted.','reversal_journal_id'=>$revId]);
 
