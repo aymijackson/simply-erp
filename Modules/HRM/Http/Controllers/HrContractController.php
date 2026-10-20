@@ -2,7 +2,7 @@
 
 namespace Modules\HRM\Http\Controllers;
 
-use Illuminate\Routing\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\HRM\Models\HrContract;
@@ -27,7 +27,7 @@ use Yajra\DataTables\Facades\DataTables;
  *             hrm.job_positions.view / hrm.job_positions.manage
  * ────────────────────────────────────────────────────────────────────────────
  */
-class HrContractController extends Controller
+class HrContractController extends BaseController
 {
     public function __construct()
     {
@@ -119,6 +119,8 @@ class HrContractController extends Controller
 
         $contract = HrContract::create([...$validated, 'created_by' => auth()->id(), 'updated_by' => auth()->id()]);
 
+        $this->audit('hrm.contracts', 'created', "Contract created for employee #{$contract->employee_id}.", $contract);
+
         return response()->json(['message' => 'Contract created.', 'contract' => $contract], 201);
     }
 
@@ -135,11 +137,15 @@ class HrContractController extends Controller
 
         $hrContract->update([...$validated, 'updated_by' => auth()->id()]);
 
+        $this->audit('hrm.contracts', 'updated', "Contract #{$hrContract->id} updated.", $hrContract);
+
         return response()->json(['message' => 'Contract updated.']);
     }
 
     public function destroy(HrContract $hrContract)
     {
+        $this->audit('hrm.contracts', 'deleted', "Contract #{$hrContract->id} deleted.", $hrContract);
+
         $hrContract->delete();
         return response()->json(['message' => 'Contract deleted.']);
     }
@@ -157,6 +163,8 @@ class HrContractController extends Controller
             'termination_reason' => $request->termination_reason,
             'updated_by'         => auth()->id(),
         ]);
+
+        $this->audit('hrm.contracts', 'terminated', "Contract #{$hrContract->id} terminated.", $hrContract);
 
         return response()->json(['message' => 'Contract terminated.']);
     }
@@ -213,6 +221,7 @@ class HrContractController extends Controller
         $v = $request->validate(['name'=>'required|string|max:100','code'=>'nullable|string|max:30',
             'min_salary'=>'nullable|numeric|min:0','max_salary'=>'nullable|numeric|min:0']);
         $grade = HrJobGrade::create([...$v,'company_id'=>auth()->user()->company_id??1,'created_by'=>auth()->id(),'updated_by'=>auth()->id()]);
+        $this->audit('hrm.job_grades', 'created', "Job grade '{$grade->name}' created.", $grade);
         return response()->json(['message'=>'Grade created.','grade'=>$grade],201);
     }
 
@@ -221,6 +230,7 @@ class HrContractController extends Controller
         $v = $request->validate(['name'=>'required|string|max:100','code'=>'nullable|string|max:30',
             'min_salary'=>'nullable|numeric|min:0','max_salary'=>'nullable|numeric|min:0']);
         $hrJobGrade->update([...$v,'updated_by'=>auth()->id()]);
+        $this->audit('hrm.job_grades', 'updated', "Job grade '{$hrJobGrade->name}' updated.", $hrJobGrade);
         return response()->json(['message'=>'Grade updated.']);
     }
 
@@ -229,6 +239,7 @@ class HrContractController extends Controller
         if ($hrJobGrade->positions()->exists()) {
             return response()->json(['message'=>'Cannot delete — positions exist for this grade.'],422);
         }
+        $this->audit('hrm.job_grades', 'deleted', "Job grade '{$hrJobGrade->name}' deleted.", $hrJobGrade);
         $hrJobGrade->delete();
         return response()->json(['message'=>'Grade deleted.']);
     }
@@ -271,6 +282,7 @@ class HrContractController extends Controller
         $v = $request->validate(['title'=>'required|string|max:150','department_id'=>'nullable|integer',
             'job_grade_id'=>'nullable|integer|exists:hr_job_grades,id','description'=>'nullable|string','is_active'=>'boolean']);
         $pos = HrJobPosition::create([...$v,'company_id'=>auth()->user()->company_id??1,'created_by'=>auth()->id(),'updated_by'=>auth()->id()]);
+        $this->audit('hrm.job_positions', 'created', "Job position '{$pos->title}' created.", $pos);
         return response()->json(['message'=>'Position created.','position'=>$pos],201);
     }
 
@@ -279,11 +291,13 @@ class HrContractController extends Controller
         $v = $request->validate(['title'=>'required|string|max:150','department_id'=>'nullable|integer',
             'job_grade_id'=>'nullable|integer|exists:hr_job_grades,id','description'=>'nullable|string','is_active'=>'boolean']);
         $hrJobPosition->update([...$v,'updated_by'=>auth()->id()]);
+        $this->audit('hrm.job_positions', 'updated', "Job position '{$hrJobPosition->title}' updated.", $hrJobPosition);
         return response()->json(['message'=>'Position updated.']);
     }
 
     public function positionDestroy(HrJobPosition $hrJobPosition)
     {
+        $this->audit('hrm.job_positions', 'deleted', "Job position '{$hrJobPosition->title}' deleted.", $hrJobPosition);
         $hrJobPosition->delete();
         return response()->json(['message'=>'Position deleted.']);
     }

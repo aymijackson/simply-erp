@@ -2,7 +2,7 @@
 
 namespace Modules\HRM\Http\Controllers;
 
-use Illuminate\Routing\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\HRM\Models\HrJobOpening;
@@ -28,7 +28,7 @@ use Yajra\DataTables\Facades\DataTables;
  * interviewDestroy                         hrm.recruitment.interviews.manage
  * ────────────────────────────────────────────────────────────────────────────
  */
-class HrRecruitmentController extends Controller
+class HrRecruitmentController extends BaseController
 {
     public function __construct()
     {
@@ -98,6 +98,8 @@ class HrRecruitmentController extends Controller
 
         $opening = HrJobOpening::create([...$v,'company_id'=>auth()->user()->company_id??1,'created_by'=>auth()->id(),'updated_by'=>auth()->id()]);
 
+        $this->audit('hrm.recruitment', 'opening_created', "Job opening '{$opening->title}' created.", $opening);
+
         return response()->json(['message'=>'Job opening created.','opening'=>$opening], 201);
     }
 
@@ -117,11 +119,15 @@ class HrRecruitmentController extends Controller
 
         $hrJobOpening->update([...$v,'updated_by'=>auth()->id()]);
 
+        $this->audit('hrm.recruitment', 'opening_updated', "Job opening '{$hrJobOpening->title}' updated.", $hrJobOpening);
+
         return response()->json(['message'=>'Job opening updated.']);
     }
 
     public function openingDestroy(HrJobOpening $hrJobOpening)
     {
+        $this->audit('hrm.recruitment', 'opening_deleted', "Job opening '{$hrJobOpening->title}' deleted.", $hrJobOpening);
+
         $hrJobOpening->delete();
         return response()->json(['message'=>'Opening deleted.']);
     }
@@ -178,6 +184,8 @@ class HrRecruitmentController extends Controller
             'updated_by'     => auth()->id(),
         ]);
 
+        $this->audit('hrm.recruitment', 'applicant_added', "Applicant '{$applicant->full_name}' added.", $applicant);
+
         return response()->json(['message'=>'Applicant added.','applicant'=>$applicant], 201);
     }
 
@@ -196,11 +204,15 @@ class HrRecruitmentController extends Controller
 
         $hrApplicant->update([...$v,'updated_by'=>auth()->id()]);
 
+        $this->audit('hrm.recruitment', 'applicant_updated', "Applicant '{$hrApplicant->full_name}' updated (stage: {$hrApplicant->stage}).", $hrApplicant);
+
         return response()->json(['message'=>'Applicant updated.']);
     }
 
     public function applicantDestroy(HrApplicant $hrApplicant)
     {
+        $this->audit('hrm.recruitment', 'applicant_deleted', "Applicant '{$hrApplicant->full_name}' deleted.", $hrApplicant);
+
         $hrApplicant->delete();
         return response()->json(['message'=>'Applicant deleted.']);
     }
@@ -229,6 +241,8 @@ class HrRecruitmentController extends Controller
             $hrApplicant->update(['stage' => 'interview']);
         }
 
+        $this->audit('hrm.recruitment', 'interview_scheduled', "Interview scheduled for applicant '{$hrApplicant->full_name}'.", $interview);
+
         return response()->json(['message'=>'Interview scheduled.','interview'=>$interview], 201);
     }
 
@@ -244,11 +258,15 @@ class HrRecruitmentController extends Controller
 
         $hrInterview->update([...$v,'updated_by'=>auth()->id()]);
 
+        $this->audit('hrm.recruitment', 'interview_updated', "Interview #{$hrInterview->id} updated (outcome: {$hrInterview->outcome}).", $hrInterview);
+
         return response()->json(['message'=>'Interview updated.']);
     }
 
     public function interviewDestroy(HrInterview $hrInterview)
     {
+        $this->audit('hrm.recruitment', 'interview_deleted', "Interview #{$hrInterview->id} deleted.", $hrInterview);
+
         $hrInterview->delete();
         return response()->json(['message'=>'Interview deleted.']);
     }

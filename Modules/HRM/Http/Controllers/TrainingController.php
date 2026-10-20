@@ -2,13 +2,13 @@
 namespace Modules\HRM\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
+use App\Http\Controllers\BaseController;
 use Modules\HRM\Models\Training;
 use Modules\HRM\Models\Employee;
 use DataTables;
 use Illuminate\Validation\Rule;
 
-class TrainingController extends Controller
+class TrainingController extends BaseController
 {
     public function __construct()
     {
@@ -53,6 +53,8 @@ class TrainingController extends Controller
 
         $training = Training::create($validated);
 
+        $this->audit('hrm.training', 'created', "Training '{$training->title}' created.", $training);
+
         return response()->json(['message' => 'Training created successfully.', 'data' => $training]);
     }
 
@@ -64,6 +66,7 @@ class TrainingController extends Controller
     public function bulkDelete(Request $request)
     {
         $request->validate(['ids' => 'required|array']);
+        $this->audit('hrm.training', 'bulk_deleted', count($request->ids) . ' training(s) deleted.', null, ['ids' => $request->ids]);
         Training::whereIn('id', $request->ids)->delete();
 
         return response()->json(['message' => 'Selected trainings deleted successfully.']);
@@ -85,12 +88,16 @@ class TrainingController extends Controller
 
         $training->update($validated);
 
+        $this->audit('hrm.training', 'updated', "Training '{$training->title}' updated.", $training);
+
         return response()->json(['message' => 'Training updated successfully.', 'data' => $training]);
     }
 
 
     public function destroy(Training $training)
     {
+        $this->audit('hrm.training', 'deleted', "Training '{$training->title}' deleted.", $training);
+
         $training->delete();
 
         return response()->json(['message' => 'Training deleted successfully.']);

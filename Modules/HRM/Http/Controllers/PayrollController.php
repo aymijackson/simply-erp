@@ -3,7 +3,7 @@
 namespace Modules\HRM\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
+use App\Http\Controllers\BaseController;
 use Modules\HRM\Models\Payroll;
 use Modules\HRM\Models\Employee;
 use Yajra\DataTables\DataTables;
@@ -12,7 +12,7 @@ use Modules\HRM\Exports\PayrollExport;
 use Maatwebsite\Excel\Facades\Excel; 
 use Barryvdh\DomPDF\Facade\Pdf;
 
-class PayrollController extends Controller
+class PayrollController extends BaseController
 {
     public function __construct()
     {
@@ -66,6 +66,8 @@ class PayrollController extends Controller
             $created++;
         }
 
+        $this->audit('hrm.payroll', 'generated_monthly', "Generated {$created} payroll record(s) for {$data['month']}.", null, ['month' => $data['month'], 'created' => $created, 'skipped' => $skipped]);
+
         return response()->json([
             'message' => "Generated {$created} payroll record(s) for {$data['month']}." . ($skipped ? " Skipped {$skipped} (already exist)." : ''),
             'created' => $created,
@@ -110,6 +112,8 @@ class PayrollController extends Controller
             $payroll->deductions()->create($item);
         }
 
+        $this->audit('hrm.payroll', 'created', "Payroll created for employee #{$payroll->employee_id}.", $payroll);
+
         return response()->json(['message' => 'Payroll created successfully.']);
     }
 
@@ -151,11 +155,15 @@ class PayrollController extends Controller
             $payroll->deductions()->create($item);
         }
 
+        $this->audit('hrm.payroll', 'updated', "Payroll #{$payroll->id} updated.", $payroll);
+
         return response()->json(['message' => 'Payroll updated successfully.']);
     }
 
     public function destroy(Payroll $payroll)
     {
+        $this->audit('hrm.payroll', 'deleted', "Payroll #{$payroll->id} deleted.", $payroll);
+
         $payroll->delete();
         return response()->json(['message' => 'Payroll deleted.']);
     }
@@ -163,6 +171,7 @@ class PayrollController extends Controller
     public function bulkDelete(Request $request)
     {
         $request->validate(['ids' => 'required|array']);
+        $this->audit('hrm.payroll', 'bulk_deleted', count($request->ids) . ' payroll(s) deleted.', null, ['ids' => $request->ids]);
         Payroll::whereIn('id', $request->ids)->delete();
         return response()->json(['message' => 'Selected payrolls deleted.']);
     }
@@ -180,6 +189,8 @@ class PayrollController extends Controller
 
         if($done)
         {
+            $this->audit('hrm.payroll', 'toggled_paid_status', "Payroll #{$payroll->id} " . ($payroll->is_paid ? 'marked unpaid' : 'marked paid') . '.', $payroll);
+
             return response()->json([
                 'message' => $message,
                 'new_status' => $payroll->payment_status

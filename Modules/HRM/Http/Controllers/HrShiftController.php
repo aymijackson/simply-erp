@@ -2,7 +2,7 @@
 
 namespace Modules\HRM\Http\Controllers;
 
-use Illuminate\Routing\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Modules\HRM\Models\HrShift;
 use Modules\HRM\Models\HrRoster;
@@ -19,7 +19,7 @@ use Yajra\DataTables\Facades\DataTables;
  * storeRoster, destroyRoster    hrm.rosters.manage
  * ────────────────────────────────────────────────────────────────────────────
  */
-class HrShiftController extends Controller
+class HrShiftController extends BaseController
 {
     public function __construct()
     {
@@ -88,6 +88,8 @@ class HrShiftController extends Controller
             'updated_by' => auth()->id(),
         ]);
 
+        $this->audit('hrm.shifts', 'created', "Shift '{$shift->name}' created.", $shift);
+
         return response()->json(['message' => 'Shift created.', 'shift' => $shift], 201);
     }
 
@@ -104,11 +106,15 @@ class HrShiftController extends Controller
 
         $hrShift->update([...$validated, 'updated_by' => auth()->id()]);
 
+        $this->audit('hrm.shifts', 'updated', "Shift '{$hrShift->name}' updated.", $hrShift);
+
         return response()->json(['message' => 'Shift updated.']);
     }
 
     public function destroy(HrShift $hrShift)
     {
+        $this->audit('hrm.shifts', 'deleted', "Shift '{$hrShift->name}' deleted.", $hrShift);
+
         $hrShift->delete();
         return response()->json(['message' => 'Shift deleted.']);
     }
@@ -157,11 +163,15 @@ class HrShiftController extends Controller
             ['shift_id' => $validated['shift_id'], 'note' => $validated['note'] ?? null, 'created_by' => auth()->id()]
         );
 
+        $this->audit('hrm.rosters', 'saved', "Roster entry saved for employee #{$roster->employee_id} on {$roster->roster_date}.", $roster);
+
         return response()->json(['message' => 'Roster saved.', 'roster' => $roster], 201);
     }
 
     public function destroyRoster(HrRoster $hrRoster)
     {
+        $this->audit('hrm.rosters', 'deleted', "Roster entry #{$hrRoster->id} deleted.", $hrRoster);
+
         $hrRoster->delete();
         return response()->json(['message' => 'Roster deleted.']);
     }

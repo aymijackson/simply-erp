@@ -2,7 +2,7 @@
 
 namespace Modules\HRM\Http\Controllers;
 
-use Illuminate\Routing\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\HRM\Models\HrLeaveType;
@@ -18,7 +18,7 @@ use Yajra\DataTables\Facades\DataTables;
  * destroy                      hrm.leave_types.delete
  * ────────────────────────────────────────────────────────────────────────────
  */
-class HrLeaveTypeController extends Controller
+class HrLeaveTypeController extends BaseController
 {
     public function __construct()
     {
@@ -86,6 +86,8 @@ class HrLeaveTypeController extends Controller
             'updated_by' => auth()->id(),
         ]);
 
+        $this->audit('hrm.leave_types', 'created', "Leave type '{$type->name}' created.", $type);
+
         return response()->json(['message' => 'Leave type created.', 'type' => $type], 201);
     }
 
@@ -107,6 +109,8 @@ class HrLeaveTypeController extends Controller
 
         $hrLeaveType->update([...$validated, 'updated_by' => auth()->id()]);
 
+        $this->audit('hrm.leave_types', 'updated', "Leave type '{$hrLeaveType->name}' updated.", $hrLeaveType);
+
         return response()->json(['message' => 'Leave type updated.']);
     }
 
@@ -115,6 +119,7 @@ class HrLeaveTypeController extends Controller
         if ($hrLeaveType->leaves()->exists()) {
             return response()->json(['message' => 'Cannot delete — leave records exist for this type.'], 422);
         }
+        $this->audit('hrm.leave_types', 'deleted', "Leave type '{$hrLeaveType->name}' deleted.", $hrLeaveType);
         $hrLeaveType->delete();
         return response()->json(['message' => 'Leave type deleted.']);
     }

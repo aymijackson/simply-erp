@@ -11,6 +11,7 @@ use Modules\HRM\Models\Employee;
 use Modules\HRM\Models\Leave;
 use App\Models\Company;
 use App\Models\Department;
+use App\Services\EventNotifier;
 use Yajra\DataTables\DataTables;
 
 class EmployeeController extends Controller
@@ -66,6 +67,44 @@ class EmployeeController extends Controller
             subject: $subject,
             meta: $meta
         );
+    }
+
+    /**
+     * Tells the employee their leave request was approved/rejected - only
+     * when they have a linked login (employees.user_id), same as every
+     * other Employee-vs-User notification split this session.
+     */
+    private function notifyLeaveStatus(Leave $leave, string $status): void
+    {
+        $employee = $leave->employee;
+        if (!$employee || !$employee->user_id) {
+            return;
+        }
+
+        $user = $employee->user;
+        if (!$user) {
+            return;
+        }
+
+        $title = $status === 'approved' ? 'Leave request approved' : 'Leave request rejected';
+
+        EventNotifier::notify([[
+            'email' => $user->email,
+            'name' => $user->name,
+            'user_id' => $user->id,
+        ]], [
+            'subject' => $title,
+            'heading' => $title,
+            'title' => $title,
+            'message' => "Your {$leave->leave_type} leave ({$leave->start_date} to {$leave->end_date}) was {$status}.",
+            'lines' => [
+                'Leave type' => $leave->leave_type,
+                'Dates' => "{$leave->start_date} to {$leave->end_date}",
+            ],
+            'type' => 'hrm',
+            'reference_type' => 'leave',
+            'reference_id' => $leave->id,
+        ]);
     }
 
     // =========================================================
@@ -812,6 +851,8 @@ class EmployeeController extends Controller
             ['before' => $before, 'after' => 'approved']
         );
 
+        $this->notifyLeaveStatus($leave, 'approved');
+
         return response()->json(['message' => 'Leave request approved.']);
     }
 
@@ -828,6 +869,8 @@ class EmployeeController extends Controller
             $leave,
             ['before' => $before, 'after' => 'rejected']
         );
+
+        $this->notifyLeaveStatus($leave, 'rejected');
 
         return response()->json(['message' => 'Leave request rejected.']);
     }

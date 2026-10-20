@@ -3,12 +3,12 @@
 namespace Modules\HRM\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
+use App\Http\Controllers\BaseController;
 use Modules\HRM\Models\Performance;
 use Modules\HRM\Models\Employee;
 use Yajra\DataTables\DataTables;
 
-class PerformanceController extends Controller
+class PerformanceController extends BaseController
 {
     public function __construct()
     {
@@ -65,6 +65,8 @@ class PerformanceController extends Controller
             ])
         );
 
+        $this->audit('hrm.performance', 'saved', "Performance review '{$performance->goal_title}' saved for employee #{$performance->employee_id}.", $performance);
+
         return response()->json(['success' => 'Saved successfully.', 'data' => $performance]);
     }
 
@@ -86,18 +88,23 @@ class PerformanceController extends Controller
 
         $performance->update($validated);
 
+        $this->audit('hrm.performance', 'updated', "Performance review #{$performance->id} updated.", $performance);
+
         return response()->json(['message' => 'Performance review updated successfully.']);
     }
 
     public function destroy($id)
     {
-        Performance::findOrFail($id)->delete();
+        $performance = Performance::findOrFail($id);
+        $this->audit('hrm.performance', 'deleted', "Performance review #{$performance->id} deleted.", $performance);
+        $performance->delete();
         return response()->json(['success' => 'Deleted successfully.']);
     }
 
     public function bulkDelete(Request $request)
     {
         $request->validate(['ids' => 'required|array']);
+        $this->audit('hrm.performance', 'bulk_deleted', count($request->ids) . ' performance review(s) deleted.', null, ['ids' => $request->ids]);
         Performance::whereIn('id', $request->ids)->delete();
         return response()->json(['message' => 'Selected performance reviews deleted successfully.']);
     }
