@@ -2,7 +2,9 @@
 
 namespace Modules\HRM\Http\Controllers;
 
-use Illuminate\Routing\Controller;
+use App\Http\Controllers\BaseController;
+use App\Models\User;
+use App\Services\EventNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +29,7 @@ use Yajra\DataTables\Facades\DataTables;
  * payslipUpdate                    hrm.payroll_runs.edit_payslip
  * ────────────────────────────────────────────────────────────────────────────
  */
-class HrPayrollRunController extends Controller
+class HrPayrollRunController extends BaseController
 {
     public function __construct()
     {
@@ -205,6 +207,8 @@ class HrPayrollRunController extends Controller
             return $run;
         });
 
+        $this->audit('hrm.payroll_runs', 'created', "Payroll run {$run->run_no} created with {$run->payslips()->count()} payslip(s).", $run);
+
         return response()->json([
             'message'  => "Payroll run created with {$run->payslips()->count()} payslip(s).",
             'run'      => $run,
@@ -228,6 +232,9 @@ class HrPayrollRunController extends Controller
         ]);
 
         HrPayslip::where('payroll_run_id', $hrPayrollRun->id)->update(['status' => 'approved']);
+
+        $this->audit('hrm.payroll_runs', 'approved', "Payroll run {$hrPayrollRun->run_no} approved.", $hrPayrollRun);
+        $this->notifyCreator($hrPayrollRun, 'Payroll run approved', "Payroll run {$hrPayrollRun->run_no} has been approved.");
 
         return response()->json(['message' => 'Payroll run approved.']);
     }
@@ -255,6 +262,9 @@ class HrPayrollRunController extends Controller
             'posted_at'  => now(),
             'updated_by' => auth()->id(),
         ]);
+
+        $this->audit('hrm.payroll_runs', 'posted', "Payroll run {$hrPayrollRun->run_no} posted to GL.", $hrPayrollRun);
+        $this->notifyCreator($hrPayrollRun, 'Payroll run posted', "Payroll run {$hrPayrollRun->run_no} has been posted to the GL.");
 
         return response()->json([
             'message' => 'Payroll run posted to GL. Wire journal_entry_id via FinanceJournalService.',
@@ -284,6 +294,8 @@ class HrPayrollRunController extends Controller
         // Recalculate run totals
         $this->recalculateRunTotals($hrPayrollRun);
 
+        $this->audit('hrm.payroll_runs', 'payslip_updated', "Payslip #{$hrPayslip->id} on run {$hrPayrollRun->run_no} updated.", $hrPayrollRun, ['payslip_id' => $hrPayslip->id]);
+
         return response()->json(['message' => 'Payslip updated.']);
     }
 
@@ -295,6 +307,8 @@ class HrPayrollRunController extends Controller
             return response()->json(['message' => 'Only draft runs can be deleted.'], 422);
         }
 
+        $this->audit('hrm.payroll_runs', 'deleted', "Payroll run {$hrPayrollRun->run_no} deleted.", $hrPayrollRun);
+
         DB::transaction(function () use ($hrPayrollRun) {
             HrPayslipLine::whereIn('payslip_id', $hrPayrollRun->payslips()->pluck('id'))->delete();
             $hrPayrollRun->payslips()->delete();
@@ -305,6 +319,39 @@ class HrPayrollRunController extends Controller
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /**
+     * Tells whoever created the run when someone else approves/posts it -
+     * skipped when the actor is the creator themselves.
+     */
+    private function notifyCreator(HrPayrollRun $run, string $title, string $message): void
+    {
+        if (empty($run->created_by) || (int) $run->created_by === (int) auth()->id()) {
+            return;
+        }
+
+        $creator = User::find($run->created_by);
+        if (!$creator) {
+            return;
+        }
+
+        EventNotifier::notify([[
+            'email' => $creator->email,
+            'name' => $creator->name,
+            'user_id' => $creator->id,
+        ]], [
+            'subject' => $title,
+            'heading' => $title,
+            'title' => $title,
+            'message' => $message,
+            'lines' => ['Payroll Run' => $run->run_no],
+            'view_url' => url('/admin/hrm/payroll-runs/' . $run->id),
+            'view_label' => 'View Payroll Run',
+            'type' => 'hrm',
+            'reference_type' => 'payroll_run',
+            'reference_id' => $run->id,
+        ]);
+    }
 
     private function recalculateRunTotals(HrPayrollRun $run): void
     {
