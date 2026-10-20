@@ -185,6 +185,8 @@ class WorkOrderController extends Controller
             'updated_at'          => now(),
         ]);
 
+        $this->audit('created', "Work order {$data['work_order_number']} created.", (object) ['id' => $id]);
+
         return redirect()->route('admin.production.work-orders.show', $id)
             ->with('success','Work Order created.');
     }
@@ -224,6 +226,8 @@ class WorkOrderController extends Controller
             'updated_at'          => now(),
         ]);
 
+        $this->audit('updated', "Work order {$data['work_order_number']} updated.", $row);
+
         return response()->json(['message' => 'Work Order updated.']);
     }
 
@@ -234,6 +238,8 @@ class WorkOrderController extends Controller
         if ($row->status !== 'draft') {
             return response()->json(['message' => 'Only draft Work Orders can be deleted.'], 422);
         }
+
+        $this->audit('deleted', "Work order {$row->work_order_number} deleted.", $row);
 
         DB::table('work_orders')->where('id', $wo)->delete();
 
@@ -266,6 +272,8 @@ class WorkOrderController extends Controller
             'updated_at'           => now(),
         ]);
 
+        $this->audit('duplicated', "Work order {$row->work_order_number} duplicated.", (object) ['id' => $newId], ['source_work_order_id' => $row->id]);
+
         return response()->json(['message' => 'Work Order duplicated.', 'id' => $newId]);
     }
 
@@ -295,6 +303,7 @@ class WorkOrderController extends Controller
     {
         $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
         $this->svc->release($row);
+        $this->audit('released', "Work order {$row->work_order_number} released.", $row);
         return response()->json(['message'=>'Work Order released.']);
     }
 
@@ -302,6 +311,7 @@ class WorkOrderController extends Controller
     {
         $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
         $this->svc->start($row);
+        $this->audit('started', "Work order {$row->work_order_number} started.", $row);
         return response()->json(['message'=>'Work Order started.']);
     }
 
@@ -318,6 +328,7 @@ class WorkOrderController extends Controller
             isset($data['good_qty']) ? (float) $data['good_qty'] : null,
             isset($data['scrap_qty']) ? (float) $data['scrap_qty'] : null,
         );
+        $this->audit('completed', "Work order {$row->work_order_number} completed.", $row, ['summary' => $res]);
         return response()->json(['message'=>'Work Order completed.', 'summary'=>$res]);
     }
 
@@ -325,6 +336,7 @@ class WorkOrderController extends Controller
     {
         $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
         $this->svc->close($row);
+        $this->audit('closed', "Work order {$row->work_order_number} closed.", $row);
         return response()->json(['message'=>'Work Order closed.']);
     }
 

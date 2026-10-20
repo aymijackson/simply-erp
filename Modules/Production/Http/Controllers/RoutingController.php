@@ -1,8 +1,8 @@
 <?php
 namespace Modules\Production\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Modules\Production\Models\Routing;
 use Modules\Production\Models\RoutingStep;
 use Modules\Inventory\Models\Product\ProductVariant;
@@ -10,7 +10,7 @@ use Modules\Inventory\Models\Product\Product;
 use Yajra\DataTables\Facades\DataTables;
 use Illuminate\Support\Facades\DB;
 
-class RoutingController extends Controller
+class RoutingController extends BaseController
 {
     public function select2(Request $r)
     {
@@ -145,7 +145,10 @@ class RoutingController extends Controller
 
         $data['company_id'] = current_company_id();
 
-        Routing::create($data);
+        $routing = Routing::create($data);
+
+        $this->audit('production.routings', 'created', "Routing '{$routing->name}' created.", $routing);
+
         return response()->json(['message' => 'Routing added']);
     }
 
@@ -168,6 +171,8 @@ class RoutingController extends Controller
         $data['routing_id'] = $routing->id;
         $step = RoutingStep::create($data);
 
+        $this->audit('production.routings', 'step_created', "Step '{$step->step_name}' added to routing '{$routing->name}'.", $routing, ['step_id' => $step->id]);
+
         return response()->json(['message'=>'Step created','id'=>$step->id]);
     }
 
@@ -188,6 +193,9 @@ class RoutingController extends Controller
         ]);
 
         $routing->update($data);
+
+        $this->audit('production.routings', 'updated', "Routing '{$routing->name}' updated.", $routing);
+
         return response()->json(['message' => 'Routing updated']);
     }
 
@@ -222,6 +230,8 @@ class RoutingController extends Controller
             return $copy;
         });
 
+        $this->audit('production.routings', 'duplicated', "Routing '{$routing->name}' duplicated.", $newRouting, ['source_routing_id' => $routing->id]);
+
         return response()->json(['message' => 'Routing duplicated.', 'id' => $newRouting->id]);
     }
 
@@ -229,15 +239,22 @@ class RoutingController extends Controller
     {
         abort_unless(in_array((int) $routing->company_id, current_company_ids(), true), 404);
 
+        $this->audit('production.routings', 'deleted', "Routing '{$routing->name}' deleted.", $routing);
+
         $routing->delete();
         return response()->json(['message' => 'Deleted']);
     }
 
     public function bulkDelete(Request $request)
     {
+        $ids = $request->ids ?? [];
+
         Routing::whereIn('company_id', current_company_ids())
-            ->whereIn('id', $request->ids ?? [])
+            ->whereIn('id', $ids)
             ->delete();
+
+        $this->audit('production.routings', 'bulk_deleted', count($ids) . ' routing(s) deleted.', null, ['ids' => $ids]);
+
         return response()->json(['message' => 'Bulk delete done']);
     }
 }

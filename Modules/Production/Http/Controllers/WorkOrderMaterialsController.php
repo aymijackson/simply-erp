@@ -1,15 +1,15 @@
 <?php
 namespace Modules\Production\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 use Yajra\DataTables\Facades\DataTables;
 use Modules\Production\Models\{ WorkOrder, WorkOrderMaterial, BomItem };
 use Modules\Product\Models\ProductVariant;
 
-class WorkOrderMaterialsController extends Controller
+class WorkOrderMaterialsController extends BaseController
 {
     /**
      * Return JSON for DataTables: the BOM's item lines (used to prefill a
@@ -216,7 +216,7 @@ class WorkOrderMaterialsController extends Controller
             'note'        => ['nullable','string'],
         ]);
 
-        WorkOrderMaterial::create([
+        $material = WorkOrderMaterial::create([
             'work_order_id'      => $workOrder->id,
             'product_variant_id' => $data['product_variant_id'],
             'planned_qty'        => $data['qty_planned'],
@@ -224,6 +224,8 @@ class WorkOrderMaterialsController extends Controller
             'returned_qty'       => 0,
             'notes'              => $data['note'] ?? null,
         ]);
+
+        $this->audit('production.work_order_materials', 'created', "Material line added to work order #{$workOrder->id}.", $material);
 
         return response()->json(['success'=>true,'message'=>'Material added']);
     }
@@ -256,6 +258,9 @@ class WorkOrderMaterialsController extends Controller
             'planned_qty'        => $data['qty_planned'],
             'notes'              => $data['note'] ?? null,
         ]);
+
+        $this->audit('production.work_order_materials', 'updated', "Material line #{$material->id} updated.", $material);
+
         return response()->json(['success'=>true,'message'=>'Material updated']);
     }
 
@@ -267,6 +272,8 @@ class WorkOrderMaterialsController extends Controller
         if ($material->issued_qty > 0 || $material->returned_qty > 0) {
             return response()->json(['message'=>'Cannot delete a line with any issue/return activity.'], 422);
         }
+        $this->audit('production.work_order_materials', 'deleted', "Material line #{$material->id} deleted.", $material);
+
         $material->delete();
         return response()->json(['success'=>true,'message'=>'Material deleted']);
     }

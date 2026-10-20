@@ -3,13 +3,14 @@
 // app/Http/Controllers/Production/WorkOrderCostLineController.php
 namespace Modules\Production\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Yajra\DataTables\Facades\DataTables;
 use Modules\Production\Models\{WorkOrder, WorkOrderCostLine, WorkOrderCostType};
 use Modules\Inventory\Models\Product\Unit;
 
-class WorkOrderCostLineController
+class WorkOrderCostLineController extends BaseController
 {
     private function assertOwnsWorkOrder(Request $r, int $wo): void
     {
@@ -60,7 +61,7 @@ class WorkOrderCostLineController
             'note'                    => ['nullable','string','max:5000'],
         ]);
 
-        DB::table('work_order_cost_lines')->insert([
+        $lineId = DB::table('work_order_cost_lines')->insertGetId([
             'work_order_id'          => $wo,
             'work_order_cost_type_id'=> $data['work_order_cost_type_id'],
             'unit_id'                => $data['unit_id'] ?? null,
@@ -71,6 +72,8 @@ class WorkOrderCostLineController
             'created_at'             => now(),
             'updated_at'             => now(),
         ]);
+
+        $this->audit('production.work_order_cost_lines', 'created', "Cost line added to work order #{$wo}.", null, ['line_id' => $lineId, 'work_order_id' => $wo]);
 
         return response()->json(['message'=>'Cost added.']);
     }
@@ -98,6 +101,8 @@ class WorkOrderCostLineController
             'updated_at'             => now(),
         ]);
 
+        $this->audit('production.work_order_cost_lines', 'updated', "Cost line #{$line} updated.", null, ['line_id' => $line, 'work_order_id' => $wo]);
+
         return response()->json(['message'=>'Cost updated.']);
     }
 
@@ -108,6 +113,9 @@ class WorkOrderCostLineController
         $this->assertOwnsWorkOrder($r, $wo);
 
         DB::table('work_order_cost_lines')->where('id',$line)->delete();
+
+        $this->audit('production.work_order_cost_lines', 'deleted', "Cost line #{$line} deleted.", null, ['line_id' => $line, 'work_order_id' => $wo]);
+
         return response()->json(['message'=>'Cost removed.']);
     }
 }

@@ -2,13 +2,13 @@
 
 namespace Modules\Production\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Validation\Rule;
 use Modules\Production\Models\WorkCenter;
 use Yajra\DataTables\Facades\DataTables;
 
-class WorkCenterController extends Controller
+class WorkCenterController extends BaseController
 {
     public function index()
     {
@@ -72,7 +72,10 @@ class WorkCenterController extends Controller
         $data['company_id'] = $companyId;
         $data['is_active'] = $data['is_active'] ?? true;
 
-        WorkCenter::create($data);
+        $workCenter = WorkCenter::create($data);
+
+        $this->audit('production.work_centers', 'created', "Work center '{$workCenter->name}' created.", $workCenter);
+
         return response()->json(['message' => 'Work Center added']);
     }
 
@@ -96,12 +99,17 @@ class WorkCenterController extends Controller
         $data['is_active'] = $data['is_active'] ?? false;
 
         $work_center->update($data);
+
+        $this->audit('production.work_centers', 'updated', "Work center '{$work_center->name}' updated.", $work_center);
+
         return response()->json(['message' => 'Work Center updated']);
     }
 
     public function destroy(Request $request, WorkCenter $work_center)
     {
         abort_unless(in_array((int) $work_center->company_id, current_company_ids(), true), 404);
+
+        $this->audit('production.work_centers', 'deleted', "Work center '{$work_center->name}' deleted.", $work_center);
 
         $work_center->delete();
         return response()->json(['message' => 'Deleted']);

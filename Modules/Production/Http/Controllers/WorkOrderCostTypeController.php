@@ -3,13 +3,14 @@
 // Modules/Production/Http/Controllers/WorkOrderCostTypeController.php
 namespace Modules\Production\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Yajra\DataTables\Facades\DataTables;
 use Modules\Production\Models\WorkOrderCostType;
 use Modules\Inventory\Models\Product\Unit;
 
-class WorkOrderCostTypeController
+class WorkOrderCostTypeController extends BaseController
 {
     /** Central list of categories used in validation/UI */
     private array $cats = ['labour','machine','logistics','fuel','service','overhead','other'];
@@ -69,6 +70,8 @@ class WorkOrderCostTypeController
 
         $type = WorkOrderCostType::create($data);
 
+        $this->audit('production.work_order_cost_types', 'created', "Cost type '{$type->name}' created.", $type);
+
         return response()->json(['message'=>'Type created','id'=>$type->id]);
     }
 
@@ -83,12 +86,16 @@ class WorkOrderCostTypeController
         ]);
         $type->update($data);
 
+        $this->audit('production.work_order_cost_types', 'updated', "Cost type '{$type->name}' updated.", $type);
+
         return response()->json(['message'=>'Type updated']);
     }
 
     public function destroy(WorkOrderCostType $type)
     {
         // Optionally guard if referenced by lines
+        $this->audit('production.work_order_cost_types', 'deleted', "Cost type '{$type->name}' deleted.", $type);
+
         $type->delete();
         return response()->json(['message'=>'Deleted']);
     }

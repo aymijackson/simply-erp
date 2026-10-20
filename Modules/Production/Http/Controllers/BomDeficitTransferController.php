@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Production\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -10,7 +10,7 @@ use Modules\Production\Models\BomItem;
 use Modules\Production\Services\BomDeficitService;
 
 
-class BomDeficitTransferController extends Controller
+class BomDeficitTransferController extends BaseController
 {
     /** Select2 source: variants that exist on this BOM, each with (avail) */
     public function itemsSelect2(Request $r, BomHeader $bom)
@@ -168,7 +168,9 @@ class BomDeficitTransferController extends Controller
     
             return $firstRefId ?: 0;
         });
-    
+
+        $this->audit('production.bom_deficit_transfers', 'transferred', "Transferred " . count($data['lines']) . " item(s) from BOM #{$bom->id} to BOM #{$destId}.", $bom, ['dest_bom_id' => $destId, 'lines' => $data['lines']]);
+
         return response()->json([
             'message' => 'Items transferred successfully (deficits repaid where applicable).',
             'ref_id'  => $groupRef,

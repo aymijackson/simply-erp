@@ -2,14 +2,14 @@
 
 namespace Modules\Production\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Modules\Production\Models\BomItem;
 use Modules\Production\Models\BomHeader;
 use Modules\Inventory\Models\Product\ProductVariant;
 use Yajra\DataTables\Facades\DataTables;
 
-class BOMItemController extends Controller
+class BOMItemController extends BaseController
 {
     /**
      * Show the BOM Items page.
@@ -76,7 +76,9 @@ class BOMItemController extends Controller
         $bom = BomHeader::findOrFail($data['bom_header_id']);
         abort_unless(in_array((int) $bom->company_id, current_company_ids(), true), 404);
 
-        BomItem::create($data);
+        $item = BomItem::create($data);
+
+        $this->audit('production.bom_items', 'created', 'BOM item added.', $item);
 
         return response()->json(['message' => 'BOM item added successfully']);
     }
@@ -99,6 +101,8 @@ class BOMItemController extends Controller
 
         $bom_item->update($data);
 
+        $this->audit('production.bom_items', 'updated', 'BOM item updated.', $bom_item);
+
         return response()->json(['message' => 'BOM item updated successfully']);
     }
 
@@ -109,6 +113,8 @@ class BOMItemController extends Controller
     {
         abort_unless(in_array((int) $bom_item->bom->company_id, current_company_ids(), true), 404);
 
+        $this->audit('production.bom_items', 'deleted', 'BOM item deleted.', $bom_item);
+
         $bom_item->delete();
         return response()->json(['message' => 'BOM item deleted']);
     }
@@ -118,9 +124,14 @@ class BOMItemController extends Controller
      */
     public function bulkDelete(Request $request)
     {
-        BomItem::whereIn('id', $request->ids ?? [])
+        $ids = $request->ids ?? [];
+
+        BomItem::whereIn('id', $ids)
             ->whereHas('bom', fn ($q) => $q->whereIn('company_id', current_company_ids()))
             ->delete();
+
+        $this->audit('production.bom_items', 'bulk_deleted', count($ids) . ' BOM item(s) deleted.', null, ['ids' => $ids]);
+
         return response()->json(['message' => 'Selected BOM items deleted']);
     }
 }

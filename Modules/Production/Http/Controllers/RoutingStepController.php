@@ -2,14 +2,14 @@
 
 namespace Modules\Production\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Modules\Production\Models\Routing;
 use Modules\Production\Models\RoutingStep;
 use Yajra\DataTables\Facades\DataTables;
 
-class RoutingStepController extends Controller
+class RoutingStepController extends BaseController
 {
     public function index()
     {
@@ -74,6 +74,8 @@ class RoutingStepController extends Controller
 
         $step = RoutingStep::create($data);
 
+        $this->audit('production.routing_steps', 'created', "Routing step '{$step->step_name}' created.", $step);
+
         return response()->json(['message'=>'Step created','id'=>$step->id]);
     }
 
@@ -89,12 +91,16 @@ class RoutingStepController extends Controller
 
         $step->update($data);
 
+        $this->audit('production.routing_steps', 'updated', "Routing step '{$step->step_name}' updated.", $step);
+
         return response()->json(['message'=>'Step updated']);
     }
 
     public function destroy(Request $r, RoutingStep $step)
     {
         abort_unless(in_array((int) $step->routing->company_id, current_company_ids(), true), 404);
+
+        $this->audit('production.routing_steps', 'deleted', "Routing step '{$step->step_name}' deleted.", $step);
 
         $step->delete();
 
@@ -121,6 +127,8 @@ class RoutingStepController extends Controller
                     ->update(['sequence'=>$ln['sequence']]);
             }
         });
+
+        $this->audit('production.routing_steps', 'reordered', "Routing '{$routing->name}' steps reordered.", $routing);
 
         return response()->json(['message'=>'Order updated']);
     }

@@ -2,15 +2,15 @@
 // Modules/Production/Http/Controllers/WorkOrderMaterialsLifecycleController.php
 namespace Modules\Production\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Modules\Production\Models\WorkOrderMaterial;
 use Modules\Production\Services\WorkOrderPostingService;
 use Modules\Inventory\Models\StockTransaction;
 use Modules\Inventory\Services\StockService;
 
-class WorkOrderMaterialsLifecycleController extends Controller
+class WorkOrderMaterialsLifecycleController extends BaseController
 {
     // POST: work-orders/materials/{material}/issue
     public function issue(Request $r, WorkOrderMaterial $material)
@@ -85,6 +85,8 @@ class WorkOrderMaterialsLifecycleController extends Controller
             return response()->json(['success'=>false,'message'=>$e->getMessage()], 422);
         }
 
+        $this->audit('production.work_order_materials', 'issued', "Issued {$data['qty']} of material line #{$material->id} on work order #{$material->work_order_id}.", $material);
+
         return response()->json(['success'=>true,'message'=>'Material issued']);
     }
 
@@ -144,6 +146,8 @@ class WorkOrderMaterialsLifecycleController extends Controller
         } catch (\RuntimeException $e) {
             return response()->json(['success'=>false,'message'=>$e->getMessage()], 422);
         }
+
+        $this->audit('production.work_order_materials', 'returned', "Returned {$data['qty']} of material line #{$material->id} on work order #{$material->work_order_id}.", $material);
 
         return response()->json(['success'=>true,'message'=>'Material returned']);
     }

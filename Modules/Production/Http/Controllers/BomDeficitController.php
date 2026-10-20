@@ -2,15 +2,15 @@
 
 namespace Modules\Production\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Yajra\DataTables\Facades\DataTables;
 use Modules\Production\Models\{ BomDeficit, BomDeficitTransaction, BomHeader };
 use Modules\Inventory\Models\Product\ProductVariant;
 
-class BomDeficitController extends Controller
+class BomDeficitController extends BaseController
 {
     /* =====================  PAGES  ===================== */
 
@@ -204,6 +204,8 @@ class BomDeficitController extends Controller
             $def->last_txn_id = $txn->id;
             $def->save();
 
+            $this->audit('production.bom_deficits', $dir, "BOM deficit {$dir} of {$qty} recorded for BOM #{$bomId}.", $txn, ['bom_id' => $bomId, 'product_variant_id' => $varId]);
+
             return response()->json(['message' => 'Transaction recorded.']);
         });
     }
@@ -248,6 +250,8 @@ class BomDeficitController extends Controller
             $def->last_txn_id = $prev?->id;
             $def->last_txn_at = $prev?->created_at;
             $def->save();
+
+            $this->audit('production.bom_deficits', 'txn_deleted', "BOM deficit transaction #{$txn->id} deleted.", null, ['bom_id' => $txn->bom_id, 'product_variant_id' => $txn->product_variant_id]);
 
             $txn->delete();
 

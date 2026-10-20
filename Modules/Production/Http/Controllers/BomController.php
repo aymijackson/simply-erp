@@ -314,9 +314,14 @@ class BomController extends Controller
 
     public function bulkDelete(Request $request)
     {
+        $ids = $request->ids ?? [];
+
         BomHeader::whereIn('company_id', current_company_ids())
-            ->whereIn('id', $request->ids ?? [])
+            ->whereIn('id', $ids)
             ->delete();
+
+        $this->audit('bulk_deleted', count($ids) . ' BOM(s) deleted.', null, ['ids' => $ids]);
+
         return response()->json(['message' => 'Bulk delete done']);
     }
 
