@@ -21,7 +21,6 @@ class ProjectTask extends Model
         'task_code',
         'task_name',
         'description',
-        'supervisor_id',
         'status',
         'priority',
         'start_date',
@@ -75,9 +74,10 @@ class ProjectTask extends Model
         return $this->hasMany(ProjectTask::class, 'parent_task_id');
     }
 
-    public function supervisor()
+    public function supervisors()
     {
-        return $this->belongsTo(User::class, 'supervisor_id');
+        return $this->belongsToMany(User::class, 'project_task_supervisors', 'project_task_id', 'user_id')
+            ->withTimestamps();
     }
 
     public function confirmedBy()

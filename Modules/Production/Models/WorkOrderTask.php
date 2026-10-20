@@ -40,9 +40,14 @@ class WorkOrderTask extends Model
         return $this->hasMany(WorkOrderTaskAssignment::class, 'task_id'); 
     }
 
-    public function assignees(): BelongsToMany 
+    public function assignees(): BelongsToMany
     {
         return $this->belongsToMany(\Modules\HRM\Models\Employee::class, 'work_order_task_assignments', 'work_order_task_id', 'employee_id')->withTimestamps();
+    }
+
+    public function supervisors(): BelongsToMany
+    {
+        return $this->belongsToMany(\App\Models\User::class, 'work_order_task_supervisors', 'work_order_task_id', 'user_id')->withTimestamps();
     }
 
     public function timeLogs(): HasMany 

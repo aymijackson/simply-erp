@@ -41,8 +41,8 @@
                         </div>
 
                         <div class="col-md-4">
-                            <label class="text-muted small">Supervisor <small>(confirms/rejects)</small></label>
-                            <select class="form-control" id="supervisor_id" name="supervisor_id" style="width:100%"></select>
+                            <label class="text-muted small">Supervisors <small>(confirm/reject - multiple allowed)</small></label>
+                            <select class="form-control" id="supervisor_ids" name="supervisor_ids[]" multiple style="width:100%"></select>
                         </div>
 
                         <div class="col-md-12">

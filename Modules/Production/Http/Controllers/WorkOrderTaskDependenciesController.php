@@ -2,13 +2,13 @@
 // Modules/Production/Http/Controllers/WorkOrderTaskDependenciesController.php
 namespace Modules\Production\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Yajra\DataTables\Facades\DataTables;
 use Modules\Production\Models\{ WorkorderTask, WorkOrderTaskDependency };
 
-class WorkOrderTaskDependenciesController extends Controller
+class WorkOrderTaskDependenciesController extends BaseController
 {
     // List dependencies for a task (for a small modal DT)
     public function datatable(Request $r, WorkorderTask $task)
@@ -49,10 +49,18 @@ class WorkOrderTaskDependenciesController extends Controller
         $reverse = WorkOrderTaskDependency::where('work_order_task_id',$depId)->where('depends_on_task_id',$task->id)->exists();
         if ($reverse) return response()->json(['success'=>false,'message'=>'Circular dependency detected'], 422);
 
-        WorkOrderTaskDependency::create([
+        $dependency = WorkOrderTaskDependency::create([
             'work_order_task_id' => $task->id,
             'depends_on_task_id' => $depId,
         ]);
+
+        $this->audit(
+            module: 'production.work_order_tasks',
+            action: 'dependency_added',
+            description: 'Added dependency to task: ' . $task->title,
+            subject: $task,
+            meta: ['id' => $dependency->id, 'task_id' => $task->id, 'depends_on_task_id' => $depId],
+        );
 
         return response()->json(['success'=>true,'message'=>'Dependency added']);
     }
@@ -61,7 +69,18 @@ class WorkOrderTaskDependenciesController extends Controller
     {
         abort_unless(in_array((int) $dependency->task->workOrder->company_id, current_company_ids(), true), 404);
 
+        $meta = ['id' => $dependency->id, 'task_id' => $dependency->work_order_task_id, 'depends_on_task_id' => $dependency->depends_on_task_id];
+        $task = $dependency->task;
         $dependency->delete();
+
+        $this->audit(
+            module: 'production.work_order_tasks',
+            action: 'dependency_removed',
+            description: 'Removed dependency from task: ' . $task->title,
+            subject: $task,
+            meta: $meta,
+        );
+
         return response()->json(['success'=>true,'message'=>'Dependency removed']);
     }
 }

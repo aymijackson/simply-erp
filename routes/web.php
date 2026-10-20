@@ -3228,6 +3228,8 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                // Tasks datatable + create under a specific work order
                Route::get('{workOrder}/tasks/datatable', [WorkOrderTaskController::class, 'datatable'])
                ->name('tasks.datatable')->middleware('permission:production.work_orders.view');
+               Route::get('tasks/users/select2', [WorkOrderTaskController::class, 'usersSelect2'])
+               ->name('tasks.users.select2')->middleware('permission:production.work_orders.view');
                Route::post('{workOrder}/tasks', [WorkOrderTaskController::class, 'store'])
                ->name('tasks.store')->middleware('permission:production.work_orders.execute');
 

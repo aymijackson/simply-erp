@@ -2,8 +2,8 @@
 // Modules/Production/Http/Controllers/WorkOrderWorkOrderTaskTimeLogsController.php
 namespace Modules\Production\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Yajra\DataTables\Facades\DataTables;
 use Modules\Production\Models\{ WorkorderTask, WorkOrderTaskTimeLog };
@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Carbon\Carbon;
 
-class WorkOrderTaskTimeLogsController extends Controller
+class WorkOrderTaskTimeLogsController extends BaseController
 {
     // List logs for a task
     public function datatable(Request $r, WorkorderTask $task)
@@ -120,8 +120,8 @@ class WorkOrderTaskTimeLogsController extends Controller
     $end     = $data['ended_at'] ? $this->parseDt($data['ended_at']) : null;
     $minutes = (int) ($r->input('__computed_minutes', $data['minutes'] ?? 0));
 
-    DB::transaction(function () use ($task, $data, $start, $end, $minutes) {
-        WorkOrderTaskTimeLog::create([
+    $log = DB::transaction(function () use ($task, $data, $start, $end, $minutes) {
+        $log = WorkOrderTaskTimeLog::create([
             'work_order_task_id' => $task->id,
             'employee_id'        => $data['employee_id'],
             'started_at'         => $start,
@@ -130,9 +130,19 @@ class WorkOrderTaskTimeLogsController extends Controller
             'note'               => $data['note'] ?? null,
         ]);
         $task->update(['actual_minutes' => $task->timeLogs()->sum('minutes')]);
+
+        return $log;
     });
 
     $labourCosting->syncTaskLabourCost($task);
+
+    $this->audit(
+        module: 'production.work_order_tasks',
+        action: 'time_log_created',
+        description: 'Added time log to task: ' . $task->title,
+        subject: $task,
+        meta: ['id' => $log->id, 'task_id' => $task->id, 'employee_id' => $data['employee_id'], 'minutes' => $minutes],
+    );
 
     return response()->json(['success' => true, 'message' => 'Log added']);
 }
@@ -168,6 +178,14 @@ class WorkOrderTaskTimeLogsController extends Controller
 
         $labourCosting->syncTaskLabourCost($log->task);
 
+        $this->audit(
+            module: 'production.work_order_tasks',
+            action: 'time_log_updated',
+            description: 'Updated time log on task: ' . $log->task->title,
+            subject: $log->task,
+            meta: ['id' => $log->id, 'task_id' => $log->work_order_task_id],
+        );
+
         return response()->json(['success'=>true,'message'=>'Log updated']);
     }
 
@@ -176,11 +194,20 @@ class WorkOrderTaskTimeLogsController extends Controller
         abort_unless(in_array((int) $log->task->workOrder->company_id, current_company_ids(), true), 404);
 
         $task = $log->task;
+        $logId = $log->id;
         DB::transaction(function () use ($log, $task) {
             $log->delete();
             $task->update(['actual_minutes' => $task->timeLogs()->sum('minutes')]);
         });
         $labourCosting->syncTaskLabourCost($task);
+
+        $this->audit(
+            module: 'production.work_order_tasks',
+            action: 'time_log_deleted',
+            description: 'Deleted time log from task: ' . $task->title,
+            subject: $task,
+            meta: ['id' => $logId, 'task_id' => $task->id],
+        );
 
         return response()->json(['success'=>true,'message'=>'Log deleted']);
     }

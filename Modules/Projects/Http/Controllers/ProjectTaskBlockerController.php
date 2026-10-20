@@ -74,7 +74,10 @@ class ProjectTaskBlockerController extends BaseController
         $this->authorizeCompany($task);
         abort_unless($blocker->project_task_id === $task->id, 404);
 
+        $blockerId = $blocker->id;
         $blocker->delete();
+
+        $this->audit(module: 'projects.tasks', action: 'blocker_removed', description: 'Removed blocker from task: ' . $task->task_name, subject: $task, meta: ['blocker_id' => $blockerId]);
 
         return response()->json(['message' => 'Blocker removed.']);
     }

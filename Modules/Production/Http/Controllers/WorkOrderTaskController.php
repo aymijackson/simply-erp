@@ -2,8 +2,9 @@
 // Modules/Production/Http/Controllers/WorkOrderTaskWebController.php
 namespace Modules\Production\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
+use App\Services\TaskNotifier;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
@@ -18,7 +19,7 @@ use Modules\Production\Models\{
 use Modules\HRM\Models\Employee;
 use Modules\Production\Services\WorkOrderLabourCostingService;
 
-class WorkOrderTaskController extends Controller
+class WorkOrderTaskController extends BaseController
 {
     public function workOrderTasksSelect2(WorkOrder $work_order, Request $r)
     {
@@ -50,7 +51,7 @@ class WorkOrderTaskController extends Controller
 
         $employeeId = optional(optional(auth()->user())->employee)->id ?? 3; // if you map users->employee
 
-        $q = WorkOrderTask::with(['step', 'assignees', 'checklistItems'])
+        $q = WorkOrderTask::with(['step', 'assignees', 'supervisors', 'checklistItems'])
             ->where('work_order_id', $workOrderId)
             ->orderBy('sequence_index')
             ->orderBy('id');
@@ -63,6 +64,12 @@ class WorkOrderTaskController extends Controller
                 if ($t->assignees->isEmpty()) return '—';
                 return $t->assignees->map(fn($e) =>
                     '<span class="badge bg-secondary text-white me-1">'.e($e->first_name.' '.$e->last_name).'</span>'
+                )->implode(' ');
+            })
+            ->addColumn('supervisors_html', function ($t) {
+                if ($t->supervisors->isEmpty()) return '—';
+                return $t->supervisors->map(fn($u) =>
+                    '<span class="badge bg-info text-dark me-1">'.e($u->name).'</span>'
                 )->implode(' ');
             })
             ->addColumn('status_badge', function ($t) {
@@ -101,6 +108,7 @@ HTML;
                     'due_at_local'       => $t->due_at ? $t->due_at->format('Y-m-d\TH:i') : null,
                     'description'        => $t->description,
                     'assignees'          => $t->assignees->map(fn($e)=> ['id'=>$e->id,'text'=>$e->first_name.' '.$e->last_name])->values(),
+                    'supervisors'        => $t->supervisors->map(fn($u)=> ['id'=>$u->id,'text'=>$u->name])->values(),
                     'checklist'          => $t->checklistItems->map(fn($c)=> ['label'=>$c->label])->values(),
                 ];
                 $json = e(json_encode($payload));
@@ -125,8 +133,24 @@ HTML;
 
                 return '<div class="btn-group btn-group-sm" role="group">'.implode('', $buttons).'</div>';
             })
-            ->rawColumns(['assignees_html','status_badge','progress_html','actions'])
+            ->rawColumns(['assignees_html','supervisors_html','status_badge','progress_html','actions'])
             ->toJson();
+    }
+
+    /** Users (not Employees) lookup for the Supervisors field - supervisors need a login. */
+    public function usersSelect2(Request $r)
+    {
+        $q = (string) $r->input('q', '');
+
+        $rows = \App\Models\User::query()
+            ->whereIn('company_id', user_company_ids())
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
+            ->orderBy('name')
+            ->limit(30)
+            ->get()
+            ->map(fn ($u) => ['id' => $u->id, 'text' => $u->name]);
+
+        return response()->json(['results' => $rows]);
     }
 
     /** Create task under a work order */
@@ -144,6 +168,8 @@ HTML;
             'description'       => 'nullable|string',
             'assignees'         => 'array',
             'assignees.*'       => 'integer|exists:employees,id',
+            'supervisor_ids'    => 'array',
+            'supervisor_ids.*'  => ['integer', \Illuminate\Validation\Rule::exists('users', 'id')->whereIn('company_id', user_company_ids())],
             'checklist'         => 'array',
             'checklist.*'       => 'string|max:255',
         ]);
@@ -162,22 +188,32 @@ HTML;
             ]);
 
             // assignments
-            if (!empty($data['assignees'])) {
-                foreach ($data['assignees'] as $empId) {
-                    WorkOrderTaskAssignment::create([
-                        'work_order_task_id'     => $task->id,
-                        'employee_id' => $empId,
-                        'role'        => 'worker',
-                    ]);
-                }
+            $newAssigneeIds = array_values(array_unique(array_map('intval', $data['assignees'] ?? [])));
+            foreach ($newAssigneeIds as $empId) {
+                WorkOrderTaskAssignment::create([
+                    'work_order_task_id'     => $task->id,
+                    'employee_id' => $empId,
+                    'role'        => 'worker',
+                ]);
             }
+
+            $newSupervisorIds = $this->syncSupervisors($task, $data['supervisor_ids'] ?? []);
+            $this->notifyTaskAssigned($task, $newAssigneeIds, $newSupervisorIds);
 
             // checklist
             if (!empty($data['checklist'])) {
                 foreach ($data['checklist'] as $label) {
-                    TaskChecklistItem::create(['work_order_task_id' => $task->id, 'label' => $label]);
+                    WorkOrderTaskChecklistItem::create(['work_order_task_id' => $task->id, 'label' => $label]);
                 }
             }
+
+            $this->audit(
+                module: 'production.work_order_tasks',
+                action: 'created',
+                description: 'Created work order task: ' . $task->title,
+                subject: $task,
+                meta: ['id' => $task->id, 'work_order_id' => $task->work_order_id],
+            );
 
             return response()->json(['success'=>true,'message'=>'Task created','id'=>$task->id]);
         });
@@ -197,6 +233,8 @@ HTML;
             'description'       => 'nullable|string',
             'assignees'         => 'array',
             'assignees.*'       => 'integer|exists:employees,id',
+            'supervisor_ids'    => 'array',
+            'supervisor_ids.*'  => ['integer', \Illuminate\Validation\Rule::exists('users', 'id')->whereIn('company_id', user_company_ids())],
             'checklist'         => 'array',
             'checklist.*'       => 'string|max:255',
         ]);
@@ -212,24 +250,36 @@ HTML;
             ]);
 
             // resync assignments
+            $beforeAssigneeIds = $task->assignees()->pluck('employees.id')->all();
             WorkOrderTaskAssignment::where('work_order_task_id', $task->id)->delete();
-            if (!empty($data['assignees'])) {
-                foreach ($data['assignees'] as $empId) {
-                    WorkOrderTaskAssignment::create([
-                        'work_order_task_id'     => $task->id,
-                        'employee_id' => $empId,
-                        'role'        => 'worker',
-                    ]);
+            $afterAssigneeIds = array_values(array_unique(array_map('intval', $data['assignees'] ?? [])));
+            foreach ($afterAssigneeIds as $empId) {
+                WorkOrderTaskAssignment::create([
+                    'work_order_task_id'     => $task->id,
+                    'employee_id' => $empId,
+                    'role'        => 'worker',
+                ]);
+            }
+            $newAssigneeIds = array_values(array_diff($afterAssigneeIds, $beforeAssigneeIds));
+
+            $newSupervisorIds = $this->syncSupervisors($task, $data['supervisor_ids'] ?? []);
+            $this->notifyTaskAssigned($task, $newAssigneeIds, $newSupervisorIds);
+
+            // reset checklist (simple approach)
+            WorkOrderTaskChecklistItem::where('work_order_task_id', $task->id)->delete();
+            if (!empty($data['checklist'])) {
+                foreach ($data['checklist'] as $label) {
+                    WorkOrderTaskChecklistItem::create(['work_order_task_id' => $task->id, 'label' => $label]);
                 }
             }
 
-            // reset checklist (simple approach)
-            TaskChecklistItem::where('work_order_task_id', $task->id)->delete();
-            if (!empty($data['checklist'])) {
-                foreach ($data['checklist'] as $label) {
-                    TaskChecklistItem::create(['work_order_task_id' => $task->id, 'label' => $label]);
-                }
-            }
+            $this->audit(
+                module: 'production.work_order_tasks',
+                action: 'updated',
+                description: 'Updated work order task: ' . $task->title,
+                subject: $task,
+                meta: ['id' => $task->id],
+            );
 
             return response()->json(['success'=>true,'message'=>'Task updated']);
         });
@@ -240,7 +290,18 @@ HTML;
     {
         abort_unless(in_array((int) $task->workOrder->company_id, current_company_ids(), true), 404);
 
+        $id = $task->id;
+        $title = $task->title;
         $task->delete();
+
+        $this->audit(
+            module: 'production.work_order_tasks',
+            action: 'deleted',
+            description: 'Deleted work order task: ' . $title,
+            subject: null,
+            meta: ['id' => $id],
+        );
+
         return response()->json(['success'=>true,'message'=>'Task deleted']);
     }
 
@@ -270,6 +331,14 @@ HTML;
             $task->update(['status'=>'in_progress', 'started_at'=>now()]);
         }
 
+        $this->audit(
+            module: 'production.work_order_tasks',
+            action: 'timer_started',
+            description: 'Started timer on task: ' . $task->title,
+            subject: $task,
+            meta: ['id' => $task->id, 'employee_id' => $data['employee_id']],
+        );
+
         return response()->json(['success'=>true,'message'=>'Timer started']);
     }
 
@@ -298,6 +367,14 @@ HTML;
         $task->update(['actual_minutes' => $task->timeLogs()->sum('minutes')]);
         $labourCosting->syncTaskLabourCost($task);
 
+        $this->audit(
+            module: 'production.work_order_tasks',
+            action: 'timer_stopped',
+            description: 'Stopped timer on task: ' . $task->title,
+            subject: $task,
+            meta: ['id' => $task->id, 'employee_id' => $data['employee_id'], 'minutes' => $log->minutes],
+        );
+
         return response()->json(['success'=>true,'message'=>'Timer stopped']);
     }
 
@@ -312,6 +389,99 @@ HTML;
         }
 
         $task->update(['status'=>'completed', 'completed_at'=>now()]);
+        $this->notifyTaskCompleted($task);
+
+        $this->audit(
+            module: 'production.work_order_tasks',
+            action: 'completed',
+            description: 'Completed work order task: ' . $task->title,
+            subject: $task,
+            meta: ['id' => $task->id],
+        );
+
         return response()->json(['success'=>true,'message'=>'Task completed']);
+    }
+
+    /** @return array<int> newly-added user ids */
+    protected function syncSupervisors(WorkOrderTask $task, array $userIds): array
+    {
+        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+        $before = $task->supervisors()->pluck('users.id')->all();
+
+        $task->supervisors()->sync($userIds);
+
+        return array_values(array_diff($userIds, $before));
+    }
+
+    /**
+     * Same diff-and-notify-only-new shape as ProjectTaskController -
+     * newly-added assignees (Employees, resolved to their own email/
+     * linked user_id) + newly-added supervisors, plus all current
+     * supervisors when at least one new assignee joined.
+     */
+    protected function notifyTaskAssigned(WorkOrderTask $task, array $newAssigneeEmployeeIds, array $newSupervisorUserIds): void
+    {
+        if (!$newAssigneeEmployeeIds && !$newSupervisorUserIds) {
+            return;
+        }
+
+        $task->loadMissing('workOrder:id,work_order_number', 'supervisors:id,name,email');
+
+        $recipients = [];
+
+        if ($newAssigneeEmployeeIds) {
+            $employees = Employee::whereIn('id', $newAssigneeEmployeeIds)->get(['id', 'first_name', 'last_name', 'email', 'user_id']);
+            foreach ($employees as $e) {
+                $recipients[] = [
+                    'email' => $e->email,
+                    'name' => trim($e->first_name . ' ' . $e->last_name),
+                    'user_id' => $e->user_id,
+                    'role' => 'assignee',
+                ];
+            }
+        }
+
+        $supervisorPool = $newAssigneeEmployeeIds ? $task->supervisors : $task->supervisors->whereIn('id', $newSupervisorUserIds);
+        foreach ($supervisorPool as $u) {
+            $recipients[] = ['email' => $u->email, 'name' => $u->name, 'user_id' => $u->id, 'role' => 'supervisor'];
+        }
+
+        TaskNotifier::notifyAssigned($recipients, [
+            'task_id' => $task->id,
+            'task_title' => $task->title,
+            'task_type' => 'work_order_task',
+            'parent_label' => $task->workOrder->work_order_number ?? null,
+            'due_label' => optional($task->due_at)->format('d M Y H:i'),
+            'actor_name' => auth()->user()?->name,
+            'view_url' => url('/admin/production/work-orders/' . $task->work_order_id),
+            'company' => pdf_company_branding(),
+        ]);
+    }
+
+    protected function notifyTaskCompleted(WorkOrderTask $task): void
+    {
+        $task->loadMissing('workOrder:id,work_order_number', 'assignees:id,first_name,last_name,email,user_id', 'supervisors:id,name,email');
+
+        $recipients = [];
+        foreach ($task->assignees as $e) {
+            $recipients[] = ['email' => $e->email, 'name' => trim($e->first_name . ' ' . $e->last_name), 'user_id' => $e->user_id, 'role' => 'assignee'];
+        }
+        foreach ($task->supervisors as $u) {
+            $recipients[] = ['email' => $u->email, 'name' => $u->name, 'user_id' => $u->id, 'role' => 'supervisor'];
+        }
+
+        if (!$recipients) {
+            return;
+        }
+
+        TaskNotifier::notifyCompleted($recipients, [
+            'task_id' => $task->id,
+            'task_title' => $task->title,
+            'task_type' => 'work_order_task',
+            'parent_label' => $task->workOrder->work_order_number ?? null,
+            'actor_name' => auth()->user()?->name,
+            'view_url' => url('/admin/production/work-orders/' . $task->work_order_id),
+            'company' => pdf_company_branding(),
+        ]);
     }
 }

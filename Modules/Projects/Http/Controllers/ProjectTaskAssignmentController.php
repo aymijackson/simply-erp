@@ -53,6 +53,8 @@ class ProjectTaskAssignmentController extends BaseController
 
         $assignment->update(['role' => $data['role']]);
 
+        $this->audit(module: 'projects.tasks', action: 'assignee_role_updated', description: 'Updated assignee role on task: ' . $task->task_name, subject: $task, meta: ['user_id' => $assignment->user_id, 'role' => $data['role']]);
+
         return response()->json(['message' => 'Assignment updated.']);
     }
 

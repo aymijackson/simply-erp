@@ -34,7 +34,7 @@
                     <div class="tab-pane fade show active" id="td_overview">
                         <div class="row g-3">
                             <div class="col-md-3"><strong>Project:</strong><div id="td_ov_project">—</div></div>
-                            <div class="col-md-3"><strong>Supervisor:</strong><div id="td_ov_supervisor">—</div></div>
+                            <div class="col-md-3"><strong>Supervisors:</strong><div id="td_ov_supervisor">—</div></div>
                             <div class="col-md-3"><strong>Start / Due:</strong><div id="td_ov_dates">—</div></div>
                             <div class="col-md-3"><strong>Progress:</strong><div id="td_ov_progress">—</div></div>
                             <div class="col-md-3"><strong>Estimated Hours / Cost:</strong><div id="td_ov_estimates">—</div></div>
@@ -366,7 +366,7 @@ function renderTaskDetail(t) {
     $('#td_btn_cancel').toggle(!['completed','cancelled'].includes(t.status));
 
     $('#td_ov_project').text(t.project ? `${t.project.project_code || ''} - ${t.project.project_name || ''}` : '—');
-    $('#td_ov_supervisor').text(t.supervisor?.name || '—');
+    $('#td_ov_supervisor').text((t.supervisors || []).map(s => s.name).join(', ') || '—');
     $('#td_ov_dates').text(`${t.start_date || '—'} → ${t.due_date || '—'}`);
     $('#td_ov_progress').text(`${t.progress_percent || 0}%`);
     $('#td_ov_estimates').text(`${t.estimated_hours || 0} hrs / ${Number(t.estimated_cost || 0).toFixed(2)}`);

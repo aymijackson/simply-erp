@@ -89,6 +89,8 @@ class ProjectTaskTimeLogController extends BaseController
 
         $this->recomputeActualHours($task);
 
+        $this->audit(module: 'projects.tasks', action: 'time_log_updated', description: 'Updated time log on task: ' . $task->task_name, subject: $task, meta: ['log_id' => $log->id, 'minutes' => $minutes]);
+
         return response()->json(['message' => 'Time log updated.']);
     }
 
@@ -97,8 +99,11 @@ class ProjectTaskTimeLogController extends BaseController
         $this->authorizeCompany($task);
         abort_unless($log->project_task_id === $task->id, 404);
 
+        $logId = $log->id;
         $log->delete();
         $this->recomputeActualHours($task);
+
+        $this->audit(module: 'projects.tasks', action: 'time_log_removed', description: 'Removed time log from task: ' . $task->task_name, subject: $task, meta: ['log_id' => $logId]);
 
         return response()->json(['message' => 'Time log removed.']);
     }

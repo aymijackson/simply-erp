@@ -82,6 +82,8 @@ class ProjectTaskChecklistController extends BaseController
             'is_required'             => $data['is_required'] ?? $checklist->is_required,
         ]);
 
+        $this->audit(module: 'projects.tasks', action: 'checklist_updated', description: 'Updated checklist on task: ' . $task->task_name, subject: $task, meta: ['checklist_id' => $checklist->id]);
+
         return response()->json(['message' => 'Checklist updated.']);
     }
 
@@ -116,6 +118,8 @@ class ProjectTaskChecklistController extends BaseController
             'max_score'                  => $checklist->type === 'graded' ? ($data['max_score'] ?? 100) : null,
             'sort_order'                 => $checklist->items()->count(),
         ]);
+
+        $this->audit(module: 'projects.tasks', action: 'checklist_item_added', description: 'Added checklist item to task: ' . $task->task_name, subject: $task, meta: ['checklist_id' => $checklist->id, 'item_id' => $item->id]);
 
         return response()->json(['message' => 'Item added.', 'data' => $item]);
     }
@@ -157,6 +161,8 @@ class ProjectTaskChecklistController extends BaseController
 
         $this->recomputeTaskProgress($task);
 
+        $this->audit(module: 'projects.tasks', action: 'checklist_item_updated', description: 'Updated checklist item on task: ' . $task->task_name, subject: $task, meta: ['checklist_id' => $checklist->id, 'item_id' => $item->id]);
+
         return response()->json(['message' => 'Item updated.', 'data' => $item->fresh()]);
     }
 
@@ -168,8 +174,11 @@ class ProjectTaskChecklistController extends BaseController
         abort_unless($task, 404);
         $this->authorizeCompany($task);
 
+        $itemId = $item->id;
         $item->delete();
         $this->recomputeTaskProgress($task);
+
+        $this->audit(module: 'projects.tasks', action: 'checklist_item_removed', description: 'Removed checklist item from task: ' . $task->task_name, subject: $task, meta: ['checklist_id' => $checklist->id, 'item_id' => $itemId]);
 
         return response()->json(['message' => 'Item removed.']);
     }

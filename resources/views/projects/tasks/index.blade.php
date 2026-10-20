@@ -226,11 +226,13 @@ $('#myTasksBtn').on('click', function(){
 });
 
 function s2($el, url, placeholder, extraDataFn = null, dropdownParent = null){
+    const isMultiple = $el.prop('multiple');
+
     $el.select2({
         theme:'bootstrap-5',
         width:'100%',
         placeholder,
-        allowClear:true,
+        allowClear: !isMultiple,
         dropdownParent: dropdownParent || $('#taskModal'),
         ajax:{
             url,
@@ -243,7 +245,11 @@ function s2($el, url, placeholder, extraDataFn = null, dropdownParent = null){
                 }
                 return payload;
             },
-            processResults:d => d,
+            processResults: d => {
+                if (!isMultiple) return d;
+                const selected = ($el.val() || []).map(String);
+                return { results: (d.results || []).filter(r => !selected.includes(String(r.id))) };
+            },
             cache:true
         }
     });
@@ -262,7 +268,7 @@ function resetModal(){
     $('#project_id').empty().trigger('change');
     $('#parent_task_id').empty().trigger('change');
     $('#project_component_id').empty().trigger('change');
-    $('#supervisor_id').empty().trigger('change');
+    $('#supervisor_ids').empty().trigger('change');
     $('#assignee_ids').empty().trigger('change');
     $('#progress_percent').val(0);
     $('#estimated_hours').val(0);
@@ -290,6 +296,7 @@ $('#saveTaskBtn').on('click', function(){
 
     const payload = $('#taskForm').serializeArray();
     ($('#assignee_ids').val() || []).forEach(v => payload.push({name: 'assignee_ids[]', value: v}));
+    ($('#supervisor_ids').val() || []).forEach(v => payload.push({name: 'supervisor_ids[]', value: v}));
 
     $.ajax({
         url,
@@ -344,9 +351,9 @@ $(document).on('click', '.btn-edit-task', function(){
         setSelect2Value($('#project_component_id'), task.project_component_id, task.component_label);
     }
 
-    if (task.supervisor_id && task.supervisor_label) {
-        setSelect2Value($('#supervisor_id'), task.supervisor_id, task.supervisor_label);
-    }
+    (task.supervisor_ids || []).forEach((id, i) => {
+        setSelect2Value($('#supervisor_ids'), id, (task.supervisor_labels || [])[i]);
+    });
 
     $('#taskModal').modal('show');
 });
@@ -401,7 +408,7 @@ $(function(){
     s2($('#project_component_id'), componentsUrl, 'Select component...', function(){
         return { project_id: $('#project_id').val() || '' };
     });
-    s2($('#supervisor_id'), usersUrl, 'Select supervisor...');
+    s2($('#supervisor_ids'), usersUrl, 'Select supervisors...');
     s2($('#assignee_ids'), usersUrl, 'Select assignees...');
 
     initDT();

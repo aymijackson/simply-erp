@@ -218,6 +218,7 @@
                   <th>Task</th>
                   <th>Step</th>
                   <th>Assignees</th>
+                  <th>Supervisors</th>
                   <th>Status</th>
                   <th class="text-end">Est</th>
                   <th class="text-end">Actual</th>
@@ -389,6 +390,11 @@
           </div>
 
           <div class="col-12">
+            <label class="form-label">Supervisors <small class="text-muted">(notified on assignment/completion)</small></label>
+            <select id="task_supervisors" name="supervisor_ids[]" class="form-select" multiple></select>
+          </div>
+
+          <div class="col-12">
             <label class="form-label">Description</label>
             <textarea id="task_desc" name="description" class="form-control" rows="3"></textarea>
           </div>
@@ -553,6 +559,7 @@ const URLS = {
   units:       "{{ url('admin/common/units/select2') }}",
   stepsSelect: "{{ url('admin/production/work-orders/'.$wo->id.'/steps/select2') }}",
   employees:   "{{ url('admin/hrm/employees/select2') }}",
+  users:       @json(route('admin.production.work-orders.tasks.users.select2')),
 
   // --- Dependencies ---
   depsDT:     taskId => @json(route('admin.production.work-orders.tasks.dependencies.datatable', 0)).replace('/0','/'+taskId),
@@ -664,6 +671,7 @@ const taskTbl = $('#taskTbl').DataTable({
     {data:'title'},
     {data:'step_name'},
     {data:'assignees_html', orderable:false, searchable:false},
+    {data:'supervisors_html', orderable:false, searchable:false},
     {data:'status_badge',   orderable:false, searchable:false},
     {data:'est_fmt', className:'text-end'},
     {data:'act_fmt', className:'text-end'},
@@ -687,6 +695,7 @@ const $title    = $('#task_title');
 const $priority = $('#task_priority');
 const $stepSel  = $('#task_step_id');
 const $assignees= $('#task_assignees');
+const $supervisors = $('#task_supervisors');
 const $est      = $('#task_est');
 const $due      = $('#task_due');
 const $desc     = $('#task_desc');
@@ -734,6 +743,26 @@ $assignees.select2({
   dropdownParent: $('#taskModal')
 });
 
+$supervisors.select2({
+  ajax: {
+    url: URLS.users,
+    dataType: 'json',
+    delay: 250,
+    data: params => ({ q: params.term || '' }),
+    processResults: (data) => {
+      const results = data.results ?? data;
+      const selected = ($supervisors.val() || []).map(String);
+      return { results: results.filter(r => !selected.includes(String(r.id))) };
+    },
+    cache: true
+  },
+  width: '100%',
+  multiple: true,
+  minimumInputLength: 0,
+  placeholder: '-- select supervisors --',
+  dropdownParent: $('#taskModal')
+});
+
 
 // Open Add Task
 $('#addTaskBtn').on('click', ()=>{
@@ -741,6 +770,7 @@ $('#addTaskBtn').on('click', ()=>{
   $taskId.val('');
   $stepSel.val(null).trigger('change');
   $assignees.val(null).trigger('change');
+  $supervisors.val(null).trigger('change');
   $checkWrap.empty();
   $('.modal-title', '#taskModal').text('Add Task');
   taskModal.show();
@@ -774,6 +804,16 @@ $(document).on('click', '.edit-task', function(){
     $assignees.trigger('change');
   }
 
+  // Preselect supervisors
+  $supervisors.val(null).trigger('change');
+  if (Array.isArray(r.supervisors) && r.supervisors.length){
+    r.supervisors.forEach(s=>{
+      const opt = new Option(s.text, s.id, true, true);
+      $supervisors.append(opt);
+    });
+    $supervisors.trigger('change');
+  }
+
   // Checklist
   $checkWrap.empty();
   if (Array.isArray(r.checklist) && r.checklist.length){
@@ -801,6 +841,7 @@ $('#saveTaskBtn').on('click', function(e){
     due_at: $due.val(),
     description: $desc.val(),
     'assignees': $assignees.val() || [],
+    'supervisor_ids': $supervisors.val() || [],
     'checklist': $('input[name="checklist[]"]').map((i,e)=> e.value).get().filter(Boolean)
   };
 

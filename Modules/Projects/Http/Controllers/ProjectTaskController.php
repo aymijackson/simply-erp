@@ -4,6 +4,7 @@ namespace Modules\Projects\Http\Controllers;
 
 use App\Http\Controllers\BaseController;
 use App\Models\User;
+use App\Services\TaskNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -25,7 +26,7 @@ class ProjectTaskController extends BaseController
         $userId = auth()->id();
 
         return $userId === $task->created_by
-            || ($task->supervisor_id && $userId === $task->supervisor_id);
+            || $task->supervisors->contains('id', $userId);
     }
 
     public function index(Request $request)
@@ -56,7 +57,7 @@ class ProjectTaskController extends BaseController
                 'component:id,name',
                 'parentTask:id,task_name',
                 'assignees:id,name',
-                'supervisor:id,name',
+                'supervisors:id,name',
             ])
             ->whereIn('company_id', current_company_ids())
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('project_id', $visibleIds))
@@ -133,8 +134,8 @@ class ProjectTaskController extends BaseController
                 'task_code'                 => $row->task_code,
                 'task_name'                 => $row->task_name,
                 'description'               => $row->description,
-                'supervisor_id'             => $row->supervisor_id,
-                'supervisor_label'          => $row->supervisor->name ?? null,
+                'supervisor_ids'            => $row->supervisors->pluck('id'),
+                'supervisor_labels'         => $row->supervisors->pluck('name'),
                 'assignee_ids'              => $row->assignees->pluck('id'),
                 'status'                    => $row->status,
                 'priority'                  => $row->priority,
@@ -217,7 +218,7 @@ class ProjectTaskController extends BaseController
             'project:id,project_code,project_name,project_manager_id',
             'component:id,name',
             'parentTask:id,task_name',
-            'supervisor:id,name',
+            'supervisors:id,name',
             'confirmedBy:id,name',
             'assignees:id,name',
             'contractors:id,name,type',
@@ -250,7 +251,6 @@ class ProjectTaskController extends BaseController
             'task_code'                  => ($data['task_code'] ?? null) ?: $this->generateTaskCode(),
             'task_name'                  => $data['task_name'],
             'description'                => $data['description'] ?? null,
-            'supervisor_id'              => $data['supervisor_id'] ?? $project->project_manager_id,
             'status'                     => $data['status'],
             'priority'                   => $data['priority'],
             'start_date'                 => $data['start_date'] ?? null,
@@ -268,7 +268,9 @@ class ProjectTaskController extends BaseController
             'updated_by'                 => auth()->id(),
         ]);
 
-        $this->syncAssignees($task, $data['assignee_ids'] ?? []);
+        $newAssignees = $this->syncAssignees($task, $data['assignee_ids'] ?? []);
+        $newSupervisors = $this->syncSupervisors($task, $data['supervisor_ids'] ?? [$project->project_manager_id]);
+        $this->notifyTaskAssigned($task, $newAssignees, $newSupervisors);
 
         $this->audit(
             module: 'projects.tasks',
@@ -296,7 +298,6 @@ class ProjectTaskController extends BaseController
             'task_code'                 => $data['task_code'] ?? $task->task_code,
             'task_name'                 => $data['task_name'],
             'description'               => $data['description'] ?? null,
-            'supervisor_id'             => $data['supervisor_id'] ?? $task->supervisor_id,
             'status'                    => $status,
             'priority'                  => $data['priority'],
             'start_date'                => $data['start_date'] ?? null,
@@ -312,9 +313,16 @@ class ProjectTaskController extends BaseController
             'updated_by'                => auth()->id(),
         ]);
 
+        $newAssignees = [];
         if (array_key_exists('assignee_ids', $data)) {
-            $this->syncAssignees($task, $data['assignee_ids'] ?? []);
+            $newAssignees = $this->syncAssignees($task, $data['assignee_ids'] ?? []);
         }
+        // Always synced (not array_key_exists-gated like assignees above) -
+        // the Task modal's Supervisors field always submits the full
+        // current selection, even when empty, and empty-array can't be
+        // distinguished from "key absent" over form encoding anyway.
+        $newSupervisors = $this->syncSupervisors($task, $data['supervisor_ids'] ?? []);
+        $this->notifyTaskAssigned($task, $newAssignees, $newSupervisors);
 
         $this->audit(
             module: 'projects.tasks',
@@ -384,6 +392,7 @@ class ProjectTaskController extends BaseController
             ]);
 
             $this->audit(module: 'projects.tasks', action: 'completed', description: 'Completed task (no confirmation required): ' . $task->task_name, subject: $task);
+            $this->notifyTaskCompleted($task);
 
             return response()->json(['message' => 'Task completed.']);
         }
@@ -424,6 +433,7 @@ class ProjectTaskController extends BaseController
         ]);
 
         $this->audit(module: 'projects.tasks', action: 'confirmed', description: 'Confirmed task: ' . $task->task_name, subject: $task);
+        $this->notifyTaskCompleted($task);
 
         return response()->json(['message' => 'Task confirmed and completed.']);
     }
@@ -460,7 +470,7 @@ class ProjectTaskController extends BaseController
     {
         $this->authorizeCompany($task);
         abort_unless(!in_array($task->status, ['completed', 'cancelled'], true), 422, 'Task is already finalized.');
-        abort_unless(auth()->id() === $task->created_by || auth()->id() === $task->supervisor_id, 403, 'Only the task creator or supervisor can cancel this task.');
+        abort_unless($this->canConfirm($task), 403, 'Only the task creator or supervisor can cancel this task.');
 
         $task->update(['status' => 'cancelled', 'updated_by' => auth()->id()]);
 
@@ -534,9 +544,11 @@ class ProjectTaskController extends BaseController
         return response()->json(['results' => $rows]);
     }
 
-    protected function syncAssignees(ProjectTask $task, array $userIds): void
+    /** @return array<int> newly-added user ids (weren't already assigned before this call) */
+    protected function syncAssignees(ProjectTask $task, array $userIds): array
     {
         $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+        $before = $task->assignees()->pluck('users.id')->all();
 
         $sync = [];
         foreach ($userIds as $userId) {
@@ -548,6 +560,95 @@ class ProjectTaskController extends BaseController
         }
 
         $task->assignees()->sync($sync);
+
+        return array_values(array_diff($userIds, $before));
+    }
+
+    /** @return array<int> newly-added user ids */
+    protected function syncSupervisors(ProjectTask $task, array $userIds): array
+    {
+        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+        $before = $task->supervisors()->pluck('users.id')->all();
+
+        $task->supervisors()->sync($userIds);
+
+        return array_values(array_diff($userIds, $before));
+    }
+
+    /**
+     * Notifies newly-added assignees + newly-added supervisors that they've
+     * been put on a task, and - when at least one new assignee joined -
+     * every current supervisor too (a supervisor should know when someone
+     * new is working on a task they oversee, not just when they themselves
+     * are newly added). Called after both syncs so the task's final state
+     * is settled; a no-op if nothing actually changed, so routine edits
+     * that don't touch people never fire a notification.
+     */
+    protected function notifyTaskAssigned(ProjectTask $task, array $newAssigneeIds, array $newSupervisorIds): void
+    {
+        if (!$newAssigneeIds && !$newSupervisorIds) {
+            return;
+        }
+
+        $task->loadMissing('project:id,project_name', 'supervisors:id,name,email');
+
+        $recipientIds = $newAssigneeIds;
+        if ($newAssigneeIds) {
+            $recipientIds = array_unique(array_merge($recipientIds, $task->supervisors->pluck('id')->all()));
+        }
+        $recipientIds = array_unique(array_merge($recipientIds, $newSupervisorIds));
+
+        $supervisorIds = array_unique(array_merge($newSupervisorIds, $newAssigneeIds ? $task->supervisors->pluck('id')->all() : []));
+
+        $users = User::whereIn('id', $recipientIds)->get(['id', 'name', 'email']);
+
+        $recipients = $users->map(fn ($u) => [
+            'email' => $u->email,
+            'name' => $u->name,
+            'user_id' => $u->id,
+            'role' => in_array($u->id, $supervisorIds, true) ? 'supervisor' : 'assignee',
+        ])->all();
+
+        TaskNotifier::notifyAssigned($recipients, [
+            'task_id' => $task->id,
+            'task_title' => $task->task_name,
+            'task_type' => 'project_task',
+            'parent_label' => $task->project->project_name ?? null,
+            'due_label' => optional($task->due_date)->format('d M Y'),
+            'actor_name' => auth()->user()?->name,
+            'view_url' => url('/admin/projects/' . $task->project_id),
+            'company' => pdf_company_branding(),
+        ]);
+    }
+
+    protected function notifyTaskCompleted(ProjectTask $task): void
+    {
+        $task->loadMissing('project:id,project_name', 'assignees:id,name,email', 'supervisors:id,name,email');
+
+        $supervisorIds = $task->supervisors->pluck('id')->all();
+
+        $recipients = $task->assignees->concat($task->supervisors)
+            ->unique('id')
+            ->map(fn ($u) => [
+                'email' => $u->email,
+                'name' => $u->name,
+                'user_id' => $u->id,
+                'role' => in_array($u->id, $supervisorIds, true) ? 'supervisor' : 'assignee',
+            ])->all();
+
+        if (!$recipients) {
+            return;
+        }
+
+        TaskNotifier::notifyCompleted($recipients, [
+            'task_id' => $task->id,
+            'task_title' => $task->task_name,
+            'task_type' => 'project_task',
+            'parent_label' => $task->project->project_name ?? null,
+            'actor_name' => auth()->user()?->name,
+            'view_url' => url('/admin/projects/' . $task->project_id),
+            'company' => pdf_company_branding(),
+        ]);
     }
 
     protected function validateTask(Request $request, ?Project $project, ?int $id = null): array
@@ -560,7 +661,8 @@ class ProjectTaskController extends BaseController
             'task_code'                 => ['nullable', 'string', 'max:50', 'unique:project_tasks,task_code,' . ($id ?: 'NULL') . ',id,deleted_at,NULL'],
             'task_name'                 => ['required', 'string', 'max:255'],
             'description'                => ['nullable', 'string'],
-            'supervisor_id'              => ['nullable', Rule::exists('users', 'id')->whereIn('company_id', $companyUserIds)],
+            'supervisor_ids'             => ['nullable', 'array'],
+            'supervisor_ids.*'           => ['integer', Rule::exists('users', 'id')->whereIn('company_id', $companyUserIds)],
             'assignee_ids'               => ['nullable', 'array'],
             'assignee_ids.*'             => ['integer', Rule::exists('users', 'id')->whereIn('company_id', $companyUserIds)],
             'status'                     => ['required', 'in:pending,in_progress,blocked,submitted_for_review,completed,cancelled'],
