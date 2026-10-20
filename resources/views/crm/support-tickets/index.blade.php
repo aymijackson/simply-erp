@@ -256,6 +256,7 @@
         datatable:  @json(route('admin.crm.support_tickets.datatable')),
         store:      @json(route('admin.crm.support_tickets.store')),
         update:     @json(route('admin.crm.support_tickets.update', ['ticket' => '__ID__'])),
+        resolve:    @json(route('admin.crm.support_tickets.resolve', ['ticket' => '__ID__'])),
         destroy:    @json(route('admin.crm.support_tickets.destroy', ['ticket' => '__ID__'])),
         bulkDelete: @json(route('admin.crm.support_tickets.bulk_delete')),
 
@@ -510,6 +511,33 @@
                     return;
                 }
                 swalErr(xhr.responseJSON?.message || 'Failed to save ticket.');
+            }
+        });
+    });
+
+    // --- Resolve ---
+    $(document).on('click', '.resolve-ticket', async function () {
+        const id = $(this).data('id');
+        const res = await Swal.fire({
+            icon: 'question',
+            title: 'Confirm',
+            text: 'Mark this ticket as resolved?',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, resolve',
+            cancelButtonText: 'Cancel',
+        });
+        if (!res.isConfirmed) return;
+
+        $.ajax({
+            url: urlWithId(routes.resolve, id),
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': csrf },
+            success: function (res) {
+                table.ajax.reload(null, false);
+                swalOk('Resolved', res.message || 'Ticket resolved.');
+            },
+            error: function (xhr) {
+                swalErr(xhr.responseJSON?.message || 'Failed to resolve ticket.');
             }
         });
     });

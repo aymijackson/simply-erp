@@ -70,6 +70,9 @@ class LeadController extends Controller
                 if (auth()->user()->can('crm.leads.edit')) {
                     $btns .= '<button class="btn btn-sm btn-info edit-lead" data-record="'.$record.'">Edit</button> ';
                 }
+                if ($l->status !== 'converted' && auth()->user()->can('crm.leads.edit')) {
+                    $btns .= '<button class="btn btn-sm btn-success convert-lead" data-id="'.$l->id.'">Convert</button> ';
+                }
                 if (auth()->user()->can('crm.leads.delete')) {
                     $btns .= '<button class="btn btn-sm btn-danger delete-lead" data-id="'.$l->id.'">Delete</button>';
                 }
@@ -162,6 +165,40 @@ class LeadController extends Controller
         return response()->json(['message' => 'Lead updated successfully.', 'lead' => $lead->fresh()]);
     }
 
+    /**
+     * Dedicated endpoint for the one Lead transition worth tagging
+     * specifically rather than riding through update()'s generic
+     * "updated" action - status is already settable via update(), this
+     * just gives the conversion its own audit action + a notification.
+     */
+    public function convert(Lead $lead)
+    {
+        $this->authorizeCompany($lead);
+
+        if ($lead->status === 'converted') {
+            return response()->json(['message' => 'Lead is already converted.'], 422);
+        }
+
+        $beforeStatus = $lead->status;
+
+        $lead->update([
+            'status' => 'converted',
+            'status_changed_at' => now(),
+            'updated_by' => auth()->id(),
+        ]);
+
+        $this->audit(
+            action: 'converted',
+            description: 'Converted lead '.$lead->lead_name.($lead->email ? ' ('.$lead->email.')' : ''),
+            subject: $lead,
+            meta: ['before_status' => $beforeStatus, 'after_status' => 'converted']
+        );
+
+        $this->notifyAssignedEmployee($lead, 'Lead converted', "Lead '{$lead->lead_name}' has been converted.");
+
+        return response()->json(['message' => 'Lead converted successfully.', 'lead' => $lead->fresh()]);
+    }
+
     public function destroy(Lead $lead)
     {
         $this->authorizeCompany($lead);
@@ -240,5 +277,42 @@ class LeadController extends Controller
             subject: $subject,
             meta: $meta
         );
+    }
+
+    /**
+     * Tells the lead's assigned employee when it's converted - only when
+     * they have a linked login (employees.user_id), skipped when the
+     * actor is that employee's own user account.
+     */
+    private function notifyAssignedEmployee(Lead $lead, string $title, string $message): void
+    {
+        if (empty($lead->assigned_to)) {
+            return;
+        }
+
+        $employee = Employee::find($lead->assigned_to);
+        if (!$employee || !$employee->user_id || (int) $employee->user_id === (int) auth()->id()) {
+            return;
+        }
+
+        $user = $employee->user;
+        if (!$user) {
+            return;
+        }
+
+        \App\Services\EventNotifier::notify([[
+            'email' => $user->email,
+            'name' => $user->name,
+            'user_id' => $user->id,
+        ]], [
+            'subject' => $title,
+            'heading' => $title,
+            'title' => $title,
+            'message' => $message,
+            'lines' => ['Lead' => $lead->lead_name],
+            'type' => 'crm',
+            'reference_type' => 'lead',
+            'reference_id' => $lead->id,
+        ]);
     }
 }

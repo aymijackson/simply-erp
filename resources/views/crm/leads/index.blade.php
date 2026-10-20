@@ -248,6 +248,7 @@
         datatable: @json(route('admin.crm.leads.datatable')),
         store:     @json(route('admin.crm.leads.store')),
         update:    @json(route('admin.crm.leads.update', ['lead' => '__ID__'])),
+        convert:   @json(route('admin.crm.leads.convert', ['lead' => '__ID__'])),
         destroy:   @json(route('admin.crm.leads.destroy', ['lead' => '__ID__'])),
         bulkDel:   @json(route('admin.crm.leads.bulk_delete')),
         companyS2: @json(route('admin.companies.select2')),
@@ -531,6 +532,40 @@
                     icon: 'error',
                     title: 'Error',
                     text: xhr.responseJSON?.message || 'Something went wrong.'
+                });
+            }
+        });
+    });
+
+    // ---- Convert (SweetAlert confirm) ----
+    $(document).on('click', '.convert-lead', async function () {
+        const id = $(this).data('id');
+
+        const confirm = await swConfirm({
+            title: 'Convert this lead?',
+            text: 'This marks the lead as converted.',
+            confirmText: 'Yes, convert',
+        });
+
+        if (!confirm.isConfirmed) return;
+
+        swLoading('Converting...');
+
+        $.ajax({
+            url: urlWithId(routes.convert, id),
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': csrf },
+            success: function (res) {
+                Swal.close();
+                table.ajax.reload(null, false);
+                swToast(res.message || 'Lead converted.', 'success');
+            },
+            error: function (xhr) {
+                Swal.close();
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Convert failed',
+                    text: xhr.responseJSON?.message || 'Failed to convert.'
                 });
             }
         });

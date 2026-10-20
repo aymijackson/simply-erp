@@ -93,11 +93,15 @@ class SupportTicketsController extends BaseController
                     ? '<button class="btn btn-sm btn-info edit-ticket" data-record="'.$record.'">Edit</button>'
                     : '';
 
+                $btnResolve = ($t->status !== 'resolved' && auth()->user()->can('crm.support_tickets.update'))
+                    ? '<button class="btn btn-sm btn-success resolve-ticket" data-id="'.$t->id.'">Resolve</button>'
+                    : '';
+
                 $btnDel = auth()->user()->can('crm.support_tickets.delete')
                     ? '<button class="btn btn-sm btn-danger delete-ticket" data-id="'.$t->id.'">Delete</button>'
                     : '';
 
-                return trim($btnView.' '.$btnEdit.' '.$btnDel);
+                return trim($btnView.' '.$btnEdit.' '.$btnResolve.' '.$btnDel);
             })
 
             ->rawColumns(['checkbox','actions'])
@@ -163,6 +167,77 @@ class SupportTicketsController extends BaseController
         );
 
         return response()->json(['message' => 'Ticket updated successfully.']);
+    }
+
+    /**
+     * Dedicated resolve endpoint - status is already settable via
+     * update(), this just tags the transition with its own audit action
+     * (not generic "updated"), stamps resolved_at, and notifies the
+     * assignee.
+     */
+    public function resolve(SupportTicket $ticket)
+    {
+        $this->authorizeCompany($ticket);
+
+        if ($ticket->status === 'resolved') {
+            return response()->json(['message' => 'Ticket is already resolved.'], 422);
+        }
+
+        $beforeStatus = $ticket->status;
+
+        $ticket->update([
+            'status' => 'resolved',
+            'resolved_at' => now(),
+        ]);
+
+        $this->audit(
+            module: 'crm',
+            action: 'support_tickets.resolved',
+            description: 'Resolved support ticket: '.$ticket->ticket_no,
+            subject: $ticket,
+            meta: ['before_status' => $beforeStatus, 'after_status' => 'resolved']
+        );
+
+        $this->notifyAssignee($ticket, 'Support ticket resolved', "Ticket {$ticket->ticket_no} has been resolved.");
+
+        return response()->json(['message' => 'Ticket resolved successfully.']);
+    }
+
+    /**
+     * Tells the ticket's assignee (an Employee) when it's resolved - only
+     * when they have a linked login, skipped when the actor is that
+     * employee's own user account.
+     */
+    private function notifyAssignee(SupportTicket $ticket, string $title, string $message): void
+    {
+        if (empty($ticket->assigned_to)) {
+            return;
+        }
+
+        $assignee = Employee::find($ticket->assigned_to);
+        if (!$assignee || !$assignee->user_id || (int) $assignee->user_id === (int) auth()->id()) {
+            return;
+        }
+
+        $user = $assignee->user;
+        if (!$user) {
+            return;
+        }
+
+        \App\Services\EventNotifier::notify([[
+            'email' => $user->email,
+            'name' => $user->name,
+            'user_id' => $user->id,
+        ]], [
+            'subject' => $title,
+            'heading' => $title,
+            'title' => $title,
+            'message' => $message,
+            'lines' => ['Ticket' => $ticket->ticket_no, 'Subject' => $ticket->subject],
+            'type' => 'crm',
+            'reference_type' => 'support_ticket',
+            'reference_id' => $ticket->id,
+        ]);
     }
 
     public function destroy(SupportTicket $ticket)

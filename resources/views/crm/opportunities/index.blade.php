@@ -213,6 +213,8 @@
         datatable:  @json(route('admin.crm.opportunities.datatable')),
         store:      @json(route('admin.crm.opportunities.store')),
         update:     @json(route('admin.crm.opportunities.update', ['opportunity' => '__ID__'])),
+        markWon:    @json(route('admin.crm.opportunities.mark_won', ['opportunity' => '__ID__'])),
+        markLost:   @json(route('admin.crm.opportunities.mark_lost', ['opportunity' => '__ID__'])),
         destroy:    @json(route('admin.crm.opportunities.destroy', ['opportunity' => '__ID__'])),
         bulkDel:    @json(route('admin.crm.opportunities.bulk_delete')),
 
@@ -410,6 +412,40 @@
                 swalToast(xhr.responseJSON?.message || 'Something went wrong.', 'error');
             }
         });
+    });
+
+    // Mark won/lost (SweetAlert)
+    function markStage(id, routeTpl, label) {
+        Swal.fire({
+            title: `Mark this opportunity as ${label}?`,
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: `Yes, mark ${label}`,
+            cancelButtonText: 'Cancel',
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+
+            $.ajax({
+                url: urlWithId(routeTpl, id),
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf },
+                success: function (res) {
+                    table.ajax.reload(null, false);
+                    swalToast(res.message || `Opportunity marked as ${label}.`, 'success');
+                },
+                error: function (xhr) {
+                    swalToast(xhr.responseJSON?.message || `Failed to mark as ${label}.`, 'error');
+                }
+            });
+        });
+    }
+
+    $(document).on('click', '.mark-won-opportunity', function () {
+        markStage($(this).data('id'), routes.markWon, 'won');
+    });
+
+    $(document).on('click', '.mark-lost-opportunity', function () {
+        markStage($(this).data('id'), routes.markLost, 'lost');
     });
 
     // Delete single (SweetAlert)

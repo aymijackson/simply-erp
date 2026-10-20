@@ -72,10 +72,23 @@ class OpportunityController extends BaseController
                 ];
                 $record = htmlspecialchars(json_encode($payload), ENT_QUOTES, 'UTF-8');
 
+                $stageBtns = '';
+                if (!in_array($o->stage, ['won', 'lost'], true)) {
+                    $stageBtns = '
+                        <button class="btn btn-sm btn-success mark-won-opportunity" data-id="'.$o->id.'" title="Mark Won">
+                            <i class="fas fa-check"></i>
+                        </button>
+                        <button class="btn btn-sm btn-warning mark-lost-opportunity" data-id="'.$o->id.'" title="Mark Lost">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    ';
+                }
+
                 return '
                     <button class="btn btn-sm btn-info edit-opportunity" data-record="'.$record.'">
                         <i class="fas fa-edit"></i>
                     </button>
+                    '.$stageBtns.'
                     <button class="btn btn-sm btn-danger delete-opportunity" data-id="'.$o->id.'">
                         <i class="fas fa-trash"></i>
                     </button>
@@ -183,6 +196,82 @@ class OpportunityController extends BaseController
         );
 
         return response()->json(['message' => 'Opportunity updated successfully', 'data' => $opportunity]);
+    }
+
+    /**
+     * Dedicated won/lost endpoints - stage is already settable via
+     * update(), these just tag the transition with its own audit action
+     * (not generic "updated") and notify the owner.
+     */
+    public function markWon($id)
+    {
+        return $this->markStage($id, 'won', 'Opportunity won', 'Opportunity marked as won.');
+    }
+
+    public function markLost($id)
+    {
+        return $this->markStage($id, 'lost', 'Opportunity lost', 'Opportunity marked as lost.');
+    }
+
+    private function markStage($id, string $stage, string $notifyTitle, string $message)
+    {
+        $opportunity = Opportunity::findOrFail($id);
+
+        if ($opportunity->stage === $stage) {
+            return response()->json(['message' => "Opportunity is already {$stage}."], 422);
+        }
+
+        $beforeStage = $opportunity->stage;
+        $opportunity->update(['stage' => $stage]);
+
+        $this->audit(
+            module: 'crm.opportunities',
+            action: $stage,
+            description: 'Marked opportunity '.($opportunity->title ? "\"{$opportunity->title}\"" : '#'.$opportunity->id)." as {$stage}.",
+            subject: $opportunity,
+            meta: ['before_stage' => $beforeStage, 'after_stage' => $stage]
+        );
+
+        $this->notifyOwner($opportunity, $notifyTitle, $message);
+
+        return response()->json(['message' => "Opportunity marked as {$stage}.", 'data' => $opportunity->fresh()]);
+    }
+
+    /**
+     * Tells the opportunity's owner (an Employee) when it's marked won/
+     * lost - only when they have a linked login, skipped when the actor
+     * is that employee's own user account.
+     */
+    private function notifyOwner(Opportunity $opportunity, string $title, string $message): void
+    {
+        if (empty($opportunity->owner_id)) {
+            return;
+        }
+
+        $owner = Employee::find($opportunity->owner_id);
+        if (!$owner || !$owner->user_id || (int) $owner->user_id === (int) auth()->id()) {
+            return;
+        }
+
+        $user = $owner->user;
+        if (!$user) {
+            return;
+        }
+
+        \App\Services\EventNotifier::notify([[
+            'email' => $user->email,
+            'name' => $user->name,
+            'user_id' => $user->id,
+        ]], [
+            'subject' => $title,
+            'heading' => $title,
+            'title' => $title,
+            'message' => $message,
+            'lines' => ['Opportunity' => $opportunity->title],
+            'type' => 'crm',
+            'reference_type' => 'opportunity',
+            'reference_id' => $opportunity->id,
+        ]);
     }
 
     public function destroy($id)

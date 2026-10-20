@@ -20,6 +20,7 @@ class SupportTicket extends Model
         'customer_id',
         'assigned_to',   // employee_id (nullable)
         'created_by',    // employee_id
+        'resolved_at',
     ];
     
     protected static function booted()

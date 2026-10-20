@@ -2633,7 +2633,11 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                 Route::put('/{lead}', [LeadController::class, 'update'])
                     ->middleware('permission:crm.leads.edit')
                     ->name('update');
-            
+
+                Route::post('/{lead}/convert', [LeadController::class, 'convert'])
+                    ->middleware('permission:crm.leads.edit')
+                    ->name('convert');
+
                 Route::delete('/{lead}', [LeadController::class, 'destroy'])
                     ->middleware('permission:crm.leads.delete')
                     ->name('destroy');
@@ -2731,6 +2735,8 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             
                 Route::post('opportunities',           [OpportunityController::class, 'store'])->middleware('permission:crm.opportunities.create')->name('store');
                 Route::put('/{opportunity}',[OpportunityController::class, 'update'])->middleware('permission:crm.opportunities.update')->name('update');
+                Route::post('/{opportunity}/mark-won',[OpportunityController::class, 'markWon'])->middleware('permission:crm.opportunities.update')->name('mark_won');
+                Route::post('/{opportunity}/mark-lost',[OpportunityController::class, 'markLost'])->middleware('permission:crm.opportunities.update')->name('mark_lost');
             
                 Route::delete('/{opportunity}',[OpportunityController::class, 'destroy'])->middleware('permission:crm.opportunities.delete')->name('destroy');
                 Route::post('/bulk-delete',[OpportunityController::class, 'bulkDelete'])->middleware('permission:crm.opportunities.delete')->name('bulk_delete');     
@@ -2789,7 +2795,11 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                 Route::put('/{ticket}', [SupportTicketsController::class, 'update'])
                     ->name('update')
                     ->middleware('permission:crm.support_tickets.update');
-            
+
+                Route::post('/{ticket}/resolve', [SupportTicketsController::class, 'resolve'])
+                    ->name('resolve')
+                    ->middleware('permission:crm.support_tickets.update');
+
                 Route::delete('/{ticket}', [SupportTicketsController::class, 'destroy'])
                     ->name('destroy')
                     ->middleware('permission:crm.support_tickets.delete');
