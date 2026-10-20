@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Yajra\DataTables\Facades\DataTables;
 
-class StoreShelfController extends Controller
+class StoreShelfController extends BaseController
 {
     public function __construct()
     {
@@ -95,6 +95,8 @@ class StoreShelfController extends Controller
             'description' => $request->description,
         ]);
 
+        $this->audit('inventory.store_shelves', 'created', "Shelf '{$shelf->code}' created.", $shelf);
+
         return response()->json([
             'message' => 'Shelf created successfully.',
             'data' => $shelf
@@ -152,6 +154,8 @@ class StoreShelfController extends Controller
             'description' => $request->description,
         ]);
 
+        $this->audit('inventory.store_shelves', 'updated', "Shelf '{$shelf->code}' updated.", $shelf);
+
         return response()->json([
             'message' => 'Shelf updated successfully.',
             'data' => $shelf
@@ -161,6 +165,9 @@ class StoreShelfController extends Controller
     public function destroy($id)
     {
         $shelf = StoreShelf::findOrFail($id);
+
+        $this->audit('inventory.store_shelves', 'deleted', "Shelf '{$shelf->code}' deleted.", $shelf);
+
         $shelf->delete();
 
         return response()->json([
@@ -179,6 +186,8 @@ class StoreShelfController extends Controller
         }
 
         StoreShelf::whereIn('id', $ids)->delete();
+
+        $this->audit('inventory.store_shelves', 'bulk_deleted', count($ids) . ' shelf/shelves deleted.', null, ['ids' => $ids]);
 
         return response()->json([
             'message' => 'Selected shelves deleted successfully.'
