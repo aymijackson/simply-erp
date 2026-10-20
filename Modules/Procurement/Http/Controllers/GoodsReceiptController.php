@@ -2,10 +2,12 @@
 
 namespace Modules\Procurement\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use App\Models\Location;
 use App\Models\LocationStore;
 use App\Models\Supplier;
+use App\Models\User;
+use App\Services\EventNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +23,7 @@ use Modules\Procurement\Models\PurchaseOrder;
 use Modules\Procurement\Models\PurchaseOrderLine;
 use Yajra\DataTables\Facades\DataTables;
 
-class GoodsReceiptController extends Controller
+class GoodsReceiptController extends BaseController
 {
     private const GRN_STATUS_DRAFT     = 'draft';
     private const GRN_STATUS_APPROVED  = 'approved';
@@ -335,6 +337,8 @@ class GoodsReceiptController extends Controller
 
             DB::commit();
 
+            $this->audit('procurement.goods_receipts', 'created', "Goods receipt {$grn->grn_no} created.", $grn);
+
             return response()->json([
                 'message' => 'Goods receipt saved successfully.',
                 'id'      => $grn->id,
@@ -514,6 +518,8 @@ class GoodsReceiptController extends Controller
 
             DB::commit();
 
+            $this->audit('procurement.goods_receipts', 'updated', "Goods receipt {$grn->grn_no} updated.", $grn);
+
             return response()->json([
                 'message' => 'Goods receipt updated successfully.',
             ]);
@@ -535,6 +541,8 @@ class GoodsReceiptController extends Controller
                 'message' => 'Only draft goods receipts can be deleted.',
             ], 422);
         }
+
+        $this->audit('procurement.goods_receipts', 'deleted', "Goods receipt {$grn->grn_no} deleted.", $grn);
 
         $grn->delete();
 
@@ -566,6 +574,8 @@ class GoodsReceiptController extends Controller
         $grn->approved_at = now();
         $grn->updated_by = Auth::id();
         $grn->save();
+
+        $this->audit('procurement.goods_receipts', 'approved', "Goods receipt {$grn->grn_no} approved.", $grn);
 
         return response()->json([
             'message' => 'Goods receipt approved successfully.',
@@ -685,6 +695,9 @@ class GoodsReceiptController extends Controller
 
             DB::commit();
 
+            $this->audit('procurement.goods_receipts', 'posted', "Goods receipt {$grn->grn_no} posted.", $grn);
+            $this->notifyCreator($grn, 'Goods receipt posted', "Goods receipt {$grn->grn_no} has been posted into stock.");
+
             return response()->json([
                 'message' => 'Goods receipt posted successfully.',
             ]);
@@ -713,6 +726,9 @@ class GoodsReceiptController extends Controller
         $grn->cancelled_at = now();
         $grn->updated_by = Auth::id();
         $grn->save();
+
+        $this->audit('procurement.goods_receipts', 'cancelled', "Goods receipt {$grn->grn_no} cancelled.", $grn);
+        $this->notifyCreator($grn, 'Goods receipt cancelled', "Goods receipt {$grn->grn_no} has been cancelled.");
 
         return response()->json([
             'message' => 'Goods receipt cancelled successfully.',
@@ -977,5 +993,38 @@ class GoodsReceiptController extends Controller
         if (($accepted + $rejected + $damaged) > ($received + 0.0001)) {
             throw new \Exception('Accepted + Rejected + Damaged cannot exceed Received Qty.');
         }
+    }
+
+    /**
+     * Tells whoever logged the receipt when someone else posts/cancels it -
+     * skipped when the actor is the creator themselves.
+     */
+    protected function notifyCreator(GoodsReceipt $grn, string $title, string $message): void
+    {
+        if (empty($grn->created_by) || (int) $grn->created_by === (int) Auth::id()) {
+            return;
+        }
+
+        $creator = User::find($grn->created_by);
+        if (!$creator) {
+            return;
+        }
+
+        EventNotifier::notify([[
+            'email' => $creator->email,
+            'name' => $creator->name,
+            'user_id' => $creator->id,
+        ]], [
+            'subject' => $title,
+            'heading' => $title,
+            'title' => $title,
+            'message' => $message,
+            'lines' => ['Goods Receipt' => $grn->grn_no],
+            'view_url' => url('/admin/procurement/goods-receipts/' . $grn->id),
+            'view_label' => 'View Goods Receipt',
+            'type' => 'procurement',
+            'reference_type' => 'goods_receipt',
+            'reference_id' => $grn->id,
+        ]);
     }
 }

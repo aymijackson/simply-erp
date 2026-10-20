@@ -2,13 +2,13 @@
 
 namespace Modules\Sales\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Modules\Sales\Models\SalesQuoteTemplate;
 use Yajra\DataTables\Facades\DataTables;
 
-class SalesQuoteTemplateController extends Controller
+class SalesQuoteTemplateController extends BaseController
 {
     public function index()
     {
@@ -48,6 +48,8 @@ class SalesQuoteTemplateController extends Controller
             return $tpl;
         });
 
+        $this->audit('sales.quote_templates', 'created', "Quote template '{$template->name}' created.", $template);
+
         return redirect()->route('admin.sales.quote-templates.index')
             ->with('success', 'Quote template created.');
     }
@@ -75,6 +77,8 @@ class SalesQuoteTemplateController extends Controller
             $this->saveSectionsAndLines($template, $data);
         });
 
+        $this->audit('sales.quote_templates', 'updated', "Quote template '{$template->name}' updated.", $template);
+
         return redirect()->route('admin.sales.quote-templates.index')
             ->with('success', 'Quote template updated.');
     }
@@ -82,6 +86,9 @@ class SalesQuoteTemplateController extends Controller
     public function destroy(Request $request, SalesQuoteTemplate $template)
     {
         abort_unless(in_array((int) $template->company_id, current_company_ids(), true), 404);
+
+        $this->audit('sales.quote_templates', 'deleted', "Quote template '{$template->name}' deleted.", $template);
+
         $template->delete();
 
         return response()->json(['message' => 'Template deleted.']);

@@ -2,13 +2,13 @@
 
 namespace Modules\Procurement\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Modules\Procurement\Services\BudgetService;
 
-class DepartmentBudgetController extends Controller
+class DepartmentBudgetController extends BaseController
 {
     public function index()
     {
@@ -108,6 +108,8 @@ class DepartmentBudgetController extends Controller
             'updated_at' => now(),
         ]);
 
+        $this->audit('procurement.department_budgets', 'created', "Department budget created for department #{$data['department_id']} FY{$data['fiscal_year']}.", null, ['budget_id' => $id]);
+
         return response()->json(['message' => 'Department budget created.', 'id' => $id]);
     }
 
@@ -145,6 +147,8 @@ class DepartmentBudgetController extends Controller
                 'updated_at' => now(),
             ]);
 
+        $this->audit('procurement.department_budgets', 'updated', "Department budget #{$id} updated.", null, ['budget_id' => (int) $id]);
+
         return response()->json(['message' => 'Department budget updated.']);
     }
 
@@ -160,6 +164,8 @@ class DepartmentBudgetController extends Controller
         }
 
         DB::table('proc_department_budgets')->where('id', (int) $id)->delete();
+
+        $this->audit('procurement.department_budgets', 'deleted', "Department budget #{$id} deleted.", null, ['budget_id' => (int) $id]);
 
         return response()->json(['message' => 'Department budget deleted.']);
     }

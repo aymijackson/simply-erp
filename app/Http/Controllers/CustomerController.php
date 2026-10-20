@@ -366,6 +366,8 @@ class CustomerController extends Controller
             'updated_by' => auth()->id(),
         ]);
 
+        $this->audit('contact.created', "Added contact '{$contact->full_name}' to customer {$customer->name}.", $customer, ['contact_id' => $contact->id]);
+
         return response()->json(['message' => 'Contact saved.', 'contact' => $contact]);
     }
 
@@ -392,6 +394,8 @@ class CustomerController extends Controller
 
         $contact->update([...$validated, 'updated_by' => auth()->id()]);
 
+        $this->audit('contact.updated', "Updated contact '{$contact->full_name}' on customer {$customer->name}.", $customer, ['contact_id' => $contact->id]);
+
         return response()->json(['message' => 'Contact updated.']);
     }
 
@@ -399,6 +403,9 @@ class CustomerController extends Controller
     {
         $this->authorizeCompany($customer);
         abort_unless($contact->customer_id === $customer->id, 403);
+
+        $this->audit('contact.deleted', "Deleted contact '{$contact->full_name}' from customer {$customer->name}.", $customer, ['contact_id' => $contact->id]);
+
         $contact->delete();
 
         return response()->json(['message' => 'Contact deleted.']);
@@ -460,6 +467,8 @@ class CustomerController extends Controller
             'updated_by' => auth()->id(),
         ]);
 
+        $this->audit('address.created', "Added a {$address->type} address to customer {$customer->name}.", $customer, ['address_id' => $address->id]);
+
         return response()->json(['message' => 'Address saved.', 'address' => $address]);
     }
 
@@ -488,6 +497,8 @@ class CustomerController extends Controller
 
         $address->update([...$validated, 'updated_by' => auth()->id()]);
 
+        $this->audit('address.updated', "Updated a {$address->type} address on customer {$customer->name}.", $customer, ['address_id' => $address->id]);
+
         return response()->json(['message' => 'Address updated.']);
     }
 
@@ -495,6 +506,9 @@ class CustomerController extends Controller
     {
         $this->authorizeCompany($customer);
         abort_unless($address->customer_id === $customer->id, 403);
+
+        $this->audit('address.deleted', "Deleted a {$address->type} address from customer {$customer->name}.", $customer, ['address_id' => $address->id]);
+
         $address->delete();
 
         return response()->json(['message' => 'Address deleted.']);
@@ -564,6 +578,8 @@ class CustomerController extends Controller
             'updated_by' => auth()->id(),
         ]);
 
+        $this->audit('site.created', "Added site '{$site->location}' to customer {$customer->name}.", $customer, ['site_id' => $site->id]);
+
         return response()->json(['message' => 'Site saved.', 'site' => $site]);
     }
 
@@ -587,6 +603,8 @@ class CustomerController extends Controller
 
         $site->update([...$validated, 'updated_by' => auth()->id()]);
 
+        $this->audit('site.updated', "Updated site '{$site->location}' on customer {$customer->name}.", $customer, ['site_id' => $site->id]);
+
         return response()->json(['message' => 'Site updated.']);
     }
 
@@ -594,6 +612,9 @@ class CustomerController extends Controller
     {
         $this->authorizeCompany($customer);
         abort_unless($site->customer_id === $customer->id, 403);
+
+        $this->audit('site.deleted', "Deleted site '{$site->location}' from customer {$customer->name}.", $customer, ['site_id' => $site->id]);
+
         $site->delete();
 
         return response()->json(['message' => 'Site deleted.']);

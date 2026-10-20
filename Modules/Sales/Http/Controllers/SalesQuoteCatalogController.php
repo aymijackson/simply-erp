@@ -2,13 +2,13 @@
 
 namespace Modules\Sales\Http\Controllers;
 
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Storage;
 use Modules\Sales\Models\SalesQuoteCatalogItem;
 use Yajra\DataTables\Facades\DataTables;
 
-class SalesQuoteCatalogController extends Controller
+class SalesQuoteCatalogController extends BaseController
 {
     public function index()
     {
@@ -84,7 +84,10 @@ class SalesQuoteCatalogController extends Controller
         }
         unset($data['image']);
 
-        SalesQuoteCatalogItem::create($data);
+        $item = SalesQuoteCatalogItem::create($data);
+
+        $this->audit('sales.quote_catalog', 'created', "Catalog item '{$item->description}' created.", $item);
+
         return response()->json(['message' => 'Catalog item added']);
     }
 
@@ -119,6 +122,8 @@ class SalesQuoteCatalogController extends Controller
             Storage::disk('uploads')->delete($oldImagePath);
         }
 
+        $this->audit('sales.quote_catalog', 'updated', "Catalog item '{$catalog_item->description}' updated.", $catalog_item);
+
         return response()->json(['message' => 'Catalog item updated']);
     }
 
@@ -129,6 +134,8 @@ class SalesQuoteCatalogController extends Controller
         if ($catalog_item->image_path) {
             Storage::disk('uploads')->delete($catalog_item->image_path);
         }
+
+        $this->audit('sales.quote_catalog', 'deleted', "Catalog item '{$catalog_item->description}' deleted.", $catalog_item);
 
         $catalog_item->delete();
         return response()->json(['message' => 'Deleted']);

@@ -2,7 +2,7 @@
 
 namespace Modules\Sales\Http\Controllers;
 
-use Illuminate\Routing\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Sales\Models\PricingRule;
@@ -19,7 +19,7 @@ use Yajra\DataTables\Facades\DataTables;
  * toggleActive              sales.pricing_rules.edit
  * ────────────────────────────────────────────────────────────────────────────
  */
-class PricingRuleController extends Controller
+class PricingRuleController extends BaseController
 {
     public function __construct()
     {
@@ -84,6 +84,8 @@ class PricingRuleController extends Controller
             'updated_by' => auth()->id(),
         ]);
 
+        $this->audit('sales.pricing_rules', 'created', "Pricing rule '{$rule->name}' created.", $rule);
+
         return response()->json(['message' => 'Rule created.', 'rule' => $rule], 201);
     }
 
@@ -94,12 +96,17 @@ class PricingRuleController extends Controller
         $validated = $request->validate($this->rules());
         $pricingRule->update([...$validated, 'updated_by' => auth()->id()]);
 
+        $this->audit('sales.pricing_rules', 'updated', "Pricing rule '{$pricingRule->name}' updated.", $pricingRule);
+
         return response()->json(['message' => 'Rule updated.']);
     }
 
     public function destroy(PricingRule $pricingRule)
     {
         $this->authorizeCompany($pricingRule);
+
+        $this->audit('sales.pricing_rules', 'deleted', "Pricing rule '{$pricingRule->name}' deleted.", $pricingRule);
+
         $pricingRule->delete();
         return response()->json(['message' => 'Rule deleted.']);
     }
@@ -108,6 +115,9 @@ class PricingRuleController extends Controller
     {
         $request->validate(['ids' => ['required', 'array'], 'ids.*' => 'integer']);
         $count = PricingRule::whereIn('id', $request->ids)->whereIn('company_id', current_company_ids())->delete();
+
+        $this->audit('sales.pricing_rules', 'bulk_deleted', "{$count} pricing rule(s) deleted.", null, ['ids' => $request->ids]);
+
         return response()->json(['message' => "{$count} rule(s) deleted."]);
     }
 
@@ -119,6 +129,8 @@ class PricingRuleController extends Controller
             'is_active'  => ! $pricingRule->is_active,
             'updated_by' => auth()->id(),
         ]);
+
+        $this->audit('sales.pricing_rules', 'toggled_active', "Pricing rule '{$pricingRule->name}' " . ($pricingRule->is_active ? 'activated' : 'deactivated') . '.', $pricingRule);
 
         return response()->json([
             'message'   => 'Status updated.',

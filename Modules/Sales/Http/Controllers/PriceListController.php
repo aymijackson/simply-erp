@@ -2,7 +2,7 @@
 
 namespace Modules\Sales\Http\Controllers;
 
-use Illuminate\Routing\Controller;
+use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Sales\Models\PriceList;
@@ -31,7 +31,7 @@ use Yajra\DataTables\Facades\DataTables;
  * ────────────────────────────────────────────────────────────────────────────
  * @see database/sql/price_list_permissions.sql
  */
-class PriceListController extends Controller
+class PriceListController extends BaseController
 {
     public function __construct(protected PricingService $pricing)
     {
@@ -129,6 +129,8 @@ class PriceListController extends Controller
             'updated_by' => auth()->id(),
         ]);
 
+        $this->audit('sales.price_lists', 'created', "Price list '{$priceList->name}' created.", $priceList);
+
         return response()->json([
             'message'    => 'Price list created.',
             'price_list' => $priceList,
@@ -163,6 +165,8 @@ class PriceListController extends Controller
 
         $priceList->update([...$validated, 'updated_by' => auth()->id()]);
 
+        $this->audit('sales.price_lists', 'updated', "Price list '{$priceList->name}' updated.", $priceList);
+
         return response()->json(['message' => 'Price list updated.']);
     }
 
@@ -171,6 +175,8 @@ class PriceListController extends Controller
     public function destroy(PriceList $priceList)
     {
         $this->authorizeCompany($priceList);
+
+        $this->audit('sales.price_lists', 'deleted', "Price list '{$priceList->name}' deleted.", $priceList);
 
         $priceList->items()->delete();
         $priceList->delete();
@@ -186,6 +192,8 @@ class PriceListController extends Controller
         $count = $ids->count();
         PriceListItem::whereIn('price_list_id', $ids)->delete();
         PriceList::whereIn('id', $ids)->delete();
+
+        $this->audit('sales.price_lists', 'bulk_deleted', "{$count} price list(s) deleted.", null, ['ids' => $ids->values()->all()]);
 
         return response()->json(['message' => "{$count} price list(s) deleted."]);
     }
@@ -235,6 +243,8 @@ class PriceListController extends Controller
             ]
         );
 
+        $this->audit('sales.price_lists', 'item_saved', "Price list '{$priceList->name}' item saved.", $priceList, ['item_id' => $item->id]);
+
         return response()->json(['message' => 'Item saved.', 'item' => $item], 201);
     }
 
@@ -250,6 +260,8 @@ class PriceListController extends Controller
 
         $item->update([...$validated, 'updated_by' => auth()->id()]);
 
+        $this->audit('sales.price_lists', 'item_updated', "Price list '{$priceList->name}' item #{$item->id} updated.", $priceList);
+
         return response()->json(['message' => 'Item updated.']);
     }
 
@@ -257,6 +269,9 @@ class PriceListController extends Controller
     {
         $this->authorizeCompany($priceList);
         abort_unless((int) $item->price_list_id === (int) $priceList->id, 403);
+
+        $this->audit('sales.price_lists', 'item_removed', "Price list '{$priceList->name}' item #{$item->id} removed.", $priceList);
+
         $item->delete();
 
         return response()->json(['message' => 'Item removed.']);
