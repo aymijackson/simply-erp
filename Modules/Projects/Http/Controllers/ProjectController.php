@@ -28,8 +28,8 @@ class ProjectController extends Controller
     public function datatable(Request $request)
     {
         $query = Project::query()
-            ->with(['client:id,name', 'projectManager:id,name', 'location:id,name', 'company:id,name', 'members:id,name'])
-            ->whereIn('company_id', current_company_ids())
+            ->with(['client:id,name', 'projectManager:id,name', 'location:id,name', 'company:id,name', 'members:id,name', 'companies:id,name'])
+            ->visibleToCompanies(current_company_ids())
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('id', $visibleIds))
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
             ->when($request->filled('priority'), fn($q) => $q->where('priority', $request->priority))
@@ -81,6 +81,8 @@ class ProjectController extends Controller
                 'project_name'       => $row->project_name,
                 'company_id'         => $row->company_id,
                 'company_label'      => $row->company->name ?? null,
+                'company_ids'        => $row->companies->pluck('id'),
+                'company_labels'     => $row->companies->pluck('name'),
                 'client_id'          => $row->client_id,
                 'client_label'       => $row->client->name ?? null,
                 'location_id'        => $row->location_id,
@@ -151,7 +153,8 @@ class ProjectController extends Controller
             'quotes' => fn ($q) => $q->latest(),
             'documentLinks.document',
             'members:id,name',
-        ])->whereIn('company_id', current_company_ids())
+            'companies:id,name',
+        ])->visibleToCompanies(current_company_ids())
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('id', $visibleIds))
             ->findOrFail($id);
 
@@ -160,7 +163,7 @@ class ProjectController extends Controller
 
     public function analytics($id)
     {
-        $project = Project::whereIn('company_id', current_company_ids())
+        $project = Project::visibleToCompanies(current_company_ids())
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('id', $visibleIds))
             ->findOrFail($id);
 
@@ -234,6 +237,7 @@ class ProjectController extends Controller
         ]);
 
         $project->members()->sync($data['member_ids'] ?? []);
+        $project->companies()->sync(array_unique([$project->company_id, ...($data['company_ids'] ?? [])]));
 
         return response()->json([
             'message' => 'Project created successfully.',
@@ -243,7 +247,7 @@ class ProjectController extends Controller
 
     public function update(Request $request, $id)
     {
-        $project = Project::whereIn('company_id', current_company_ids())
+        $project = Project::visibleToCompanies(current_company_ids())
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('id', $visibleIds))
             ->findOrFail($id);
 
@@ -268,6 +272,7 @@ class ProjectController extends Controller
         ]);
 
         $project->members()->sync($data['member_ids'] ?? []);
+        $project->companies()->sync(array_unique([$project->company_id, ...($data['company_ids'] ?? [])]));
 
         return response()->json([
             'message' => 'Project updated successfully.',
@@ -276,7 +281,7 @@ class ProjectController extends Controller
 
     public function destroy($id)
     {
-        $project = Project::whereIn('company_id', current_company_ids())
+        $project = Project::visibleToCompanies(current_company_ids())
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('id', $visibleIds))
             ->findOrFail($id);
         $project->delete();
@@ -308,6 +313,7 @@ class ProjectController extends Controller
         $q = trim((string) $request->get('q', ''));
 
         $rows = User::query()
+            ->inCompanies(user_company_ids())
             ->when($q !== '', fn($query) => $query->where('name', 'like', "%{$q}%"))
             ->orderBy('name')
             ->limit(30)
@@ -344,6 +350,8 @@ class ProjectController extends Controller
             'project_code'       => ['nullable', 'string', 'max:50', 'unique:projects,project_code,' . ($id ?: 'NULL') . ',id,deleted_at,NULL'],
             'project_name'       => ['required', 'string', 'max:255'],
             'company_id'         => ['nullable', 'integer', \Illuminate\Validation\Rule::in(user_company_ids())],
+            'company_ids'        => ['nullable', 'array'],
+            'company_ids.*'      => ['integer', \Illuminate\Validation\Rule::in(user_company_ids())],
             'client_id'          => ['nullable', 'integer', 'exists:customers,id'],
             'location_id'        => ['nullable', 'integer', 'exists:locations,id'],
             'project_manager_id' => ['nullable', 'integer', 'exists:users,id'],

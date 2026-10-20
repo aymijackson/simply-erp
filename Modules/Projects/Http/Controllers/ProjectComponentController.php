@@ -12,7 +12,7 @@ class ProjectComponentController extends Controller
 {
     protected function authorizeCompany(ProjectComponent $component): void
     {
-        abort_unless(in_array((int) $component->company_id, current_company_ids(), true), 404);
+        abort_unless($component->project && $component->project->isVisibleToCurrentUser(), 404);
         $this->authorizeProjectVisibility($component->project_id);
     }
 
@@ -26,7 +26,7 @@ class ProjectComponentController extends Controller
     {
         $query = ProjectComponent::query()
             ->withCount(['tasks', 'costs'])
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
             ->orderBy('sort_order')
@@ -88,7 +88,7 @@ class ProjectComponentController extends Controller
         $projectId = $request->get('project_id');
 
         $rows = ProjectComponent::query()
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('project_id', $visibleIds))
             ->when($projectId, fn ($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
@@ -106,7 +106,7 @@ class ProjectComponentController extends Controller
      */
     public function sectionsPrefill(Project $project)
     {
-        abort_unless(in_array((int) $project->company_id, current_company_ids(), true), 404);
+        abort_unless($project->isVisibleToCurrentUser(), 404);
         $this->authorizeProjectVisibility($project->id);
 
         $sections = $project->components()
@@ -119,7 +119,7 @@ class ProjectComponentController extends Controller
     public function store(Request $request)
     {
         $project = Project::findOrFail($request->input('project_id'));
-        abort_unless(in_array((int) $project->company_id, current_company_ids(), true), 404);
+        abort_unless($project->isVisibleToCurrentUser(), 404);
         $this->authorizeProjectVisibility($project->id);
 
         $data = $this->validateComponent($request);

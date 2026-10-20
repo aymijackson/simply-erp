@@ -17,7 +17,7 @@ class ProjectTaskAnalyticsController extends BaseController
     protected function baseQuery(Request $r)
     {
         return ProjectTask::query()
-            ->whereIn('project_tasks.company_id', current_company_ids())
+            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('project_id', $visibleIds))
             ->when($r->filled('project_id'), fn ($q) => $q->where('project_id', $r->project_id))
             ->when($r->filled('status'), fn ($q) => $q->where('status', $r->status))
@@ -116,7 +116,7 @@ class ProjectTaskAnalyticsController extends BaseController
         $visibleIds = visible_project_ids();
 
         $checklistPassRate = \Modules\Projects\Models\ProjectTaskChecklist::query()
-            ->whereHas('task', fn ($t) => $t->whereIn('company_id', current_company_ids())
+            ->whereHas('task', fn ($t) => $t->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
                 ->when($visibleIds !== null, fn ($tq) => $tq->whereIn('project_id', $visibleIds)))
             ->with('items')
             ->get()
@@ -124,7 +124,7 @@ class ProjectTaskAnalyticsController extends BaseController
             ->map->count();
 
         $blockerAvgResolutionHours = \Modules\Projects\Models\ProjectTaskBlocker::query()
-            ->whereHas('task', fn ($t) => $t->whereIn('company_id', current_company_ids())
+            ->whereHas('task', fn ($t) => $t->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
                 ->when($visibleIds !== null, fn ($tq) => $tq->whereIn('project_id', $visibleIds)))
             ->whereNotNull('resolved_at')
             ->selectRaw('AVG(TIMESTAMPDIFF(HOUR, reported_at, resolved_at)) as v')

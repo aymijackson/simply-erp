@@ -25,7 +25,7 @@ class ProjectProfitabilityDashboardController extends Controller
         $term = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->whereIn('company_id', current_company_ids())
+            ->visibleToCompanies(current_company_ids())
             ->when(($visibleIds = visible_project_ids()) !== null, fn($q) => $q->whereIn('id', $visibleIds))
             ->when($term !== '', function ($q) use ($term) {
                 $q->where(function ($sub) use ($term) {
@@ -59,15 +59,20 @@ class ProjectProfitabilityDashboardController extends Controller
         $visibleIds = visible_project_ids();
 
         $project = Project::query()
-            ->whereIn('company_id', current_company_ids())
+            ->visibleToCompanies(current_company_ids())
             ->when($visibleIds !== null, fn($q) => $q->whereIn('id', $visibleIds))
             ->where('id', $projectId)
             ->firstOrFail();
 
-        $companyId = $project->company_id;
+        // Every company that can legitimately own child rows for this
+        // project (the owner + any collaborators) - not just the single
+        // primary company_id, since ProjectBudget/Cost/Timesheet rows can
+        // be stamped with current_company_id() (the creator's session
+        // company) which may be any of the project's companies.
+        $companyIds = $project->companyIds();
 
         $budget = ProjectBudget::query()
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', $companyIds)
             ->where('project_id', $projectId)
             ->whereIn('status', ['approved', 'revised', 'closed'])
             ->orderByDesc('version_no')
@@ -77,7 +82,7 @@ class ProjectProfitabilityDashboardController extends Controller
         $budgetAmount = (float) ($budget->total_budget_amount ?? 0);
 
         $costQuery = DB::table('project_costs')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', $companyIds)
             ->where('project_id', $projectId)
             ->whereNull('deleted_at')
             ->where('status', 'posted');
@@ -112,7 +117,7 @@ class ProjectProfitabilityDashboardController extends Controller
             })->values();
 
         $timesheetQuery = DB::table('project_timesheets')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', $companyIds)
             ->where('project_id', $projectId)
             ->whereNull('deleted_at');
 
@@ -132,7 +137,7 @@ class ProjectProfitabilityDashboardController extends Controller
         $billedRevenue = 0.00;
         if (SchemaHasTableAndColumn('sales_invoices', 'project_id') && SchemaHasTableAndColumn('sales_invoices', 'status')) {
             $invoiceQuery = DB::table('sales_invoices')
-                ->where('company_id', $companyId)
+                ->whereIn('company_id', $companyIds)
                 ->where('project_id', $projectId)
                 ->whereNull('deleted_at')
                 ->whereIn('status', ['posted', 'paid', 'part_paid']);
@@ -173,7 +178,7 @@ class ProjectProfitabilityDashboardController extends Controller
             : 0;
 
         $tasksBase = DB::table('project_tasks')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', $companyIds)
             ->where('project_id', $projectId)
             ->whereNull('deleted_at');
 
@@ -182,7 +187,7 @@ class ProjectProfitabilityDashboardController extends Controller
         $taskCompletionPercent = $totalTasks > 0 ? round(($completedTasks / $totalTasks) * 100, 2) : 0;
 
         $milestonesBase = DB::table('project_milestones')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', $companyIds)
             ->where('project_id', $projectId)
             ->whereNull('deleted_at');
 

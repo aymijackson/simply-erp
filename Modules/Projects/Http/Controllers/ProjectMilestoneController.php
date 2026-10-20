@@ -32,7 +32,7 @@ class ProjectMilestoneController extends Controller
                 'project:id,project_code,project_name',
                 'owner:id,name',
             ])
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
@@ -143,6 +143,7 @@ class ProjectMilestoneController extends Controller
         $companyId = current_company_id();
         $data = $this->validateMilestone($request);
 
+        abort_unless(Project::visibleToCompanies(current_company_ids())->where('id', $data['project_id'])->exists(), 404);
         $visibleIds = visible_project_ids();
         abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
@@ -174,10 +175,11 @@ class ProjectMilestoneController extends Controller
     public function update(Request $request, $id)
     {
         $visibleIds = visible_project_ids();
-        $milestone = ProjectMilestone::whereIn('company_id', current_company_ids())
+        $milestone = ProjectMilestone::whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->findOrFail($id);
         $data = $this->validateMilestone($request, $milestone->id);
+        abort_unless(Project::visibleToCompanies(current_company_ids())->where('id', $data['project_id'])->exists(), 404);
         abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
         $status = $data['status'];
@@ -210,7 +212,7 @@ class ProjectMilestoneController extends Controller
     public function destroy($id)
     {
         $visibleIds = visible_project_ids();
-        $milestone = ProjectMilestone::whereIn('company_id', current_company_ids())
+        $milestone = ProjectMilestone::whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->findOrFail($id);
         $milestone->delete();
@@ -225,7 +227,7 @@ class ProjectMilestoneController extends Controller
         $q = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->whereIn('company_id', current_company_ids())
+            ->visibleToCompanies(current_company_ids())
             ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('id', $visibleIds))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sub) use ($q) {
@@ -244,11 +246,16 @@ class ProjectMilestoneController extends Controller
         return response()->json(['results' => $rows]);
     }
 
+    /**
+     * Had NO company filter at all before this fix - any user from any
+     * company was selectable as a milestone owner.
+     */
     public function lookupOwners(Request $request)
     {
         $q = trim((string) $request->get('q', ''));
 
         $rows = User::query()
+            ->inCompanies(user_company_ids())
             ->when($q !== '', fn($query) => $query->where('name', 'like', "%{$q}%"))
             ->orderBy('name')
             ->limit(30)

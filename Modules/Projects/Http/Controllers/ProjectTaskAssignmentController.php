@@ -13,7 +13,7 @@ class ProjectTaskAssignmentController extends BaseController
 {
     protected function authorizeCompany(ProjectTask $task): void
     {
-        abort_unless(in_array((int) $task->company_id, current_company_ids(), true), 404);
+        abort_unless($task->project && $task->project->isVisibleToCurrentUser(), 404);
         $visibleIds = visible_project_ids();
         abort_unless($visibleIds === null || in_array((int) $task->project_id, $visibleIds, true), 404);
     }
@@ -30,7 +30,7 @@ class ProjectTaskAssignmentController extends BaseController
         $this->authorizeCompany($task);
 
         $data = $request->validate([
-            'user_id' => ['required', Rule::exists('users', 'id')->whereIn('company_id', user_company_ids())],
+            'user_id' => ['required', user_in_companies_rule($task->project->companyIds())],
             'role'    => ['nullable', 'in:assignee,reviewer'],
         ]);
 

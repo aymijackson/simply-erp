@@ -143,7 +143,7 @@ HTML;
         $q = (string) $r->input('q', '');
 
         $rows = \App\Models\User::query()
-            ->whereIn('company_id', user_company_ids())
+            ->inCompanies(user_company_ids())
             ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
             ->orderBy('name')
             ->limit(30)
@@ -169,7 +169,7 @@ HTML;
             'assignees'         => 'array',
             'assignees.*'       => 'integer|exists:employees,id',
             'supervisor_ids'    => 'array',
-            'supervisor_ids.*'  => ['integer', \Illuminate\Validation\Rule::exists('users', 'id')->whereIn('company_id', user_company_ids())],
+            'supervisor_ids.*'  => ['integer', user_in_companies_rule(user_company_ids())],
             'checklist'         => 'array',
             'checklist.*'       => 'string|max:255',
         ]);
@@ -234,7 +234,7 @@ HTML;
             'assignees'         => 'array',
             'assignees.*'       => 'integer|exists:employees,id',
             'supervisor_ids'    => 'array',
-            'supervisor_ids.*'  => ['integer', \Illuminate\Validation\Rule::exists('users', 'id')->whereIn('company_id', user_company_ids())],
+            'supervisor_ids.*'  => ['integer', user_in_companies_rule(user_company_ids())],
             'checklist'         => 'array',
             'checklist.*'       => 'string|max:255',
         ]);

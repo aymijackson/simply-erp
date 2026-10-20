@@ -299,6 +299,10 @@ $(document).on('click', '.btn-edit-project', function(){
         $('#company_id').val(project.company_id);
     }
 
+    if ($('#company_ids').length) {
+        $('#company_ids').val(project.company_ids || []);
+    }
+
     if (project.client_id && project.client_label) {
         setSelect2Value($('#client_id'), project.client_id, project.client_label);
     }

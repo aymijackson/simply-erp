@@ -35,7 +35,7 @@ class ProjectBudgetController extends Controller
 
         $query = ProjectBudget::query()
             ->with(['project:id,project_code,project_name'])
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
@@ -113,7 +113,7 @@ class ProjectBudgetController extends Controller
         })->values();
 
         $totalBudget = ProjectBudget::query()
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
@@ -136,7 +136,7 @@ class ProjectBudgetController extends Controller
     {
         $visibleIds = visible_project_ids();
 
-        $budget = ProjectBudget::whereIn('company_id', current_company_ids())
+        $budget = ProjectBudget::whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->findOrFail($budgetId);
 
@@ -172,6 +172,7 @@ class ProjectBudgetController extends Controller
         $companyId = current_company_id();
         $data = $this->validateBudget($request);
 
+        abort_unless(Project::visibleToCompanies(current_company_ids())->where('id', $data['project_id'])->exists(), 404);
         $visibleIds = visible_project_ids();
         abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
@@ -207,12 +208,13 @@ class ProjectBudgetController extends Controller
     public function update(Request $request, $id)
     {
         $visibleIds = visible_project_ids();
-        $budget = ProjectBudget::whereIn('company_id', current_company_ids())
+        $budget = ProjectBudget::whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->findOrFail($id);
         $companyId = $budget->company_id;
 
         $data = $this->validateBudget($request);
+        abort_unless(Project::visibleToCompanies(current_company_ids())->where('id', $data['project_id'])->exists(), 404);
         abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
         return DB::transaction(function () use ($companyId, $budget, $data) {
@@ -251,7 +253,7 @@ class ProjectBudgetController extends Controller
     public function destroy($id)
     {
         $visibleIds = visible_project_ids();
-        $budget = ProjectBudget::whereIn('company_id', current_company_ids())
+        $budget = ProjectBudget::whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->findOrFail($id);
         $companyId = $budget->company_id;
@@ -275,7 +277,7 @@ class ProjectBudgetController extends Controller
         $q = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->whereIn('company_id', current_company_ids())
+            ->visibleToCompanies(current_company_ids())
             ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('id', $visibleIds))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sub) use ($q) {
@@ -300,7 +302,7 @@ class ProjectBudgetController extends Controller
         $projectId = $request->get('project_id');
 
         $rows = ProjectTask::query()
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($qq) => $qq->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('task_name', 'like', "%{$q}%"))
@@ -321,7 +323,7 @@ class ProjectBudgetController extends Controller
         $projectId = $request->get('project_id');
 
         $rows = ProjectMilestone::query()
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($qq) => $qq->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('milestone_name', 'like', "%{$q}%"))

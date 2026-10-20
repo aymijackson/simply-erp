@@ -16,7 +16,7 @@ class ProjectTaskController extends BaseController
 {
     protected function authorizeCompany(ProjectTask $task): void
     {
-        abort_unless(in_array((int) $task->company_id, current_company_ids(), true), 404);
+        abort_unless($task->project && $task->project->isVisibleToCurrentUser(), 404);
         $visibleIds = visible_project_ids();
         abort_unless($visibleIds === null || in_array((int) $task->project_id, $visibleIds, true), 404);
     }
@@ -33,12 +33,12 @@ class ProjectTaskController extends BaseController
     {
         $presetProject = null;
         if ($request->filled('project_id')) {
-            $presetProject = Project::whereIn('company_id', current_company_ids())->find($request->project_id);
+            $presetProject = Project::visibleToCompanies(current_company_ids())->find($request->project_id);
         }
 
         $presetAssignee = null;
         if ($request->filled('assigned_to')) {
-            $presetAssignee = \App\Models\User::whereIn('company_id', user_company_ids())->find($request->assigned_to);
+            $presetAssignee = \App\Models\User::inCompanies(user_company_ids())->find($request->assigned_to);
         }
 
         return view('projects.tasks.index', [
@@ -59,7 +59,7 @@ class ProjectTaskController extends BaseController
                 'assignees:id,name',
                 'supervisors:id,name',
             ])
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
@@ -189,7 +189,7 @@ class ProjectTaskController extends BaseController
         $excludeId = $request->get('exclude_id');
 
         $rows = ProjectTask::query()
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn ($query) => $query->where('project_id', $projectId))
             ->when($excludeId, fn ($query) => $query->where('id', '!=', $excludeId))
@@ -237,7 +237,7 @@ class ProjectTaskController extends BaseController
     public function store(Request $request)
     {
         $project = Project::findOrFail($request->input('project_id'));
-        abort_unless(in_array((int) $project->company_id, current_company_ids(), true), 404);
+        abort_unless($project->isVisibleToCurrentUser(), 404);
         $visibleIds = visible_project_ids();
         abort_unless($visibleIds === null || in_array((int) $project->id, $visibleIds, true), 404);
 
@@ -484,7 +484,7 @@ class ProjectTaskController extends BaseController
         $q = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->whereIn('company_id', current_company_ids())
+            ->visibleToCompanies(current_company_ids())
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($query) => $query->whereIn('id', $visibleIds))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sub) use ($q) {
@@ -509,7 +509,7 @@ class ProjectTaskController extends BaseController
         $projectId = $request->get('project_id');
 
         $rows = ProjectTask::query()
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($qq) => $qq->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn ($query) => $query->where('project_id', $projectId))
             ->when($q !== '', function ($query) use ($q) {
@@ -529,12 +529,29 @@ class ProjectTaskController extends BaseController
         return response()->json(['results' => $rows]);
     }
 
+    /**
+     * When project_id is given, candidates are anyone belonging to ANY
+     * company that project is visible to (owner + collaborators) - not
+     * just the viewer's own companies, since a project handled by a
+     * company the viewer doesn't personally belong to should still let
+     * that company's people be assigned. Falls back to the viewer's own
+     * companies when no project context is given (e.g. the plain filter
+     * bar's "Assignee" field).
+     */
     public function lookupUsers(Request $request)
     {
         $q = trim((string) $request->get('q', ''));
 
+        $companyIds = user_company_ids();
+        if ($request->filled('project_id')) {
+            $project = Project::visibleToCompanies(current_company_ids())->find($request->project_id);
+            if ($project) {
+                $companyIds = $project->companyIds();
+            }
+        }
+
         $rows = User::query()
-            ->whereIn('company_id', user_company_ids())
+            ->inCompanies($companyIds)
             ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
             ->orderBy('name')
             ->limit(30)
@@ -653,7 +670,11 @@ class ProjectTaskController extends BaseController
 
     protected function validateTask(Request $request, ?Project $project, ?int $id = null): array
     {
-        $companyUserIds = user_company_ids();
+        // Validated against the TASK'S PROJECT's full company set (owner +
+        // collaborators), not just the viewer's own companies - a project
+        // handled by a company the viewer doesn't belong to should still
+        // accept that company's people as assignees/supervisors.
+        $companyIds = $project ? $project->companyIds() : user_company_ids();
 
         $data = Validator::make($request->all(), [
             'project_component_id'      => ['nullable', 'integer', Rule::exists('project_components', 'id')->where('project_id', $project?->id)],
@@ -662,9 +683,9 @@ class ProjectTaskController extends BaseController
             'task_name'                 => ['required', 'string', 'max:255'],
             'description'                => ['nullable', 'string'],
             'supervisor_ids'             => ['nullable', 'array'],
-            'supervisor_ids.*'           => ['integer', Rule::exists('users', 'id')->whereIn('company_id', $companyUserIds)],
+            'supervisor_ids.*'           => ['integer', user_in_companies_rule($companyIds)],
             'assignee_ids'               => ['nullable', 'array'],
-            'assignee_ids.*'             => ['integer', Rule::exists('users', 'id')->whereIn('company_id', $companyUserIds)],
+            'assignee_ids.*'             => ['integer', user_in_companies_rule($companyIds)],
             'status'                     => ['required', 'in:pending,in_progress,blocked,submitted_for_review,completed,cancelled'],
             'priority'                   => ['required', 'in:low,medium,high,critical'],
             'start_date'                 => ['nullable', 'date'],

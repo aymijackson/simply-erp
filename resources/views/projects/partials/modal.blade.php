@@ -57,6 +57,15 @@
                                 @endforeach
                             </select>
                         </div>
+
+                        <div class="col-md-12">
+                            <label class="text-muted small">Collaborating Companies <span class="text-muted">(other companies that also handle this project, besides the owning Company above)</span></label>
+                            <select class="form-control" id="company_ids" name="company_ids[]" multiple style="width:100%">
+                                @foreach($projectCompanies as $pc)
+                                    <option value="{{ $pc->id }}">{{ $pc->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
                         @endif
 
                         <div class="{{ $projectCompanies->count() > 1 ? 'col-md-3' : 'col-md-4' }}">

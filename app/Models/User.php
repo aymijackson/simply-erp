@@ -76,6 +76,21 @@ class User extends Authenticatable
         return $this->belongsToMany(\App\Models\Company::class)->withPivot('is_default')->withTimestamps();
     }
 
+    /**
+     * Matches a user if ANY of $companyIds is either their home company_id
+     * OR a company they've been granted via the companies() pivot. Replaces
+     * plain whereIn('company_id', ...) filters on USER candidate lists,
+     * which only ever checked the home column and silently excluded anyone
+     * granted a company only through the pivot.
+     */
+    public function scopeInCompanies($query, array $companyIds)
+    {
+        return $query->where(function ($q) use ($companyIds) {
+            $q->whereIn('company_id', $companyIds)
+              ->orWhereHas('companies', fn ($c) => $c->whereIn('companies.id', $companyIds));
+        });
+    }
+
 
     public function auditLogs()
     {

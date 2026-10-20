@@ -122,6 +122,44 @@ class Project extends Model
         return $this->belongsToMany(User::class, 'project_members', 'project_id', 'user_id')->withTimestamps();
     }
 
+    /** "Collaborating" companies, in addition to the owning company_id. */
+    public function companies()
+    {
+        return $this->belongsToMany(\App\Models\Company::class, 'project_companies', 'project_id', 'company_id')->withTimestamps();
+    }
+
+    /**
+     * Every company that can see/manage this project: the owning company_id
+     * plus whatever is synced to project_companies. store()/update() always
+     * sync the pivot to include company_id, so in practice this just reads
+     * the pivot - but falling back to [company_id] keeps old rows (synced
+     * before this feature existed) correct without a backfill migration.
+     */
+    public function companyIds(): array
+    {
+        $ids = $this->companies->pluck('id')->all();
+
+        return array_values(array_unique(array_filter([$this->company_id, ...$ids])));
+    }
+
+    public function isVisibleToCurrentUser(): bool
+    {
+        return (bool) array_intersect($this->companyIds(), current_company_ids());
+    }
+
+    /**
+     * Matches a project if ANY of its companies (owner or collaborator) is
+     * in $companyIds - replaces the old plain whereIn('company_id', ...)
+     * everywhere a project needs to be found visible to a set of companies.
+     */
+    public function scopeVisibleToCompanies($query, array $companyIds)
+    {
+        return $query->where(function ($q) use ($companyIds) {
+            $q->whereIn('company_id', $companyIds)
+              ->orWhereHas('companies', fn ($c) => $c->whereIn('companies.id', $companyIds));
+        });
+    }
+
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');

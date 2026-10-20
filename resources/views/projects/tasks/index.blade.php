@@ -408,8 +408,12 @@ $(function(){
     s2($('#project_component_id'), componentsUrl, 'Select component...', function(){
         return { project_id: $('#project_id').val() || '' };
     });
-    s2($('#supervisor_ids'), usersUrl, 'Select supervisors...');
-    s2($('#assignee_ids'), usersUrl, 'Select assignees...');
+    s2($('#supervisor_ids'), usersUrl, 'Select supervisors...', function(){
+        return { project_id: $('#project_id').val() || '' };
+    });
+    s2($('#assignee_ids'), usersUrl, 'Select assignees...', function(){
+        return { project_id: $('#project_id').val() || '' };
+    });
 
     initDT();
 });

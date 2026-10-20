@@ -76,6 +76,28 @@ if (! function_exists('user_company_ids')) {
     }
 }
 
+if (! function_exists('user_in_companies_rule')) {
+    /**
+     * Rule::exists('users','id') variant for assignee/supervisor-style
+     * validation that also matches candidates granted a company only via
+     * the company_user pivot, not just their home company_id column - the
+     * validation-side counterpart to User::scopeInCompanies(). Plain
+     * ->whereIn('company_id', $ids) silently rejected anyone whose company
+     * access came only from the pivot.
+     */
+    function user_in_companies_rule(array $companyIds): \Illuminate\Validation\Rules\Exists
+    {
+        return \Illuminate\Validation\Rule::exists('users', 'id')->where(function ($q) use ($companyIds) {
+            $q->where(function ($w) use ($companyIds) {
+                $w->whereIn('company_id', $companyIds)
+                  ->orWhereIn('id', function ($sub) use ($companyIds) {
+                      $sub->select('user_id')->from('company_user')->whereIn('company_id', $companyIds);
+                  });
+            });
+        });
+    }
+}
+
 if (! function_exists('current_company_ids')) {
     /**
      * Company IDs the CURRENT request should scope data to: the single
@@ -135,7 +157,7 @@ if (! function_exists('visible_project_ids')) {
             return null;
         }
 
-        return \Modules\Projects\Models\Project::whereIn('company_id', current_company_ids())
+        return \Modules\Projects\Models\Project::visibleToCompanies(current_company_ids())
             ->where(fn ($q) => $q->where('project_manager_id', $user->id)
                 ->orWhereHas('members', fn ($m) => $m->where('user_id', $user->id)))
             ->pluck('id')

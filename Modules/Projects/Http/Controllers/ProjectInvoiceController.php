@@ -40,7 +40,7 @@ class ProjectInvoiceController extends Controller
 
         $query = ProjectInvoice::query()
             ->with(['project:id,project_code,project_name'])
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
@@ -118,7 +118,7 @@ class ProjectInvoiceController extends Controller
         })->values();
 
         $summary = ProjectInvoice::query()
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->when($request->filled('project_id'), fn($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
@@ -144,7 +144,7 @@ class ProjectInvoiceController extends Controller
     {
         $visibleIds = visible_project_ids();
 
-        $invoice = ProjectInvoice::whereIn('company_id', current_company_ids())
+        $invoice = ProjectInvoice::whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->findOrFail($invoiceId);
 
@@ -177,6 +177,7 @@ class ProjectInvoiceController extends Controller
         $companyId = current_company_id();
         $data = $this->validateInvoice($request);
 
+        abort_unless(Project::visibleToCompanies(current_company_ids())->where('id', $data['project_id'])->exists(), 404);
         $visibleIds = visible_project_ids();
         abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
@@ -217,7 +218,7 @@ class ProjectInvoiceController extends Controller
     public function update(Request $request, $id)
     {
         $visibleIds = visible_project_ids();
-        $invoice = ProjectInvoice::whereIn('company_id', current_company_ids())
+        $invoice = ProjectInvoice::whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->findOrFail($id);
 
@@ -226,6 +227,7 @@ class ProjectInvoiceController extends Controller
         }
 
         $data = $this->validateInvoice($request);
+        abort_unless(Project::visibleToCompanies(current_company_ids())->where('id', $data['project_id'])->exists(), 404);
         abort_unless($visibleIds === null || in_array((int) $data['project_id'], $visibleIds, true), 404);
 
         return DB::transaction(function () use ($invoice, $data) {
@@ -262,7 +264,7 @@ class ProjectInvoiceController extends Controller
     public function destroy($id)
     {
         $visibleIds = visible_project_ids();
-        $invoice = ProjectInvoice::whereIn('company_id', current_company_ids())
+        $invoice = ProjectInvoice::whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->findOrFail($id);
 
@@ -284,7 +286,7 @@ class ProjectInvoiceController extends Controller
     public function post($id)
     {
         $visibleIds = visible_project_ids();
-        $invoice = ProjectInvoice::whereIn('company_id', current_company_ids())
+        $invoice = ProjectInvoice::whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->findOrFail($id);
 
@@ -309,7 +311,7 @@ class ProjectInvoiceController extends Controller
     public function void($id)
     {
         $visibleIds = visible_project_ids();
-        $invoice = ProjectInvoice::whereIn('company_id', current_company_ids())
+        $invoice = ProjectInvoice::whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when($visibleIds !== null, fn($q) => $q->whereIn('project_id', $visibleIds))
             ->findOrFail($id);
 
@@ -338,7 +340,7 @@ class ProjectInvoiceController extends Controller
         $q = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->whereIn('company_id', current_company_ids())
+            ->visibleToCompanies(current_company_ids())
             ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('id', $visibleIds))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sub) use ($q) {
@@ -363,7 +365,7 @@ class ProjectInvoiceController extends Controller
         $q = trim((string) $request->get('q', ''));
 
         $rows = ProjectTask::query()
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($qq) => $qq->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('task_name', 'like', "%{$q}%"))
@@ -384,7 +386,7 @@ class ProjectInvoiceController extends Controller
         $q = trim((string) $request->get('q', ''));
 
         $rows = ProjectMilestone::query()
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($qq) => $qq->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->when($q !== '', fn($query) => $query->where('milestone_name', 'like', "%{$q}%"))
@@ -408,7 +410,7 @@ class ProjectInvoiceController extends Controller
         $q = trim((string) $request->get('q', ''));
 
         $rows = ProjectTimesheet::query()
-            ->whereIn('company_id', current_company_ids())
+            ->whereHas('project', fn ($qq) => $qq->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
             ->where('is_billable', 1)
@@ -436,7 +438,7 @@ class ProjectInvoiceController extends Controller
     {
         return Validator::make($request->all(), [
             'project_id'      => ['required', 'integer', 'exists:projects,id'],
-            'customer_id'     => ['nullable', 'integer'],
+            'customer_id'     => ['nullable', 'integer', 'exists:customers,id'],
             'invoice_no'      => ['nullable', 'string', 'max:50'],
             'invoice_date'    => ['required', 'date'],
             'due_date'        => ['nullable', 'date'],
