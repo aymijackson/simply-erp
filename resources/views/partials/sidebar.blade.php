@@ -188,6 +188,7 @@
       'crm.notes.view',
       'crm.interactions.view',
       'crm.support_tickets.view',
+      'crm.docs.view',
     ])
       <div class="sidebar-heading">CRM</div>
 
@@ -253,6 +254,7 @@
       'crm.customers.analytics.view',
       'crm.dashboard.view',
       'crm.analytics.customer_segmentation.view',
+      'crm.customers.segmentation_presets.view',
     ])
       <li class="nav-item">
         <a class="nav-link collapsed" href="#" data-bs-toggle="collapse" data-bs-target="#collapseCRMAnalytics">
@@ -320,6 +322,12 @@
   {{-- IMPORTANT FIX: this should be canAccessModule('sales'), not procurement --}}
   @if(canAccessModule('sales'))
     @canany([
+      'sales.price_lists.view',
+      'sales.quote_catalog.view',
+      'sales.quote_templates.view',
+      'sales.boqs.view',
+      'sales.pricing_rules.view',
+      'sales.quotes.view',
       'sales.orders.view',
       'sales.delivery.view',
       'sales.deliveries.create',
@@ -436,7 +444,8 @@
         'procurement.supplier_quotations.view',
         'procurement.purchase_orders.view',
         'procurement.goods_receipts.view',
-        'procurement.department_budgets.view'
+        'procurement.department_budgets.view',
+        'procurement.guide.view'
     ])
       <div class="sidebar-heading">Procurement</div>
       <li class="nav-item">
@@ -595,7 +604,10 @@
       'inventory.stock.levels.low.view',
       'inventory.stock.aging.view',
       'inventory.stock.transfers.view',
-      'inventory.stock.issues.view'
+      'inventory.stock.issues.view',
+      'inventory.stock.adjustments.view',
+      'inventory.stock.workflow.view',
+      'inventory.stock.workflow.sop.export'
     ])
       <li class="nav-item">
         <a class="nav-link collapsed" href="#" data-bs-toggle="collapse" data-bs-target="#collapseStocks">
@@ -818,18 +830,31 @@
       'finance.accounts.mappings.view',
       'finance.bank_accounts.view',
       'finance.periods.view',
+      'finance.tax.rates.view',
+      'finance.tax.codes.view',
+      'finance.tax.settings.view',
+      'finance.exchange_rates.view',
+      'finance.initialisation.view',
+      'finance.health_check.view',
       'finance.journals.view',
       'finance.invoices.view',
       'finance.payments.view',
       'finance.expense_categories.view',
       'finance.expenses.view',
+      'finance.petty_cash.view',
+      'finance.petty_cash.create',
+      'finance.petty_cash.accounts.manage',
+      'finance.petty_cash.reconcile',
+      'finance.petty_cash.audit',
       'finance.ar.view',
       'finance.reports.ar_ageing.view',
       'finance.ap.view',
       'finance.ap.credits.view',
       'finance.ap.aging.view',
+      'finance.bank_transactions.view',
       'finance.bank_reconciliation.view',
       'finance.budgets.view',
+      'finance.reports.view',
       'finance.reports.general_ledger.view',
       'finance.reports.trial_balance.view',
       'finance.reports.profit_loss.view',
@@ -1190,6 +1215,14 @@
   @if(canAccessModule('hrm'))
     @canany([
       'hrm.employees.view',
+      'hrm.leave_types.view',
+      'hrm.shifts.view',
+      'hrm.rosters.view',
+      'hrm.job_grades.view',
+      'hrm.job_positions.view',
+      'hrm.contracts.view',
+      'hrm.recruitment.openings.view',
+      'hrm.payroll_runs.view',
       'hrm.attendance.view',
       'hrm.leaves.view',
       'hrm.payroll.view',
@@ -1289,7 +1322,18 @@
 
   {{-- ===================== Projects & Assets ===================== --}}
   @if(canAccessModule('projects'))
-    @canany(['projects.projects.view','projects.maintenance.view','projects.assets.view'])
+    @canany([
+      'projects.projects.view',
+      'projects.maintenance.view',
+      'projects.assets.view',
+      'projects.tasks.view',
+      'projects.tasks.analytics.view',
+      'projects.projects.milestones.view',
+      'projects.projects.costs.view',
+      'projects.projects.timesheets.view',
+      'projects.projects.budgets.view',
+      'projects.projects.invoices.view',
+    ])
       <div class="sidebar-heading">Projects & Assets</div>
 
       <li class="nav-item">
