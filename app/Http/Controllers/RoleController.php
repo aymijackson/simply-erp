@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\Module;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
 use DataTables;
@@ -110,6 +112,8 @@ class RoleController extends Controller
             $role->syncPermissions($request->permissions);
         }
 
+        $this->syncModulesFromPermissions($role, $request->permissions ?? []);
+
         return response()->json(['message' => 'Role created successfully!']);
     }
 
@@ -133,7 +137,39 @@ class RoleController extends Controller
         $role->update(['name' => $request->name]);
         $role->syncPermissions($request->permissions ?? []);
 
+        $this->syncModulesFromPermissions($role, $request->permissions ?? []);
+
         return response()->json(['message' => 'Role updated successfully!']);
+    }
+
+    /**
+     * Every sidebar section (Procurement, Inventory, Sales, Finance, ...)
+     * is gated by canAccessModule($slug), which checks role_has_modules -
+     * a table with NO admin UI anywhere, previously only ever populated by
+     * one-off data migrations for two hardcoded legacy roles. Any new role
+     * got zero rows there no matter how many permissions it was granted,
+     * hiding every section entirely. Permission prefixes already line up
+     * 1:1 with module slugs ('procurement.*' -> 'procurement', etc.), so
+     * module access is derived automatically from whichever permissions
+     * are granted, rather than adding a second checkbox list an admin
+     * would have to remember to also fill in.
+     */
+    private function syncModulesFromPermissions(Role $role, array $permissionNames): void
+    {
+        $slugs = collect($permissionNames)
+            ->map(fn ($name) => explode('.', $name)[0] ?? null)
+            ->filter()
+            ->unique();
+
+        $moduleIds = Module::whereIn('slug', $slugs)->pluck('id');
+
+        DB::table('role_has_modules')->where('role_id', $role->id)->delete();
+
+        if ($moduleIds->isNotEmpty()) {
+            DB::table('role_has_modules')->insert(
+                $moduleIds->map(fn ($moduleId) => ['role_id' => $role->id, 'module_id' => $moduleId])->all()
+            );
+        }
     }
 
     public function destroy($id)
