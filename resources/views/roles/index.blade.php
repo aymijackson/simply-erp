@@ -122,6 +122,11 @@
                     </div>
 
                     <div class="perm-tools">
+                      <div class="form-check form-check-inline mb-0">
+                        <input class="form-check-input perm-full-access-toggle" type="checkbox"
+                               data-scope="add_{{ $key }}" id="addFullAccess_{{ $key }}">
+                        <label class="form-check-label small" for="addFullAccess_{{ $key }}">Full module access</label>
+                      </div>
                       <button type="button"
                               class="btn btn-outline-secondary btn-sm perm-check-all"
                               data-scope="add_{{ $key }}">All</button>
@@ -201,6 +206,11 @@
                     </div>
 
                     <div class="perm-tools">
+                      <div class="form-check form-check-inline mb-0">
+                        <input class="form-check-input perm-full-access-toggle" type="checkbox"
+                               data-scope="edit_{{ $key }}" id="editFullAccess_{{ $key }}">
+                        <label class="form-check-label small" for="editFullAccess_{{ $key }}">Full module access</label>
+                      </div>
                       <button type="button"
                               class="btn btn-outline-secondary btn-sm perm-check-all"
                               data-scope="edit_{{ $key }}">All</button>
@@ -314,12 +324,48 @@ $(function() {
     const scope = '#' + $(this).data('scope');
     const modal = $(this).closest('.modal');
     modal.find(scope).find('.perm-row:visible input[name="permissions[]"]').prop('checked', true);
+    syncFullAccessToggle(modal, $(this).data('scope'));
   });
 
   $(document).on('click', '.perm-uncheck-all', function(){
     const scope = '#' + $(this).data('scope');
     const modal = $(this).closest('.modal');
     modal.find(scope).find('.perm-row:visible input[name="permissions[]"]').prop('checked', false);
+    syncFullAccessToggle(modal, $(this).data('scope'));
+  });
+
+  // "Full module access" toggle: checking it grants every permission under
+  // that module (matches the one-prefix-per-module convention), since
+  // module-level sidebar access is itself derived from the permissions a
+  // role holds - there's no separate flag to set, just every permission
+  // in the group.
+  $(document).on('change', '.perm-full-access-toggle', function(){
+    const scope = '#' + $(this).data('scope');
+    const modal = $(this).closest('.modal');
+    if (this.checked) {
+      modal.find(scope).find('input[name="permissions[]"]').prop('checked', true);
+    }
+  });
+
+  // Keep each module's toggle reflecting reality: checked only when every
+  // permission in that group is currently checked.
+  function syncFullAccessToggle(modal, scope) {
+    const group = modal.find('#' + scope);
+    const all = group.find('input[name="permissions[]"]');
+    const checked = group.find('input[name="permissions[]"]:checked');
+    modal.find('.perm-full-access-toggle[data-scope="' + scope + '"]')
+      .prop('checked', all.length > 0 && all.length === checked.length);
+  }
+
+  function syncAllFullAccessToggles(modal) {
+    modal.find('.perm-full-access-toggle').each(function(){
+      syncFullAccessToggle(modal, $(this).data('scope'));
+    });
+  }
+
+  $(document).on('change', 'input[name="permissions[]"]', function(){
+    const scope = $(this).closest('.perm-group-body').attr('id');
+    syncFullAccessToggle($(this).closest('.modal'), scope);
   });
 
   // Create
@@ -335,6 +381,7 @@ $(function() {
         this.reset();
 
         $('#addRoleModal .permission-filter').val('').trigger('input');
+        syncAllFullAccessToggles($('#addRoleModal'));
       })
       .fail(xhr => {
         const msg = xhr.responseJSON?.message
@@ -363,6 +410,7 @@ $(function() {
 
       // reset search
       $('#editRoleModal .permission-filter').val('').trigger('input');
+      syncAllFullAccessToggles($('#editRoleModal'));
 
       const modalEl = document.getElementById('editRoleModal');
       new bootstrap.Modal(modalEl).show();
