@@ -13,6 +13,7 @@ Enterprise Management Control Center
 <div class="row g-4">
 
 {{-- FINANCE --}}
+@if($access['finance'])
 <div class="col-lg-4">
 <div class="card shadow-sm">
 <div class="card-header fw-bold">Financial Health</div>
@@ -36,8 +37,10 @@ Enterprise Management Control Center
 </div>
 </div>
 </div>
+@endif
 
 {{-- SALES --}}
+@if($access['crm'])
 <div class="col-lg-4">
 <div class="card shadow-sm">
 <div class="card-header fw-bold">Sales Pipeline</div>
@@ -56,8 +59,10 @@ Enterprise Management Control Center
 </div>
 </div>
 </div>
+@endif
 
 {{-- PROJECTS --}}
+@if($access['projects'])
 <div class="col-lg-4">
 <div class="card shadow-sm">
 <div class="card-header fw-bold">Projects</div>
@@ -78,30 +83,46 @@ Enterprise Management Control Center
 </div>
 </div>
 </div>
+@endif
 
-{{-- OPERATIONS --}}
+{{-- PRODUCTION --}}
+@if($access['production'])
 <div class="col-lg-4">
 <div class="card shadow-sm">
-<div class="card-header fw-bold">Operations</div>
+<div class="card-header fw-bold">Production</div>
 <div class="card-body">
 
-<div class="d-flex justify-content-between mb-2">
+<div class="d-flex justify-content-between">
 <span>Open Work Orders</span>
 <strong>{{ $operations['open_work_orders'] }}</strong>
 </div>
 
+</div>
+</div>
+</div>
+@endif
+
+{{-- INVENTORY --}}
+@if($access['inventory'])
+<div class="col-lg-4">
+<div class="card shadow-sm">
+<div class="card-header fw-bold">Inventory</div>
+<div class="card-body">
+
 <div class="d-flex justify-content-between">
 <span>Low Stock</span>
 <strong class="text-warning">
-{{ $operations['low_stock'] }}
+{{ $inventory['low_stock'] }}
 </strong>
 </div>
 
 </div>
 </div>
 </div>
+@endif
 
 {{-- SUPPORT --}}
+@if($access['crm'])
 <div class="col-lg-4">
 <div class="card shadow-sm">
 <div class="card-header fw-bold">Support</div>
@@ -115,8 +136,10 @@ Enterprise Management Control Center
 </div>
 </div>
 </div>
+@endif
 
 {{-- ALERTS --}}
+@if($access['finance'])
 <div class="col-lg-4">
 <div class="card shadow-sm">
 <div class="card-header fw-bold text-danger">
@@ -142,6 +165,7 @@ Operational Alerts
 </div>
 </div>
 </div>
+@endif
 
 </div>
 
