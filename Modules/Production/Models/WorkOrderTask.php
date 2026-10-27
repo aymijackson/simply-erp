@@ -65,9 +65,19 @@ class WorkOrderTask extends Model
         return $this->hasMany(WorkOrderTaskDependency::class, 'work_order_task_id'); 
     }
 
-    public function dependents(): HasMany 
-    { 
-        return $this->hasMany(WorkOrderTaskDependency::class, 'depends_on_task_id'); 
+    public function dependents(): HasMany
+    {
+        return $this->hasMany(WorkOrderTaskDependency::class, 'depends_on_task_id');
+    }
+
+    public function scopeAssignedToEmployee($query, int $employeeId)
+    {
+        return $query->whereHas('assignees', fn ($q) => $q->where('employees.id', $employeeId));
+    }
+
+    public function scopeSupervisedByUser($query, int $userId)
+    {
+        return $query->whereHas('supervisors', fn ($q) => $q->where('users.id', $userId));
     }
 
 

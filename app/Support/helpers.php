@@ -165,6 +165,28 @@ if (! function_exists('visible_project_ids')) {
     }
 }
 
+if (! function_exists('current_employee')) {
+    /**
+     * The HRM Employee record linked to the current auth user, via
+     * employees.user_id. Several modules (Production's WorkOrderTask
+     * assignees, CRM's Lead/Opportunity/Activity/SupportTicket owners) key
+     * "mine" off an Employee id rather than a User id - this is the single
+     * place that resolves that link, instead of re-querying it per module.
+     * Returns null for a user with no linked Employee record (most non-
+     * operational roles never get one), and callers must treat that as
+     * "nothing is mine here", not an error.
+     */
+    function current_employee(): ?\Modules\HRM\Models\Employee
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return null;
+        }
+
+        return \Modules\HRM\Models\Employee::where('user_id', $user->id)->first();
+    }
+}
+
 if (! function_exists('audit_log')) {
     function audit_log(string $module, string $action, ?string $description = null, ?Model $subject = null, array $meta = []): ?AuditLog
     {

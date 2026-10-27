@@ -218,6 +218,9 @@
         </div>
     @endif
 
+    {{-- NEEDS YOUR ATTENTION (per-module, permission-aware, polled every 60s) --}}
+    <div class="row g-4 mb-4" id="attentionWidgetsRow" data-initial='@json($attentionWidgets)'></div>
+
     {{-- CHARTS --}}
     <div class="row g-4 mb-4">
         <div class="col-xl-8">
@@ -599,5 +602,103 @@
             maintainAspectRatio: false
         }
     });
+
+    // "Needs Your Attention" widgets - one card per module the viewer has
+    // access to, each showing tasks assigned to them and (if applicable)
+    // tasks they supervise. Initial render uses the data the page was
+    // built with; a 60s poll keeps it current without a full reload.
+    (function () {
+        const row = document.getElementById('attentionWidgetsRow');
+        if (!row) return;
+
+        function escapeHtml(str) {
+            return String(str ?? '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+        }
+
+        function renderTaskRows(items) {
+            if (!items.length) {
+                return '<tr><td colspan="4" class="text-center text-muted">Nothing open</td></tr>';
+            }
+            return items.map(t => `
+                <tr>
+                    <td><a href="${t.url ?? '#'}">${escapeHtml(t.title)}</a></td>
+                    <td>${escapeHtml(t.context ?? '—')}</td>
+                    <td><span class="badge bg-secondary">${escapeHtml((t.status ?? '').toUpperCase())}</span></td>
+                    <td>${escapeHtml(t.due ?? '—')}</td>
+                </tr>
+            `).join('');
+        }
+
+        function renderSection(heading, section) {
+            if (!section) return '';
+
+            const blockedClass = section.blocked ? 'text-danger fw-bold' : '';
+            const overdueClass = section.overdue ? 'text-danger fw-bold' : '';
+
+            const completed = (section.recently_completed || []).slice(0, 3)
+                .map(t => `<li>${escapeHtml(t.title)} <span class="text-muted small">(${escapeHtml((t.completed_at ?? '').split(' ')[0] || '')})</span></li>`)
+                .join('');
+
+            return `
+                <div class="mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+                        <span class="fw-semibold">${escapeHtml(heading)}</span>
+                        <small class="text-muted">
+                            Pending ${section.pending} &middot; In Progress ${section.in_progress} &middot;
+                            <span class="${blockedClass}">Blocked ${section.blocked}</span> &middot;
+                            <span class="${overdueClass}">Overdue ${section.overdue}</span>
+                        </small>
+                    </div>
+                    <div class="table-responsive mb-2">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>Task</th><th>Context</th><th>Status</th><th>Due</th></tr>
+                            </thead>
+                            <tbody>${renderTaskRows(section.open_items || [])}</tbody>
+                        </table>
+                    </div>
+                    ${completed ? `<div class="small text-muted">Recently completed: <ul class="mb-0 ps-3">${completed}</ul></div>` : ''}
+                </div>
+            `;
+        }
+
+        function renderWidgetCard(widget) {
+            return `
+                <div class="col-xl-6">
+                    <div class="card shadow-sm border-0 h-100">
+                        <div class="card-header bg-white fw-bold">${escapeHtml(widget.label)}: Needs Your Attention</div>
+                        <div class="card-body">
+                            ${renderSection('Assigned to Me', widget.mine)}
+                            ${widget.supervised ? renderSection('I Supervise', widget.supervised) : ''}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderAttentionWidgets(widgets) {
+            row.innerHTML = (widgets || []).map(renderWidgetCard).join('');
+        }
+
+        let initialWidgets = [];
+        try {
+            initialWidgets = JSON.parse(row.dataset.initial || '[]');
+        } catch (e) {
+            initialWidgets = [];
+        }
+        renderAttentionWidgets(initialWidgets);
+
+        setInterval(function () {
+            fetch('{{ route('admin.dashboard.attention') }}', {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin'
+            })
+                .then(r => r.ok ? r.json() : Promise.reject())
+                .then(data => renderAttentionWidgets(data.widgets))
+                .catch(() => {});
+        }, 60000);
+    })();
 </script>
 @endpush

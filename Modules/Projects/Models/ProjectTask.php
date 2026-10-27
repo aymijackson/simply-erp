@@ -107,6 +107,16 @@ class ProjectTask extends Model
         return $this->hasMany(ProjectTaskAssignment::class, 'project_task_id');
     }
 
+    public function scopeAssignedToUser($query, int $userId)
+    {
+        return $query->whereHas('assignees', fn ($q) => $q->where('users.id', $userId));
+    }
+
+    public function scopeSupervisedByUser($query, int $userId)
+    {
+        return $query->whereHas('supervisors', fn ($q) => $q->where('users.id', $userId));
+    }
+
     public function contractors()
     {
         return $this->belongsToMany(\App\Models\Contractor::class, 'project_task_contractors', 'project_task_id', 'contractor_id')

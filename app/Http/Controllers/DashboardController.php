@@ -2,11 +2,36 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\DashboardAttentionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
+    /**
+     * JSON endpoint polled from the dashboard to refresh the per-module
+     * "needs your attention" widgets without a full page reload. Shares
+     * the exact same DashboardAttentionService output the initial page
+     * load uses (see index()), so the widgets never drift from what a
+     * fresh page load would show.
+     */
+    public function attention(DashboardAttentionService $service)
+    {
+        return response()->json([
+            'widgets' => $this->buildAttentionWidgets($service),
+        ]);
+    }
+
+    private function buildAttentionWidgets(DashboardAttentionService $service): array
+    {
+        $user = auth()->user();
+
+        return array_values(array_filter([
+            $service->projects($user),
+            $service->production($user),
+        ]));
+    }
+
     public function index()
     {
         $companyId = auth()->user()->company_id ?? 1;
@@ -51,6 +76,7 @@ class DashboardController extends Controller
         ];
 
         $myTasks = $this->getMyTasksSummary();
+        $attentionWidgets = $this->buildAttentionWidgets(app(DashboardAttentionService::class));
 
         $recentActivities = [
             'sales_invoices'   => $this->getRecentSalesInvoices($companyId),
@@ -69,7 +95,8 @@ class DashboardController extends Controller
             'topCostProjects',
             'attentionItems',
             'recentActivities',
-            'myTasks'
+            'myTasks',
+            'attentionWidgets'
         ));
     }
 
