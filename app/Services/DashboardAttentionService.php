@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Modules\Production\Models\WorkOrderTask;
 use Modules\Projects\Models\ProjectTask;
 
@@ -48,6 +49,7 @@ class DashboardAttentionService
         return [
             'module' => 'projects',
             'label' => 'Projects',
+            'type' => 'tasks',
             'mine' => $mine,
             'supervised' => $supervised,
         ];
@@ -82,8 +84,250 @@ class DashboardAttentionService
         return [
             'module' => 'production',
             'label' => 'Production',
+            'type' => 'tasks',
             'mine' => $mine,
             'supervised' => $supervised,
+        ];
+    }
+
+    /**
+     * Procurement has no "pending my approval" personal queue - approving a
+     * requisition/PO is permission-gated, not assigned to a named approver
+     * (confirmed: no approver_id/threshold-routing column anywhere), so
+     * "pending approval" is necessarily the same company-wide count every
+     * holder of the .approve permission sees. The one genuinely personal
+     * piece is "my requisitions" via the real requested_by column.
+     */
+    public function procurement(User $user): ?array
+    {
+        if (! canAccessModule('procurement') || ! $user->can('procurement.requisitions.view')) {
+            return null;
+        }
+
+        $companyIds = user_company_ids($user);
+        $sections = [];
+
+        $myReqBase = DB::table('proc_purchase_requisitions')
+            ->where('requested_by', $user->id)
+            ->whereIn('company_id', $companyIds);
+
+        $myAwaiting = (clone $myReqBase)->where('status', 'submitted')->count();
+        $myRejected = (clone $myReqBase)->where('status', 'rejected')->count();
+
+        if ($myAwaiting + $myRejected > 0) {
+            $sections[] = [
+                'heading' => 'My Requisitions',
+                'metrics' => [
+                    ['label' => 'Awaiting Approval', 'value' => $myAwaiting, 'severity' => $myAwaiting ? 'warn' : 'ok'],
+                    ['label' => 'Rejected', 'value' => $myRejected, 'severity' => $myRejected ? 'danger' : 'ok'],
+                ],
+                'url' => route('admin.procurement.purchase_requisitions.index'),
+            ];
+        }
+
+        if ($user->can('procurement.requisitions.approve')) {
+            $pending = DB::table('proc_purchase_requisitions')
+                ->whereIn('company_id', $companyIds)
+                ->where('status', 'submitted')
+                ->count();
+
+            $sections[] = [
+                'heading' => 'Requisitions Pending Approval',
+                'metrics' => [
+                    ['label' => 'Awaiting Approval', 'value' => $pending, 'severity' => $pending ? 'warn' : 'ok'],
+                ],
+                'url' => route('admin.procurement.purchase_requisitions.index'),
+            ];
+        }
+
+        if ($user->can('procurement.purchase_orders.approve')) {
+            $pending = DB::table('proc_purchase_orders')
+                ->whereIn('company_id', $companyIds)
+                ->where('status', 'draft')
+                ->count();
+
+            $sections[] = [
+                'heading' => 'Purchase Orders Pending Approval',
+                'metrics' => [
+                    ['label' => 'Awaiting Approval', 'value' => $pending, 'severity' => $pending ? 'warn' : 'ok'],
+                ],
+                'url' => route('admin.procurement.purchase_orders.index'),
+            ];
+        }
+
+        if ($user->can('procurement.rfqs.view')) {
+            $overdue = DB::table('proc_request_for_quotations')
+                ->whereIn('company_id', $companyIds)
+                ->whereIn('status', ['draft', 'sent'])
+                ->whereDate('closing_date', '<', now()->toDateString())
+                ->count();
+
+            if ($overdue > 0) {
+                $sections[] = [
+                    'heading' => 'RFQs Overdue',
+                    'metrics' => [
+                        ['label' => 'Past Closing Date', 'value' => $overdue, 'severity' => 'danger'],
+                    ],
+                    'url' => route('admin.procurement.rfqs.index'),
+                ];
+            }
+        }
+
+        if ($user->can('procurement.purchase_orders.view')) {
+            $overdue = DB::table('proc_purchase_orders')
+                ->whereIn('company_id', $companyIds)
+                ->whereIn('status', ['issued', 'partially_rcv'])
+                ->whereNotNull('expected_delivery_date')
+                ->whereDate('expected_delivery_date', '<', now()->toDateString())
+                ->count();
+
+            if ($overdue > 0) {
+                $sections[] = [
+                    'heading' => 'Purchase Orders Overdue for Delivery',
+                    'metrics' => [
+                        ['label' => 'Past Expected Delivery', 'value' => $overdue, 'severity' => 'danger'],
+                    ],
+                    'url' => route('admin.procurement.purchase_orders.index'),
+                ];
+            }
+        }
+
+        if (empty($sections)) {
+            return null;
+        }
+
+        return [
+            'module' => 'procurement',
+            'label' => 'Procurement',
+            'type' => 'metrics',
+            'sections' => $sections,
+        ];
+    }
+
+    /**
+     * Most Finance tables track who posted/voided a record, not who
+     * requested it (confirmed: no created_by on journal entries, supplier
+     * bills, or sales invoices) - those surface as company-wide counts.
+     * Bank reconciliations and petty cash reconciliations are the two
+     * tables that DO have a real created_by, so those sections are
+     * genuinely personal ("my reconciliations still open/pending").
+     */
+    public function finance(User $user): ?array
+    {
+        if (! canAccessModule('finance')) {
+            return null;
+        }
+
+        $companyIds = user_company_ids($user);
+        $sections = [];
+
+        if ($user->can('finance.bank_reconciliation.view')) {
+            $myOpen = DB::table('finance_bank_reconciliations')
+                ->where('created_by', $user->id)
+                ->whereIn('company_id', $companyIds)
+                ->where('status', '!=', 'closed')
+                ->count();
+
+            if ($myOpen > 0) {
+                $sections[] = [
+                    'heading' => 'My Bank Reconciliations',
+                    'metrics' => [
+                        ['label' => 'Still In Progress', 'value' => $myOpen, 'severity' => 'warn'],
+                    ],
+                    'url' => route('admin.finance.bank_reconciliations.index'),
+                ];
+            }
+        }
+
+        if ($user->can('finance.petty_cash.reconciliation.view')) {
+            $myPending = DB::table('petty_cash_reconciliations')
+                ->where('created_by', $user->id)
+                ->whereIn('company_id', $companyIds)
+                ->where('status', 'submitted')
+                ->count();
+            $myRejected = DB::table('petty_cash_reconciliations')
+                ->where('created_by', $user->id)
+                ->whereIn('company_id', $companyIds)
+                ->where('status', 'rejected')
+                ->count();
+
+            if ($myPending + $myRejected > 0) {
+                $sections[] = [
+                    'heading' => 'My Petty Cash Reconciliations',
+                    'metrics' => [
+                        ['label' => 'Pending Approval', 'value' => $myPending, 'severity' => $myPending ? 'warn' : 'ok'],
+                        ['label' => 'Rejected', 'value' => $myRejected, 'severity' => $myRejected ? 'danger' : 'ok'],
+                    ],
+                    'url' => route('admin.finance.petty_cash.reconciliations'),
+                ];
+            }
+        }
+
+        if ($user->can('finance.ap.view')) {
+            $overdue = DB::table('finance_supplier_bills')
+                ->whereIn('company_id', $companyIds)
+                ->whereIn('status', ['posted', 'part_paid'])
+                ->where('balance_due', '>', 0)
+                ->whereDate('due_date', '<', now()->toDateString())
+                ->count();
+
+            if ($overdue > 0) {
+                $sections[] = [
+                    'heading' => 'Supplier Bills Overdue',
+                    'metrics' => [
+                        ['label' => 'Unpaid Past Due', 'value' => $overdue, 'severity' => 'danger'],
+                    ],
+                    'url' => route('admin.finance.supplier_bills.index'),
+                ];
+            }
+        }
+
+        if ($user->can('finance.ar.view')) {
+            $overdue = DB::table('v_ar_open_invoices as v')
+                ->join('customers as c', 'c.id', '=', 'v.customer_id')
+                ->where('v.balance_due', '>', 0)
+                ->whereIn('c.company_id', $companyIds)
+                ->whereDate('v.due_date', '<', now()->toDateString())
+                ->count();
+
+            if ($overdue > 0) {
+                $sections[] = [
+                    'heading' => 'Customer Invoices Overdue',
+                    'metrics' => [
+                        ['label' => 'Unpaid Past Due', 'value' => $overdue, 'severity' => 'danger'],
+                    ],
+                    'url' => route('admin.finance.ar.ageing'),
+                ];
+            }
+        }
+
+        if ($user->can('finance.asset_capitalisations.view')) {
+            $pending = DB::table('finance_asset_capitalisations')
+                ->whereIn('company_id', $companyIds)
+                ->whereNull('converted_asset_id')
+                ->where('status', '!=', 'voided')
+                ->count();
+
+            if ($pending > 0) {
+                $sections[] = [
+                    'heading' => 'Fixed Assets Pending Capitalisation',
+                    'metrics' => [
+                        ['label' => 'Awaiting Capitalisation', 'value' => $pending, 'severity' => 'warn'],
+                    ],
+                    'url' => route('admin.finance.fixed_assets.capitalisations.index'),
+                ];
+            }
+        }
+
+        if (empty($sections)) {
+            return null;
+        }
+
+        return [
+            'module' => 'finance',
+            'label' => 'Finance',
+            'type' => 'metrics',
+            'sections' => $sections,
         ];
     }
 

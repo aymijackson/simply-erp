@@ -664,7 +664,7 @@
             `;
         }
 
-        function renderWidgetCard(widget) {
+        function renderTaskWidgetCard(widget) {
             return `
                 <div class="col-xl-6">
                     <div class="card shadow-sm border-0 h-100">
@@ -678,8 +678,44 @@
             `;
         }
 
+        function severityClass(severity) {
+            if (severity === 'danger') return 'text-danger fw-bold';
+            if (severity === 'warn') return 'text-warning fw-bold';
+            return '';
+        }
+
+        function renderMetricWidgetCard(widget) {
+            const sections = (widget.sections || []).map(section => `
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="fw-semibold">${escapeHtml(section.heading)}</span>
+                        ${section.url ? `<a href="${section.url}" class="small">View &rarr;</a>` : ''}
+                    </div>
+                    <div class="d-flex flex-wrap gap-3">
+                        ${(section.metrics || []).map(m => `
+                            <div class="d-flex justify-content-between align-items-center border rounded px-2 py-1 flex-grow-1" style="min-width:140px;">
+                                <span class="small">${escapeHtml(m.label)}</span>
+                                <strong class="${severityClass(m.severity)}">${m.value}</strong>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+
+            return `
+                <div class="col-xl-6">
+                    <div class="card shadow-sm border-0 h-100">
+                        <div class="card-header bg-white fw-bold">${escapeHtml(widget.label)}: Needs Your Attention</div>
+                        <div class="card-body">${sections}</div>
+                    </div>
+                </div>
+            `;
+        }
+
         function renderAttentionWidgets(widgets) {
-            row.innerHTML = (widgets || []).map(renderWidgetCard).join('');
+            row.innerHTML = (widgets || []).map(widget => {
+                return widget.type === 'metrics' ? renderMetricWidgetCard(widget) : renderTaskWidgetCard(widget);
+            }).join('');
         }
 
         let initialWidgets = [];
