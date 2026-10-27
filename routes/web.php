@@ -314,9 +314,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
     Route::prefix('dashboard')->name('dashboard.')->group(function () {
         Route::get('/', [DashboardController::class, 'index'])->name('index');
         Route::get('/attention', [DashboardController::class, 'attention'])->name('attention');
-        Route::get('/ceo', [CeoDashboardController::class, 'index'])->name('ceo');
-        Route::get('/cfo', [CfoDashboardController::class, 'index'])->name('cfo');
-        Route::get('/coo', [CooDashboardController::class, 'index'])->name('coo');
+        Route::get('/ceo', [CeoDashboardController::class, 'index'])->name('ceo')->middleware('permission:core.dashboard.ceo.view');
+        Route::get('/cfo', [CfoDashboardController::class, 'index'])->name('cfo')->middleware('permission:core.dashboard.cfo.view');
+        Route::get('/coo', [CooDashboardController::class, 'index'])->name('coo')->middleware('permission:core.dashboard.coo.view');
     });
     
      Route::prefix('workflows')->name('workflows.')->group(function () {
