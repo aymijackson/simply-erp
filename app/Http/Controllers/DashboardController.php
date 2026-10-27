@@ -31,6 +31,8 @@ class DashboardController extends Controller
             $service->production($user),
             $service->procurement($user),
             $service->finance($user),
+            $service->hrm($user),
+            $service->inventory($user),
         ]));
     }
 

@@ -331,6 +331,283 @@ class DashboardAttentionService
         ];
     }
 
+    /**
+     * Leave approval is permission-gated with no named-approver column
+     * anywhere (confirmed in EmployeeController), so "pending approval" is
+     * a blanket company-wide count, same as Procurement/Finance. Interview
+     * scheduling and payroll run authorship ARE genuinely personal
+     * (interviewer_id/created_by are real columns). Training and
+     * Performance are deliberately left out - neither has a real
+     * enrollment/completion/review-due table to query, so a widget for
+     * either would have to invent fields that don't exist.
+     */
+    public function hrm(User $user): ?array
+    {
+        if (! canAccessModule('hrm')) {
+            return null;
+        }
+
+        $companyIds = user_company_ids($user);
+        $sections = [];
+
+        if ($user->can('hrm.leaves.view')) {
+            $employee = current_employee();
+
+            if ($employee) {
+                $myPending = DB::table('leaves')->where('employee_id', $employee->id)->where('status', 'pending')->count();
+
+                if ($myPending > 0) {
+                    $sections[] = [
+                        'heading' => 'My Leave Requests',
+                        'metrics' => [
+                            ['label' => 'Pending Approval', 'value' => $myPending, 'severity' => 'warn'],
+                        ],
+                        'url' => route('admin.hrm.employees.leaves.index'),
+                    ];
+                }
+            }
+
+            if ($user->can('hrm.leave.approve')) {
+                $pending = DB::table('leaves')
+                    ->join('employees', 'employees.id', '=', 'leaves.employee_id')
+                    ->whereIn('employees.company_id', $companyIds)
+                    ->where('leaves.status', 'pending')
+                    ->count();
+
+                if ($pending > 0) {
+                    $sections[] = [
+                        'heading' => 'Leave Requests Pending Approval',
+                        'metrics' => [
+                            ['label' => 'Awaiting Approval', 'value' => $pending, 'severity' => 'warn'],
+                        ],
+                        'url' => route('admin.hrm.employees.leaves.index'),
+                    ];
+                }
+            }
+        }
+
+        if ($user->can('hrm.recruitment.interviews.manage')) {
+            $upcoming = DB::table('hr_interviews')
+                ->where('interviewer_id', $user->id)
+                ->whereNull('outcome')
+                ->whereBetween('scheduled_at', [now(), now()->addDays(7)])
+                ->count();
+
+            if ($upcoming > 0) {
+                $sections[] = [
+                    'heading' => 'My Interviews',
+                    'metrics' => [
+                        ['label' => 'Scheduled This Week', 'value' => $upcoming, 'severity' => 'warn'],
+                    ],
+                    'url' => route('admin.hrm.recruitment.openings.index'),
+                ];
+            }
+        }
+
+        if ($user->can('hrm.payroll_runs.view')) {
+            $myDrafts = DB::table('hr_payroll_runs')
+                ->where('created_by', $user->id)
+                ->whereIn('company_id', $companyIds)
+                ->where('status', 'draft')
+                ->count();
+
+            if ($myDrafts > 0) {
+                $sections[] = [
+                    'heading' => 'My Payroll Runs',
+                    'metrics' => [
+                        ['label' => 'Awaiting Approval', 'value' => $myDrafts, 'severity' => 'warn'],
+                    ],
+                    'url' => route('admin.hrm.payroll-runs.index'),
+                ];
+            }
+
+            if ($user->can('hrm.payroll_runs.approve')) {
+                $pending = DB::table('hr_payroll_runs')
+                    ->whereIn('company_id', $companyIds)
+                    ->where('status', 'draft')
+                    ->count();
+
+                if ($pending > 0) {
+                    $sections[] = [
+                        'heading' => 'Payroll Runs Pending Approval',
+                        'metrics' => [
+                            ['label' => 'Awaiting Approval', 'value' => $pending, 'severity' => 'warn'],
+                        ],
+                        'url' => route('admin.hrm.payroll-runs.index'),
+                    ];
+                }
+            }
+        }
+
+        if ($user->can('hrm.contracts.view')) {
+            $expiring = DB::table('hr_contracts')
+                ->join('employees', 'employees.id', '=', 'hr_contracts.employee_id')
+                ->whereIn('employees.company_id', $companyIds)
+                ->where('hr_contracts.status', 'active')
+                ->whereNotNull('hr_contracts.end_date')
+                ->whereBetween('hr_contracts.end_date', [now()->toDateString(), now()->addDays(30)->toDateString()])
+                ->count();
+
+            if ($expiring > 0) {
+                $sections[] = [
+                    'heading' => 'Contracts Expiring Soon',
+                    'metrics' => [
+                        ['label' => 'Within 30 Days', 'value' => $expiring, 'severity' => 'warn'],
+                    ],
+                    'url' => route('admin.hrm.contracts.index'),
+                ];
+            }
+        }
+
+        if (empty($sections)) {
+            return null;
+        }
+
+        return [
+            'module' => 'hrm',
+            'label' => 'HRM',
+            'type' => 'metrics',
+            'sections' => $sections,
+        ];
+    }
+
+    /**
+     * Inventory/stock tables have no company_id anywhere in this app
+     * (confirmed - products/stock_issues/stock_transfers are a shared,
+     * unscoped catalog, not per-company) - every count here is app-wide,
+     * not filtered by user_company_ids(). stock_issues/stock_transfers DO
+     * have a real requested_by column though, so "my" sections there are
+     * genuinely personal despite the lack of company scoping.
+     */
+    public function inventory(User $user): ?array
+    {
+        if (! canAccessModule('inventory')) {
+            return null;
+        }
+
+        $sections = [];
+
+        if ($user->can('inventory.stock.levels.low.view')) {
+            $lowStock = \Modules\Inventory\Models\Product\ProductVariant::lowStock()->count();
+
+            if ($lowStock > 0) {
+                $sections[] = [
+                    'heading' => 'Low Stock',
+                    'metrics' => [
+                        ['label' => 'Items At/Below Reorder Point', 'value' => $lowStock, 'severity' => 'danger'],
+                    ],
+                    'url' => route('admin.inventory.stock.levels.low.index'),
+                ];
+            }
+        }
+
+        if ($user->can('inventory.stock.issues.view')) {
+            $myDrafts = DB::table('stock_issues')->where('requested_by', $user->id)->where('status', 'draft')->count();
+
+            if ($myDrafts > 0) {
+                $sections[] = [
+                    'heading' => 'My Stock Issues',
+                    'metrics' => [
+                        ['label' => 'Draft', 'value' => $myDrafts, 'severity' => 'warn'],
+                    ],
+                    'url' => route('admin.inventory.stock_issues.index'),
+                ];
+            }
+
+            if ($user->can('inventory.stock.issues.approve')) {
+                $pending = DB::table('stock_issues')->where('status', 'draft')->count();
+
+                if ($pending > 0) {
+                    $sections[] = [
+                        'heading' => 'Stock Issues Pending Approval',
+                        'metrics' => [
+                            ['label' => 'Draft', 'value' => $pending, 'severity' => 'warn'],
+                        ],
+                        'url' => route('admin.inventory.stock_issues.index'),
+                    ];
+                }
+            }
+
+            $approvedAwaitingPosting = DB::table('stock_issues')->where('status', 'approved')->count();
+            if ($approvedAwaitingPosting > 0 && $user->can('inventory.stock.issues.post')) {
+                $sections[] = [
+                    'heading' => 'Stock Issues Awaiting Posting',
+                    'metrics' => [
+                        ['label' => 'Approved', 'value' => $approvedAwaitingPosting, 'severity' => 'warn'],
+                    ],
+                    'url' => route('admin.inventory.stock_issues.index'),
+                ];
+            }
+        }
+
+        if ($user->can('inventory.stock.transfers.view')) {
+            $myDrafts = DB::table('stock_transfers')->where('requested_by', $user->id)->where('status', 'draft')->count();
+
+            if ($myDrafts > 0) {
+                $sections[] = [
+                    'heading' => 'My Stock Transfers',
+                    'metrics' => [
+                        ['label' => 'Draft', 'value' => $myDrafts, 'severity' => 'warn'],
+                    ],
+                    'url' => route('admin.inventory.stock.transfers.index'),
+                ];
+            }
+
+            if ($user->can('inventory.stock.transfers.post')) {
+                $pending = DB::table('stock_transfers')->where('status', 'draft')->count();
+
+                if ($pending > 0) {
+                    $sections[] = [
+                        'heading' => 'Stock Transfers Awaiting Posting',
+                        'metrics' => [
+                            ['label' => 'Draft', 'value' => $pending, 'severity' => 'warn'],
+                        ],
+                        'url' => route('admin.inventory.stock.transfers.index'),
+                    ];
+                }
+            }
+        }
+
+        if ($user->can('inventory.returns.customer.view')) {
+            $pending = DB::table('sales_returns')->whereIn('status', ['draft', 'approved'])->count();
+
+            if ($pending > 0) {
+                $sections[] = [
+                    'heading' => 'Customer Returns Awaiting Posting',
+                    'metrics' => [
+                        ['label' => 'Draft/Approved', 'value' => $pending, 'severity' => 'warn'],
+                    ],
+                    'url' => route('admin.inventory.returns.customer.index'),
+                ];
+            }
+        }
+
+        if ($user->can('inventory.returns.supplier.view')) {
+            $pending = DB::table('stock_returns')->whereIn('status', ['draft', 'approved'])->count();
+
+            if ($pending > 0) {
+                $sections[] = [
+                    'heading' => 'Supplier Returns Awaiting Posting',
+                    'metrics' => [
+                        ['label' => 'Draft/Approved', 'value' => $pending, 'severity' => 'warn'],
+                    ],
+                    'url' => route('admin.inventory.returns.supplier.index'),
+                ];
+            }
+        }
+
+        if (empty($sections)) {
+            return null;
+        }
+
+        return [
+            'module' => 'inventory',
+            'label' => 'Inventory',
+            'type' => 'metrics',
+            'sections' => $sections,
+        ];
+    }
+
     private function summarizeProjectTasks($base): array
     {
         $openStatuses = ['pending', 'in_progress', 'blocked'];
