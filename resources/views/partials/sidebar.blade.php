@@ -326,6 +326,7 @@
       'sales.quote_catalog.view',
       'sales.quote_templates.view',
       'sales.boqs.view',
+      'sales.settings.view',
       'sales.pricing_rules.view',
       'sales.quotes.view',
       'sales.orders.view',
@@ -362,6 +363,11 @@
             @can('sales.boqs.view')
                 <a class="collapse-item" href="{{ route('admin.sales.boqs.index') }}">
                     <i class="fas fa-ruler-combined me-1"></i><span>Bills of Quantities</span>
+                </a>
+            @endcan
+            @can('sales.settings.view')
+                <a class="collapse-item" href="{{ route('admin.sales.settings.index') }}">
+                    <i class="fas fa-cogs me-1"></i><span>Sales Settings</span>
                 </a>
             @endcan
 

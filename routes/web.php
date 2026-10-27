@@ -1809,6 +1809,15 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                 ->name('destroy')->middleware('permission:sales.quote_catalog.manage');
         });
 
+        // Sales Settings
+        Route::prefix('settings')->name('settings.')->group(function () {
+            Route::get('/', [\Modules\Sales\Http\Controllers\SalesSettingsController::class, 'index'])
+                ->name('index')->middleware('permission:sales.settings.view');
+
+            Route::post('/', [\Modules\Sales\Http\Controllers\SalesSettingsController::class, 'save'])
+                ->name('save')->middleware('permission:sales.settings.edit');
+        });
+
         // Bills of Quantities - a standalone costing document type, distinct
         // from Sales Quotes, for more elaborate projects
         Route::prefix('boqs')->name('boqs.')->group(function () {

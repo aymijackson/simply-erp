@@ -4,12 +4,43 @@ namespace Modules\Sales\Http\Controllers;
 
 use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Modules\Sales\Models\SalesQuoteCatalogItem;
 use Yajra\DataTables\Facades\DataTables;
 
 class SalesQuoteCatalogController extends BaseController
 {
+    /**
+     * Opt-in per company via Sales Settings - most companies don't care
+     * about catalog codes being unique (many items are left without a
+     * code at all), so this defaults to off rather than retroactively
+     * enforcing uniqueness on data that predates the setting.
+     */
+    private function requireUniqueCode(): bool
+    {
+        return (bool) DB::table('sales_company_settings')
+            ->where('company_id', current_company_id())
+            ->value('require_unique_quote_catalog_code');
+    }
+
+    private function codeUniquenessRule(?int $ignoreId = null): array
+    {
+        if (! $this->requireUniqueCode()) {
+            return [];
+        }
+
+        $rule = Rule::unique('sales_quote_catalog_items', 'code')
+            ->where('company_id', current_company_id());
+
+        if ($ignoreId) {
+            $rule = $rule->ignore($ignoreId);
+        }
+
+        return [$rule];
+    }
+
     public function index()
     {
         return view('sales.quotes.catalog.index');
@@ -68,7 +99,7 @@ class SalesQuoteCatalogController extends BaseController
     public function store(Request $request)
     {
         $data = $request->validate([
-            'code'                => 'nullable|string|max:40',
+            'code'                => ['nullable', 'string', 'max:40', ...$this->codeUniquenessRule()],
             'description'         => 'required|string|max:255',
             'default_uom'         => 'nullable|string|max:20',
             'default_unit_price'  => 'nullable|numeric|min:0',
@@ -96,7 +127,7 @@ class SalesQuoteCatalogController extends BaseController
         abort_unless(in_array((int) $catalog_item->company_id, current_company_ids(), true), 404);
 
         $data = $request->validate([
-            'code'                => 'nullable|string|max:40',
+            'code'                => ['nullable', 'string', 'max:40', ...$this->codeUniquenessRule($catalog_item->id)],
             'description'         => 'required|string|max:255',
             'default_uom'         => 'nullable|string|max:20',
             'default_unit_price'  => 'nullable|numeric|min:0',
