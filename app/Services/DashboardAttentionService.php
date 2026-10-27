@@ -608,6 +608,159 @@ class DashboardAttentionService
         ];
     }
 
+    /**
+     * Lead/Opportunity/Activity/SupportTicket all key ownership off an HRM
+     * Employee (assigned_to/owner_id), not User directly - resolved once
+     * via current_employee() rather than per-section. A user with no
+     * linked Employee record simply has nothing personal to show here.
+     */
+    public function crm(User $user): ?array
+    {
+        if (! canAccessModule('crm')) {
+            return null;
+        }
+
+        $employee = current_employee();
+        $sections = [];
+
+        if ($employee && $user->can('crm.leads.view')) {
+            $overdue = DB::table('leads')
+                ->where('assigned_to', $employee->id)
+                ->whereNotIn('status', ['converted', 'closed'])
+                ->whereNotNull('follow_up_date')
+                ->whereDate('follow_up_date', '<', now()->toDateString())
+                ->count();
+
+            if ($overdue > 0) {
+                $sections[] = [
+                    'heading' => 'My Leads Overdue for Follow-Up',
+                    'metrics' => [
+                        ['label' => 'Past Follow-Up Date', 'value' => $overdue, 'severity' => 'danger'],
+                    ],
+                    'url' => route('admin.crm.leads.index'),
+                ];
+            }
+        }
+
+        if ($employee && $user->can('crm.opportunities.view')) {
+            $closingSoon = DB::table('opportunities')
+                ->where('owner_id', $employee->id)
+                ->whereNotIn('stage', ['won', 'lost'])
+                ->whereNotNull('close_date')
+                ->whereBetween('close_date', [now()->toDateString(), now()->addDays(7)->toDateString()])
+                ->count();
+
+            if ($closingSoon > 0) {
+                $sections[] = [
+                    'heading' => 'My Opportunities Closing Soon',
+                    'metrics' => [
+                        ['label' => 'Within 7 Days', 'value' => $closingSoon, 'severity' => 'warn'],
+                    ],
+                    'url' => route('admin.crm.opportunities.index'),
+                ];
+            }
+        }
+
+        if ($employee && $user->can('crm.activities.view')) {
+            $overdue = DB::table('activities')
+                ->where('owner_id', $employee->id)
+                ->where('status', 'pending')
+                ->whereNotNull('due_date')
+                ->where('due_date', '<', now())
+                ->count();
+
+            if ($overdue > 0) {
+                $sections[] = [
+                    'heading' => 'My Overdue Activities',
+                    'metrics' => [
+                        ['label' => 'Past Due', 'value' => $overdue, 'severity' => 'danger'],
+                    ],
+                    'url' => route('admin.crm.activities.index'),
+                ];
+            }
+        }
+
+        if ($employee && $user->can('crm.support_tickets.view')) {
+            $open = DB::table('support_tickets')
+                ->where('assigned_to', $employee->id)
+                ->whereNotIn('status', ['resolved', 'closed'])
+                ->count();
+            $urgent = DB::table('support_tickets')
+                ->where('assigned_to', $employee->id)
+                ->whereNotIn('status', ['resolved', 'closed'])
+                ->whereIn('priority', ['high', 'urgent'])
+                ->count();
+
+            if ($open > 0) {
+                $sections[] = [
+                    'heading' => 'My Open Support Tickets',
+                    'metrics' => [
+                        ['label' => 'Open', 'value' => $open, 'severity' => 'warn'],
+                        ['label' => 'High/Urgent Priority', 'value' => $urgent, 'severity' => $urgent ? 'danger' : 'ok'],
+                    ],
+                    'url' => route('admin.crm.support_tickets.index'),
+                ];
+            }
+        }
+
+        if (empty($sections)) {
+            return null;
+        }
+
+        return [
+            'module' => 'crm',
+            'label' => 'CRM',
+            'type' => 'metrics',
+            'sections' => $sections,
+        ];
+    }
+
+    /**
+     * Sales Quotes are genuinely personal (created_by is a real, direct
+     * User column, confirmed via auth()->id() at creation). Sales Orders
+     * have no created_by/company_id, and customer invoice overdue data is
+     * already covered by the Finance widget's v_ar_open_invoices query -
+     * not duplicated here.
+     */
+    public function sales(User $user): ?array
+    {
+        if (! canAccessModule('sales') || ! $user->can('sales.quotes.view')) {
+            return null;
+        }
+
+        $companyIds = user_company_ids($user);
+        $sections = [];
+
+        $expiringSoon = DB::table('sales_quotes')
+            ->where('created_by', $user->id)
+            ->whereIn('company_id', $companyIds)
+            ->whereNotIn('status', ['won', 'rejected', 'expired', 'converted'])
+            ->whereNotNull('valid_until')
+            ->whereBetween('valid_until', [now()->toDateString(), now()->addDays(7)->toDateString()])
+            ->count();
+
+        if ($expiringSoon > 0) {
+            $sections[] = [
+                'heading' => 'My Quotes Expiring Soon',
+                'metrics' => [
+                    ['label' => 'Within 7 Days', 'value' => $expiringSoon, 'severity' => 'warn'],
+                ],
+                'url' => route('admin.sales.quotes.index'),
+            ];
+        }
+
+        if (empty($sections)) {
+            return null;
+        }
+
+        return [
+            'module' => 'sales',
+            'label' => 'Sales',
+            'type' => 'metrics',
+            'sections' => $sections,
+        ];
+    }
+
     private function summarizeProjectTasks($base): array
     {
         $openStatuses = ['pending', 'in_progress', 'blocked'];
