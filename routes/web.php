@@ -3552,11 +3552,6 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
           Route::get('/stores/{store}/shelves', [LocationController::class, 'shelvesByStore']);
 
           
-          Route::get('/dashboard', [ProductController::class, 'index'])
-          ->name('dashboard'); 
-
-     
-          
 Route::prefix('products')
     ->name('products.')
     ->group(function () {
