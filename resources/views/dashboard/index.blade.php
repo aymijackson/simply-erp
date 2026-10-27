@@ -12,6 +12,7 @@
     </div>
 
     {{-- KPI ROW --}}
+    @if($access['finance'])
     <div class="row g-3 mb-4">
         <div class="col-xl-3 col-md-6">
             <div class="card shadow-sm border-0 h-100">
@@ -55,8 +56,11 @@
             </div>
         </div>
     </div>
+    @endif
 
+    @if($access['finance'] || $access['projects'] || $access['procurement'])
     <div class="row g-3 mb-4">
+        @if($access['finance'])
         <div class="col-xl-3 col-md-6">
             <div class="card shadow-sm h-100 border-0">
                 <div class="card-body">
@@ -76,7 +80,9 @@
                 </div>
             </div>
         </div>
+        @endif
 
+        @if($access['projects'])
         <div class="col-xl-2 col-md-6">
             <div class="card shadow-sm h-100 border-0">
                 <div class="card-body">
@@ -86,7 +92,9 @@
                 </div>
             </div>
         </div>
+        @endif
 
+        @if($access['procurement'])
         <div class="col-xl-2 col-md-6">
             <div class="card shadow-sm h-100 border-0">
                 <div class="card-body">
@@ -96,7 +104,9 @@
                 </div>
             </div>
         </div>
+        @endif
 
+        @if($access['projects'])
         <div class="col-xl-2 col-md-6">
             <div class="card shadow-sm h-100 border-0">
                 <div class="card-body">
@@ -106,9 +116,12 @@
                 </div>
             </div>
         </div>
+        @endif
     </div>
+    @endif
 
     {{-- TASK PERFORMANCE --}}
+    @if($access['projects'])
     <div class="d-flex justify-content-between align-items-center mb-2">
         <h6 class="text-muted mb-0">Task Performance</h6>
         @can('projects.tasks.analytics.view')
@@ -156,9 +169,10 @@
             </div>
         </div>
     </div>
+    @endif
 
     {{-- MY OPEN TASKS --}}
-    @if($myTasks['pending'] + $myTasks['in_progress'] + $myTasks['overdue'] > 0 || $myTasks['tasks']->isNotEmpty())
+    @if($access['projects'] && ($myTasks['pending'] + $myTasks['in_progress'] + $myTasks['overdue'] > 0 || $myTasks['tasks']->isNotEmpty()))
         <div class="row g-4 mb-4">
             <div class="col-12">
                 <div class="card shadow-sm border-0">
@@ -222,7 +236,9 @@
     <div class="row g-4 mb-4" id="attentionWidgetsRow" data-initial='@json($attentionWidgets)'></div>
 
     {{-- CHARTS --}}
+    @if($access['finance'] || $access['projects'])
     <div class="row g-4 mb-4">
+        @if($access['finance'])
         <div class="col-xl-8">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white fw-bold">Finance Trend (Last 6 Months)</div>
@@ -231,7 +247,9 @@
                 </div>
             </div>
         </div>
+        @endif
 
+        @if($access['projects'])
         <div class="col-xl-4">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white fw-bold">Project Status Mix</div>
@@ -240,10 +258,14 @@
                 </div>
             </div>
         </div>
+        @endif
     </div>
+    @endif
 
     {{-- OPERATIONS SUMMARY --}}
+    @if($access['procurement'] || $access['projects'] || $access['crm'] || $access['inventory'])
     <div class="row g-4 mb-4">
+        @if($access['procurement'])
         <div class="col-xl-4">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white fw-bold">Procurement Snapshot</div>
@@ -267,7 +289,9 @@
                 </div>
             </div>
         </div>
+        @endif
 
+        @if($access['projects'])
         <div class="col-xl-4">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white fw-bold">Projects Snapshot</div>
@@ -291,7 +315,9 @@
                 </div>
             </div>
         </div>
+        @endif
 
+        @if($access['crm'])
         <div class="col-xl-4">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white fw-bold">CRM / Service Snapshot</div>
@@ -304,10 +330,20 @@
                         <span>Open Opportunities</span>
                         <strong>{{ $kpis['open_opportunities'] }}</strong>
                     </div>
-                    <div class="d-flex justify-content-between py-2 border-bottom">
+                    <div class="d-flex justify-content-between py-2">
                         <span>Open Support Tickets</span>
                         <strong>{{ $kpis['open_tickets'] }}</strong>
                     </div>
+                </div>
+            </div>
+        </div>
+        @endif
+
+        @if($access['inventory'])
+        <div class="col-xl-4">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white fw-bold">Inventory Snapshot</div>
+                <div class="card-body">
                     <div class="d-flex justify-content-between py-2">
                         <span>Low Stock Items</span>
                         <strong class="text-warning">{{ $kpis['low_stock_items'] }}</strong>
@@ -315,14 +351,18 @@
                 </div>
             </div>
         </div>
+        @endif
     </div>
+    @endif
 
     {{-- ATTENTION REQUIRED --}}
+    @if($access['finance'] || $access['projects'])
     <div class="row g-4 mb-4">
         <div class="col-xl-6">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white fw-bold text-danger">Attention Required</div>
                 <div class="card-body">
+                    @if($access['finance'])
                     <h6 class="mb-2">Overdue Customer Invoices</h6>
                     <div class="table-responsive mb-3">
                         <table class="table table-sm table-bordered align-middle mb-0">
@@ -366,7 +406,9 @@
                             </tbody>
                         </table>
                     </div>
+                    @endif
 
+                    @if($access['projects'])
                     <h6 class="mb-2">Overdue Tasks</h6>
                     <div class="table-responsive">
                         <table class="table table-sm table-bordered align-middle mb-0">
@@ -392,14 +434,17 @@
                             </tbody>
                         </table>
                     </div>
+                    @endif
                 </div>
             </div>
         </div>
 
+        @if($access['projects'] || $access['inventory'])
         <div class="col-xl-6">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white fw-bold text-warning">Risk Watchlist</div>
                 <div class="card-body">
+                    @if($access['projects'])
                     <h6 class="mb-2">Projects Over Budget</h6>
                     <div class="table-responsive mb-3">
                         <table class="table table-sm table-bordered align-middle mb-0">
@@ -423,7 +468,9 @@
                             </tbody>
                         </table>
                     </div>
+                    @endif
 
+                    @if($access['inventory'])
                     <h6 class="mb-2">Low Stock Items</h6>
                     <div class="table-responsive">
                         <table class="table table-sm table-bordered align-middle mb-0">
@@ -447,13 +494,18 @@
                             </tbody>
                         </table>
                     </div>
+                    @endif
                 </div>
             </div>
         </div>
+        @endif
     </div>
+    @endif
 
     {{-- TOP COST PROJECTS + RECENT ACTIVITY --}}
+    @if($access['projects'] || $access['finance'])
     <div class="row g-4">
+        @if($access['projects'])
         <div class="col-xl-4">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white fw-bold">Top Project Cost Consumers</div>
@@ -462,12 +514,14 @@
                 </div>
             </div>
         </div>
+        @endif
 
         <div class="col-xl-8">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white fw-bold">Recent Activity</div>
                 <div class="card-body">
                     <div class="row g-3">
+                        @if($access['finance'])
                         <div class="col-md-6">
                             <h6>Recent Sales Invoices</h6>
                             <ul class="list-group list-group-flush">
@@ -493,7 +547,9 @@
                                 @endforelse
                             </ul>
                         </div>
+                        @endif
 
+                        @if($access['projects'])
                         <div class="col-md-6">
                             <h6>Recent Project Invoices</h6>
                             <ul class="list-group list-group-flush">
@@ -519,7 +575,9 @@
                                 @endforelse
                             </ul>
                         </div>
+                        @endif
 
+                        @if($access['finance'])
                         <div class="col-12">
                             <h6>Recent Journal Entries</h6>
                             <ul class="list-group list-group-flush">
@@ -532,11 +590,13 @@
                                 @endforelse
                             </ul>
                         </div>
+                        @endif
                     </div>
                 </div>
             </div>
         </div>
     </div>
+    @endif
 
 </div>
 @endsection
@@ -548,60 +608,72 @@
     const projectStatus = @json($projectStatus);
     const topCostProjects = @json($topCostProjects);
 
-    new Chart(document.getElementById('financeTrendChart'), {
-        type: 'bar',
-        data: {
-            labels: financeTrend.labels,
-            datasets: [
-                {
-                    label: 'Revenue',
-                    data: financeTrend.revenue,
-                    borderWidth: 1
-                },
-                {
-                    label: 'Expenses',
-                    data: financeTrend.expenses,
-                    borderWidth: 1
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false
-        }
-    });
+    // Each canvas only exists in the DOM when the viewer has access to
+    // that module (see the module-access guards around each card above)
+    // - null-check before constructing a Chart against it.
+    const financeTrendEl = document.getElementById('financeTrendChart');
+    if (financeTrendEl) {
+        new Chart(financeTrendEl, {
+            type: 'bar',
+            data: {
+                labels: financeTrend.labels,
+                datasets: [
+                    {
+                        label: 'Revenue',
+                        data: financeTrend.revenue,
+                        borderWidth: 1
+                    },
+                    {
+                        label: 'Expenses',
+                        data: financeTrend.expenses,
+                        borderWidth: 1
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false
+            }
+        });
+    }
 
-    new Chart(document.getElementById('projectStatusChart'), {
-        type: 'doughnut',
-        data: {
-            labels: projectStatus.labels,
-            datasets: [{
-                data: projectStatus.values,
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false
-        }
-    });
+    const projectStatusEl = document.getElementById('projectStatusChart');
+    if (projectStatusEl) {
+        new Chart(projectStatusEl, {
+            type: 'doughnut',
+            data: {
+                labels: projectStatus.labels,
+                datasets: [{
+                    data: projectStatus.values,
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false
+            }
+        });
+    }
 
-    new Chart(document.getElementById('topProjectsChart'), {
-        type: 'bar',
-        data: {
-            labels: topCostProjects.map(x => x.name),
-            datasets: [{
-                label: 'Cost',
-                data: topCostProjects.map(x => x.amount),
-                borderWidth: 1
-            }]
-        },
-        options: {
-            indexAxis: 'y',
-            responsive: true,
-            maintainAspectRatio: false
-        }
-    });
+    const topProjectsEl = document.getElementById('topProjectsChart');
+    if (topProjectsEl) {
+        new Chart(topProjectsEl, {
+            type: 'bar',
+            data: {
+                labels: topCostProjects.map(x => x.name),
+                datasets: [{
+                    label: 'Cost',
+                    data: topCostProjects.map(x => x.amount),
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false
+            }
+        });
+    }
 
     // "Needs Your Attention" widgets - one card per module the viewer has
     // access to, each showing tasks assigned to them and (if applicable)

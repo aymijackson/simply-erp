@@ -38,62 +38,85 @@ class DashboardController extends Controller
         ]));
     }
 
+    /**
+     * Every KPI/chart/list on this page is module-specific data (cash
+     * balance, AR/AP, overdue bills with real amounts, journal entries,
+     * leads, low stock, etc.) - none of it should reach a user who
+     * doesn't have access to that module, the same gate the sidebar
+     * itself uses to decide whether to show a section at all. These are
+     * computed once per request and used both to skip the underlying
+     * queries entirely (defense in depth - the data is never fetched for
+     * a module the viewer can't see) and to decide what the view renders.
+     */
+    private function moduleAccess(): array
+    {
+        return [
+            'finance' => canAccessModule('finance'),
+            'projects' => canAccessModule('projects'),
+            'procurement' => canAccessModule('procurement'),
+            'crm' => canAccessModule('crm'),
+            'inventory' => canAccessModule('inventory'),
+        ];
+    }
+
     public function index()
     {
         $companyId = auth()->user()->company_id ?? 1;
+        $access = $this->moduleAccess();
 
         $kpis = [
-            'cash_balance'              => $this->getCashBalance($companyId),
-            'accounts_receivable'       => $this->getAccountsReceivable($companyId),
-            'accounts_payable'          => $this->getAccountsPayable($companyId),
-            'revenue_month'             => $this->getRevenueThisMonth($companyId),
-            'expenses_month'            => $this->getExpensesThisMonth($companyId),
-            'net_profit_month'          => $this->getRevenueThisMonth($companyId) - $this->getExpensesThisMonth($companyId),
-            'active_projects'           => $this->getActiveProjects($companyId),
-            'projects_over_budget'      => $this->getProjectsOverBudget($companyId),
-            'open_rfqs'                 => $this->getCountIfTableExists('purchase_requisitions', ['company_id' => $companyId, 'status' => 'open']),
-            'pending_supplier_quotes'   => $this->getCountIfTableExists('supplier_quotations', ['company_id' => $companyId, 'status' => 'pending']),
-            'open_purchase_orders'      => $this->getCountIfTableExists('purchase_orders', ['company_id' => $companyId, 'status' => 'open']),
-            'grn_pending_billing'       => $this->getGrnPendingBilling($companyId),
-            'open_tickets'              => $this->getOpenTickets($companyId),
-            'low_stock_items'           => $this->getLowStockItems($companyId),
-            'active_leads'              => $this->getActiveLeads($companyId),
-            'open_opportunities'        => $this->getOpenOpportunities($companyId),
-            'billable_hours_month'      => $this->getBillableHoursThisMonth($companyId),
-            'project_invoice_total'     => $this->getProjectInvoiceTotalThisMonth($companyId),
-            'pending_tasks'             => $this->getTaskCountByStatus(['pending']),
-            'in_progress_tasks'         => $this->getTaskCountByStatus(['in_progress', 'blocked']),
-            'overdue_tasks'             => $this->getOverdueTasksCount(),
-            'tasks_awaiting_review'     => $this->getTaskCountByStatus(['submitted_for_review']),
+            'cash_balance'              => $access['finance'] ? $this->getCashBalance($companyId) : 0,
+            'accounts_receivable'       => $access['finance'] ? $this->getAccountsReceivable($companyId) : 0,
+            'accounts_payable'          => $access['finance'] ? $this->getAccountsPayable($companyId) : 0,
+            'revenue_month'             => $access['finance'] ? $this->getRevenueThisMonth($companyId) : 0,
+            'expenses_month'            => $access['finance'] ? $this->getExpensesThisMonth($companyId) : 0,
+            'net_profit_month'          => $access['finance'] ? ($this->getRevenueThisMonth($companyId) - $this->getExpensesThisMonth($companyId)) : 0,
+            'active_projects'           => $access['projects'] ? $this->getActiveProjects($companyId) : 0,
+            'projects_over_budget'      => $access['projects'] ? $this->getProjectsOverBudget($companyId) : 0,
+            'open_rfqs'                 => $access['procurement'] ? $this->getCountIfTableExists('purchase_requisitions', ['company_id' => $companyId, 'status' => 'open']) : 0,
+            'pending_supplier_quotes'   => $access['procurement'] ? $this->getCountIfTableExists('supplier_quotations', ['company_id' => $companyId, 'status' => 'pending']) : 0,
+            'open_purchase_orders'      => $access['procurement'] ? $this->getCountIfTableExists('purchase_orders', ['company_id' => $companyId, 'status' => 'open']) : 0,
+            'grn_pending_billing'       => $access['procurement'] ? $this->getGrnPendingBilling($companyId) : 0,
+            'open_tickets'              => $access['crm'] ? $this->getOpenTickets($companyId) : 0,
+            'low_stock_items'           => $access['inventory'] ? $this->getLowStockItems($companyId) : 0,
+            'active_leads'              => $access['crm'] ? $this->getActiveLeads($companyId) : 0,
+            'open_opportunities'        => $access['crm'] ? $this->getOpenOpportunities($companyId) : 0,
+            'billable_hours_month'      => $access['projects'] ? $this->getBillableHoursThisMonth($companyId) : 0,
+            'project_invoice_total'     => $access['projects'] ? $this->getProjectInvoiceTotalThisMonth($companyId) : 0,
+            'pending_tasks'             => $access['projects'] ? $this->getTaskCountByStatus(['pending']) : 0,
+            'in_progress_tasks'         => $access['projects'] ? $this->getTaskCountByStatus(['in_progress', 'blocked']) : 0,
+            'overdue_tasks'             => $access['projects'] ? $this->getOverdueTasksCount() : 0,
+            'tasks_awaiting_review'     => $access['projects'] ? $this->getTaskCountByStatus(['submitted_for_review']) : 0,
         ];
 
-        $financeTrend = $this->getFinanceTrend($companyId);
-        $procurementStatus = $this->getProcurementStatusSummary($companyId);
-        $projectStatus = $this->getProjectStatusSummary($companyId);
-        $ticketStatus = $this->getTicketStatusSummary($companyId);
-        $topCostProjects = $this->getTopCostProjects($companyId);
+        $financeTrend = $access['finance'] ? $this->getFinanceTrend($companyId) : ['labels' => [], 'revenue' => [], 'expenses' => []];
+        $procurementStatus = $access['procurement'] ? $this->getProcurementStatusSummary($companyId) : ['rfqs' => 0, 'quotes_pending' => 0, 'purchase_orders' => 0, 'grn_pending_billing' => 0];
+        $projectStatus = $access['projects'] ? $this->getProjectStatusSummary($companyId) : ['labels' => [], 'values' => []];
+        $ticketStatus = $access['crm'] ? $this->getTicketStatusSummary($companyId) : ['labels' => [], 'values' => []];
+        $topCostProjects = $access['projects'] ? $this->getTopCostProjects($companyId) : [];
 
         $attentionItems = [
-            'overdue_customer_invoices' => $this->getOverdueCustomerInvoices($companyId),
-            'overdue_supplier_bills'    => $this->getOverdueSupplierBills($companyId),
-            'over_budget_projects'      => $this->getOverBudgetProjectsList($companyId),
-            'low_stock_items'           => $this->getLowStockItemsList($companyId),
-            'overdue_tasks'             => $this->getOverdueTasksList(),
+            'overdue_customer_invoices' => $access['finance'] ? $this->getOverdueCustomerInvoices($companyId) : collect(),
+            'overdue_supplier_bills'    => $access['finance'] ? $this->getOverdueSupplierBills($companyId) : collect(),
+            'over_budget_projects'      => $access['projects'] ? $this->getOverBudgetProjectsList($companyId) : collect(),
+            'low_stock_items'           => $access['inventory'] ? $this->getLowStockItemsList($companyId) : collect(),
+            'overdue_tasks'             => $access['projects'] ? $this->getOverdueTasksList() : collect(),
         ];
 
-        $myTasks = $this->getMyTasksSummary();
+        $myTasks = $access['projects'] ? $this->getMyTasksSummary() : ['pending' => 0, 'in_progress' => 0, 'overdue' => 0, 'tasks' => collect()];
         $attentionWidgets = $this->buildAttentionWidgets(app(DashboardAttentionService::class));
 
         $recentActivities = [
-            'sales_invoices'   => $this->getRecentSalesInvoices($companyId),
-            'supplier_bills'   => $this->getRecentSupplierBills($companyId),
-            'project_invoices' => $this->getRecentProjectInvoices($companyId),
-            'timesheets'       => $this->getRecentTimesheets($companyId),
-            'journal_entries'  => $this->getRecentJournalEntries($companyId),
+            'sales_invoices'   => $access['finance'] ? $this->getRecentSalesInvoices($companyId) : collect(),
+            'supplier_bills'   => $access['finance'] ? $this->getRecentSupplierBills($companyId) : collect(),
+            'project_invoices' => $access['projects'] ? $this->getRecentProjectInvoices($companyId) : collect(),
+            'timesheets'       => $access['projects'] ? $this->getRecentTimesheets($companyId) : collect(),
+            'journal_entries'  => $access['finance'] ? $this->getRecentJournalEntries($companyId) : collect(),
         ];
 
         return view('dashboard.index', compact(
             'kpis',
+            'access',
             'financeTrend',
             'procurementStatus',
             'projectStatus',
