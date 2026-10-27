@@ -7,7 +7,9 @@ use Modules\CRM\Models\Customer;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Modules\Document\Models\DocumentLink;
 use Modules\Projects\Models\Project;
+use Modules\Projects\Models\ProjectTask;
 
 class ProjectController extends BaseController
 {
@@ -158,7 +160,20 @@ class ProjectController extends BaseController
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('id', $visibleIds))
             ->findOrFail($id);
 
-        return view('projects.show', compact('project'));
+        // The Documents tab's own "tasks" relation above is limited to the
+        // 10 most recent (for the task list widget elsewhere on the page) -
+        // task document links need every task, not just those 10, so this
+        // is deliberately a separate, unbounded query rather than reusing
+        // $project->tasks.
+        $taskIds = ProjectTask::where('project_id', $project->id)->pluck('id');
+
+        $taskDocumentLinks = DocumentLink::with(['document.category', 'document.type', 'document.uploader', 'linkable:id,task_name'])
+            ->where('linkable_type', ProjectTask::class)
+            ->whereIn('linkable_id', $taskIds)
+            ->latest()
+            ->get();
+
+        return view('projects.show', compact('project', 'taskDocumentLinks'));
     }
 
     public function analytics($id)

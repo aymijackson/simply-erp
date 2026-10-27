@@ -402,7 +402,12 @@
         @can('documents.view.index')
         {{-- Documents --}}
         <div class="tab-pane fade" id="tabDocuments">
-            @include('documents.partials.linked-documents-tab', ['model' => $project])
+            @include('documents.partials.linked-documents-tab', [
+                'model' => $project,
+                'extraLinks' => $taskDocumentLinks,
+                'extraLinksLabel' => 'Task Documents',
+                'extraLinksSourceLabel' => fn ($link) => 'Task: '.($link->linkable->task_name ?? '—'),
+            ])
         </div>
         @endcan
     </div>
