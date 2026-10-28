@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\HRM\Database\Seeders;
+namespace Modules\HRM\database\seeders;
 
 use Illuminate\Database\Seeder;
 

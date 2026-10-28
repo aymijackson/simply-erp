@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Procurement\Database\Seeders;
+namespace Modules\Procurement\database\seeders;
 
 use Illuminate\Database\Seeder;
 

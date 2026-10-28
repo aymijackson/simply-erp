@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\CRM\Database\Seeders;
+namespace Modules\CRM\database\seeders;
 
 use App\Models\Company;
 use Illuminate\Database\Seeder;
