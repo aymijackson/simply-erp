@@ -67,16 +67,21 @@ class BomController extends Controller
      public function datatable(Request $request)
      {
          // eager-load the product once, and count the lines
-         $q = BomHeader::with('product_variant')          // finished-goods product
+         $q = BomHeader::with('product_variant.product')          // finished-goods product
                  ->whereIn('company_id', current_company_ids())
                  ->withCount('items')       // items_count alias
                  ->select('bom_headers.*');
- 
+
          return DataTables::eloquent($q)
              /* ------------ display columns ------------ */
              ->addColumn('product_name', function (BomHeader $b) {
-                 // e.g. “SKU-123 – Widget XL”
-                 return $b->product_variant->sku . ' – ' . $b->product_variant?->product->product_name;
+                 // e.g. “SKU-123 – Widget XL” - variant or its product may
+                 // be soft-deleted for a historical BOM, so every hop here
+                 // has to be null-safe rather than just the first one.
+                 if (!$b->product_variant) {
+                     return '[deleted variant]';
+                 }
+                 return $b->product_variant->sku . ' – ' . ($b->product_variant->product?->product_name ?? '[deleted product]');
              })
              ->addColumn('name', fn (BomHeader $b) => $b->name ?: '-')
              ->addColumn('item_count', fn (BomHeader $b) => number_format($b->items->count()))
@@ -241,11 +246,11 @@ class BomController extends Controller
                 'bom_code' => $bom->bom_code,
                 'description' => $bom->description,
                 'product_variant_id' => $bom->product_variant_id,
-                'product_name' => trim(($bom->product_variant->sku ?? '').' – '.($bom->product_variant->product->product_name ?? '')),
+                'product_name' => trim(($bom->product_variant?->sku ?? '').' – '.($bom->product_variant?->product?->product_name ?? '')),
                 'items' => $bom->items->map(fn ($i) => [
                     'product_variant_id' => $i->product_variant_id,
                     'qty_per_parent' => (float) $i->qty_per_parent,
-                    'sku' => $i->product_variant->sku ?? '',
+                    'sku' => $i->product_variant?->sku ?? '',
                 ]),
             ]);
         }

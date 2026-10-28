@@ -36,7 +36,7 @@ class StockLevelController extends Controller
 
         return datatables()->eloquent($q)
             ->addColumn('store',   fn($r)=>$r->location_store?->name)
-            ->addColumn('variant', fn($r)=>$r->variant->sku.' – '.$r->variant->product->product_name)
+            ->addColumn('variant', fn($r)=>($r->variant?->sku ?? '[deleted variant]').' – '.($r->variant?->product?->product_name ?? '[deleted product]'))
             ->editColumn('qty_on_hand',    fn($r)=> number_format($r->qty_on_hand))
             ->editColumn('value_on_hand',  fn($r)=> number_format($r->value_on_hand,2))
             ->rawColumns(['store','variant'])

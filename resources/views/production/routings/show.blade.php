@@ -50,8 +50,8 @@
             <div class="col-md-8">
               <div class="border rounded p-3 h-100">
                 <h6 class="text-muted mb-2">Product / Variant</h6>
-                <div><strong>Variant SKU:</strong> {{ $routing->product_variant->sku ?? '—' }}</div>
-                <div><strong>Product:</strong> {{ $routing->product_variant->product->product_name ?? '—' }}</div>
+                <div><strong>Variant SKU:</strong> {{ $routing->product_variant?->sku ?? '—' }}</div>
+                <div><strong>Product:</strong> {{ $routing->product_variant?->product?->product_name ?? '—' }}</div>
               </div>
             </div>
           </div>

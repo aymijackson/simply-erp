@@ -11,12 +11,12 @@
 
         <div class="col-md-4">
             <small class="text-muted">FG Variant (SKU)</small><br>
-            {{ $bom->product_variant->sku }}
+            {{ $bom->product_variant?->sku ?? '[deleted variant]' }}
         </div>
 
         <div class="col-md-4">
             <small class="text-muted">Product Name</small><br>
-            {{ $bom->product_variant->product->product_name }}
+            {{ $bom->product_variant?->product?->product_name ?? '[deleted product]' }}
         </div>
 
         {{-- Meta data ------------------------------------------------------ --}}

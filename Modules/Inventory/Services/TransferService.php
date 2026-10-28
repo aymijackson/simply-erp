@@ -156,7 +156,7 @@ class TransferService
 
         if ($unitCost === null) {
             throw new \RuntimeException(
-                "No stock valuation found for SKU {$l->variant->sku} in store {$storeId}"
+                "No stock valuation found for SKU {$l->variant?->sku} in store {$storeId}"
             );
         }
 

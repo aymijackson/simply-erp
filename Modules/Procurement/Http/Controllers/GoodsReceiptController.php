@@ -255,8 +255,8 @@ class GoodsReceiptController extends BaseController
                     ? ($line->productVariant->sku . ' (' . strtoupper($line->productVariant->item_type) . ')')
                     : null,
                 'unit_id'                  => $line->unit_id,
-                'product_label'            => trim(($line->product->product_code ?? '') . ' - ' . ($line->product->product_name ?? 'Unknown Product'), ' -'),
-                'description'              => $line->description ?? $line->product->product_description ?? null,
+                'product_label'            => trim(($line->product?->product_code ?? '') . ' - ' . ($line->product?->product_name ?? 'Unknown Product'), ' -'),
+                'description'              => $line->description ?? $line->product?->product_description ?? null,
                 'unit_label'               => $line->unit->name ?? $line->unit->symbol ?? '',
                 'ordered_qty'              => $orderedQty,
                 'previously_received_qty'  => $prevRecv,
@@ -393,7 +393,7 @@ class GoodsReceiptController extends BaseController
                         ? ($line->productVariant->sku . ' (' . strtoupper($line->productVariant->item_type) . ')')
                         : null,
                     'unit_id'                  => $line->unit_id,
-                    'product_label'            => trim(($line->product->product_code ?? '') . ' - ' . ($line->product->product_name ?? ''), ' -'),
+                    'product_label'            => trim(($line->product?->product_code ?? '') . ' - ' . ($line->product?->product_name ?? ''), ' -'),
                     'description'              => $line->description,
                     'unit_label'               => $line->unit->name ?? $line->unit->symbol ?? '',
                     'ordered_qty'              => $line->ordered_qty,
@@ -452,10 +452,10 @@ class GoodsReceiptController extends BaseController
             ],
             'lines' => $grn->lines->map(function ($line) {
                 return [
-                    'product_code'            => $line->product->product_code ?? null,
-                    'product_name'            => $line->product->product_name ?? null,
-                    'variant_sku'             => $line->productVariant->sku ?? null,
-                    'variant_type'            => $line->productVariant->item_type ?? null,
+                    'product_code'            => $line->product?->product_code ?? null,
+                    'product_name'            => $line->product?->product_name ?? null,
+                    'variant_sku'             => $line->productVariant?->sku ?? null,
+                    'variant_type'            => $line->productVariant?->item_type ?? null,
                     'description'             => $line->description,
                     'unit_name'               => $line->unit->name ?? null,
                     'unit_symbol'             => $line->unit->symbol ?? null,

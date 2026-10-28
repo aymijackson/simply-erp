@@ -837,7 +837,7 @@ class StockController extends Controller
             ->addColumn('entry_id', fn ($r) => $r->stock_entry_id)
             ->addColumn('store', fn ($r) => $r->entry->store?->name)
             ->addColumn('supplier', fn ($r) => $r->entry->supplier?->name)
-            ->addColumn('variant', fn ($r) => ($r->product_variant->sku ?? '').' – '.($r->product_variant->product->product_name ?? ''))
+            ->addColumn('variant', fn ($r) => ($r->product_variant?->sku ?? '[deleted variant]').' – '.($r->product_variant?->product?->product_name ?? '[deleted product]'))
             ->addColumn('actions', function ($r) {
                 $u = Auth::user();
                 $btn = '';
@@ -1036,7 +1036,7 @@ class StockController extends Controller
         return datatables()->eloquent($q)
             ->addColumn('checkbox', fn ($r) =>
                 '<input type="checkbox" class="row-checkbox" value="'.$r->id.'">')
-            ->addColumn('variant', fn ($r) => ($r->product_variant->sku ?? '').' – '.($r->product_variant->product->product_name ?? ''))
+            ->addColumn('variant', fn ($r) => ($r->product_variant?->sku ?? '[deleted variant]').' – '.($r->product_variant?->product?->product_name ?? '[deleted product]'))
             ->addColumn('store', fn ($r) => $r->location_store->name ?? 'N/A')
             ->addColumn('source', fn ($r) => class_basename($r->txable_type).' #'.$r->txable_id)
             ->rawColumns(['checkbox'])

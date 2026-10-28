@@ -277,7 +277,7 @@
     window.populateLines = function(){
       $('#linesBody').empty();
       @foreach($bom->items as $ln)
-        addLine({ id: {{ $ln->product_variant_id }}, text: "{{ $ln->product_variant->sku }}", qty: {{ $ln->qty_per_parent }} });
+        addLine({ id: {{ $ln->product_variant_id }}, text: "{{ $ln->product_variant?->sku ?? '[deleted variant]' }}", qty: {{ $ln->qty_per_parent }} });
       @endforeach
     };
     $('#addLn').on('click',()=>addLine());

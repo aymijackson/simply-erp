@@ -39,13 +39,13 @@ class BOMItemController extends BaseController
                 $item->bom->bom_code ?? '-'
             )
             ->addColumn('product_variant', fn($item) =>
-                $item->product_variant->product->product_name ?? '-'
+                $item->product_variant?->product?->product_name ?? '-'
             )
             ->addColumn('variant_sku', fn($item) =>
-                $item->product_variant->sku ?? '-'
+                $item->product_variant?->sku ?? '-'
             )
             ->addColumn('product_name', fn($item) =>
-                $item->product_variant->product->product_name ?? '-'
+                $item->product_variant?->product?->product_name ?? '-'
             )
             ->addColumn('qty_per_parent', fn($item) =>
                 number_format($item->qty_per_parent, 2) ?? '-'

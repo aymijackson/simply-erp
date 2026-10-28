@@ -75,8 +75,8 @@ class RoutingController extends BaseController
         ->addColumn('checkbox', fn($row) =>
             '<input type="checkbox" class="row-check" value="'.$row->id.'">')
         // Map to keys your JS uses:
-        ->addColumn('variant', fn($row) => $row->product_variant->sku ?: '—')
-        ->addColumn('product', fn($row) => $row->product_variant->product->product_name ?: '—')
+        ->addColumn('variant', fn($row) => $row->product_variant?->sku ?: '—')
+        ->addColumn('product', fn($row) => $row->product_variant?->product?->product_name ?: '—')
         ->editColumn('name', fn($row) => e($row->name))
         ->editColumn('description', fn($row) => e($row->description ?? ''))
         ->editColumn('created_at', fn($row) =>

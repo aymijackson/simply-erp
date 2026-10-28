@@ -93,7 +93,7 @@ class StockIssueService
 
                 foreach ($hdr->lines as $ln) {
                     $cost = (float) $ln->unit_cost;
-                    $variantLabel = trim(($ln->variant->sku ?? '') . ' — ' . ($ln->variant->product->product_name ?? ''));
+                    $variantLabel = trim(($ln->variant?->sku ?? '') . ' — ' . ($ln->variant?->product?->product_name ?? ''));
 
                     ProjectCost::create([
                         'company_id'            => $hdr->project->company_id,

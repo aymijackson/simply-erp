@@ -870,7 +870,7 @@ class ProductController extends Controller
             ->addColumn('checkbox', function ($row) {
                 return '<input type="checkbox" class="attr-checkbox" value="' . $row->id . '">';
             })
-            ->addColumn('product_name', fn ($row) => $row->product->product_name ?? '-')
+            ->addColumn('product_name', fn ($row) => $row->product?->product_name ?? '-')
             ->addColumn('attribute_type_name', fn ($row) => $row->type->name ?? '-')
             ->addColumn('action', function ($row) {
                 return '

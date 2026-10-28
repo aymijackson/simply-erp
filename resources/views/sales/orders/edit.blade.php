@@ -175,7 +175,7 @@
                                         <input type="hidden" name="lines[{{ $idx }}][id]" value="{{ $ln->id }}">
                                         <select class="form-control variant-select" name="lines[{{ $idx }}][product_variant_id]" style="width:100%;" required>
                                             <option value="{{ $ln->product_variant_id }}" selected>
-                                                {{ $ln->variant->product->product_name ?? 'Item' }} — {{ $ln->variant->sku ?? ('Variant #'.$ln->product_variant_id) }}
+                                                {{ $ln->variant?->product?->product_name ?? 'Item' }} — {{ $ln->variant?->sku ?? ('Variant #'.$ln->product_variant_id) }}
                                             </option>
                                         </select>
                                         @error("lines.$idx.product_variant_id") <small class="text-danger d-block">{{ $message }}</small> @enderror

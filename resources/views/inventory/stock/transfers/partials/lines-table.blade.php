@@ -29,8 +29,8 @@
                                 <td>
                                     <select name="lines[{{ $idx }}][product_variant_id]"
                                             class="form-control variant-select" required>
-                                        <option value="{{ $l->variant->id }}" selected>
-                                            {{ $l->variant->sku }} – {{ $l->variant->product->product_name }}
+                                        <option value="{{ $l->variant?->id }}" selected>
+                                            {{ $l->variant?->sku ?? '[deleted variant]' }} – {{ $l->variant?->product?->product_name ?? '[deleted product]' }}
                                         </option>
                                     </select>
                                 </td>

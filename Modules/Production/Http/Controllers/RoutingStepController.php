@@ -32,8 +32,8 @@ class RoutingStepController extends BaseController
                 $row->routing->name
             )
             ->addColumn('variant', fn($row) =>
-                $row->routing->product_variant->product->product_name.' - '.
-                $row->routing->product_variant->sku
+                ($row->routing->product_variant?->product?->product_name ?? '[deleted product]').' - '.
+                ($row->routing->product_variant?->sku ?? '[deleted variant]')
             )
             ->addColumn('created_at', fn($row) =>
                 date('d-m-Y h:i a', strtotime($row->created_at))

@@ -116,10 +116,10 @@
         <tbody>
             @forelse($grn->lines as $line)
                 <tr>
-                    <td>{{ ($line->product->product_code ?? '') }} {{ $line->product->product_name ?? '—' }}</td>
+                    <td>{{ ($line->product?->product_code ?? '') }} {{ $line->product?->product_name ?? '—' }}</td>
                     <td>
-                        {{ $line->productVariant->sku ?? '—' }}
-                        @if(!empty($line->productVariant->item_type))
+                        {{ $line->productVariant?->sku ?? '—' }}
+                        @if(!empty($line->productVariant?->item_type))
                             ({{ strtoupper($line->productVariant->item_type) }})
                         @endif
                     </td>

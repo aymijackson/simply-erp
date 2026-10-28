@@ -209,10 +209,10 @@
                                 <td>{{ $i + 1 }}</td>
                                 <td>
                                     <div class="font-weight-bold">
-                                        {{ $ln->variant->product->product_name ?? 'Item' }}
+                                        {{ $ln->variant?->product?->product_name ?? 'Item' }}
                                     </div>
                                     <div class="text-muted small">
-                                        {{ $ln->variant->sku ?? ('Variant #'.$ln->product_variant_id) }}
+                                        {{ $ln->variant?->sku ?? ('Variant #'.$ln->product_variant_id) }}
                                     </div>
                                     @if(!empty($ln->description))
                                         <div class="text-muted small">{{ $ln->description }}</div>
