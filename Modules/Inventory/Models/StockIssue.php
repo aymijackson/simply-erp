@@ -14,12 +14,14 @@ class StockIssue extends Model
         'reference', 'reason', 'issue_date', 'status', 'issue_type', 'supplier_id',
         'requested_by', 'approved_by', 'approved_at', 'posted_by', 'posted_at',
         'project_id', 'project_component_id',
+        'recipient_employee_id', 'ack_method', 'ack_signature_path', 'acknowledged_by_user_id', 'acknowledged_at',
     ];
 
     protected $casts = [
-        'issue_date'  => 'date',
-        'approved_at' => 'datetime',
-        'posted_at'   => 'datetime',
+        'issue_date'      => 'date',
+        'approved_at'     => 'datetime',
+        'posted_at'       => 'datetime',
+        'acknowledged_at' => 'datetime',
     ];
 
     public function lines()      
@@ -60,4 +62,19 @@ class StockIssue extends Model
     public function requestedBy() { return $this->belongsTo(\App\Models\User::class, 'requested_by'); }
     public function approvedBy()  { return $this->belongsTo(\App\Models\User::class, 'approved_by'); }
     public function postedBy()    { return $this->belongsTo(\App\Models\User::class, 'posted_by'); }
+
+    public function recipient()
+    {
+        return $this->belongsTo(\Modules\HRM\Models\Employee::class, 'recipient_employee_id');
+    }
+
+    public function acknowledgedByUser()
+    {
+        return $this->belongsTo(\App\Models\User::class, 'acknowledged_by_user_id');
+    }
+
+    public function isAcknowledged(): bool
+    {
+        return $this->acknowledged_at !== null;
+    }
 }

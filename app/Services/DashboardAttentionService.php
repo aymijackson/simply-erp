@@ -538,6 +538,22 @@ class DashboardAttentionService
                     'url' => route('admin.inventory.stock_issues.index'),
                 ];
             }
+
+            $overdueLoans = DB::table('stock_issue_lines')
+                ->whereNotNull('expected_return_date')
+                ->whereNull('returned_at')
+                ->whereDate('expected_return_date', '<', now()->toDateString())
+                ->count();
+
+            if ($overdueLoans > 0) {
+                $sections[] = [
+                    'heading' => 'Overdue Tool Loans',
+                    'metrics' => [
+                        ['label' => 'Not Yet Returned', 'value' => $overdueLoans, 'severity' => 'danger'],
+                    ],
+                    'url' => route('admin.inventory.stock_issues.index'),
+                ];
+            }
         }
 
         if ($user->can('inventory.stock.transfers.view')) {

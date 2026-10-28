@@ -4015,12 +4015,15 @@ Route::prefix('products')
           Route::prefix('stock-issues')->name('stock_issues.')->group(function(){
 
                Route::post('/{issue}/approve', [StockIssueController::class,'approve'])->name('approve');
+               Route::post('/{issue}/acknowledge', [StockIssueController::class,'acknowledge'])->name('acknowledge');
+               Route::post('/lines/{line}/return', [StockIssueController::class,'markLineReturned'])->name('lines.return');
 
                Route::get('/{issue}/lines/table', [StockIssueController::class,'linesDatatable'])->name('lines');
                Route::get('/{issue}/edit', [StockIssueController::class,'edit'])->name('edit');
 
                Route::get('/fetch_variants', [StockIssueController::class,'fetch_variants'])->name('fetch_variants');
                Route::get('/fetch_variant_qty', [StockIssueController::class,'fetch_variant_qty'])->name('fetch_variant_qty');
+               Route::get('/employees/lookup', [StockIssueController::class,'employeesLookup'])->name('employees_lookup');
                Route::get('/export', [StockIssueController::class,'export'])->name('export');
                Route::get('/', [StockIssueController::class,'index'])->name('index');
                Route::get('/datatable', [StockIssueController::class,'datatable'])->name('datatable');

@@ -4,12 +4,16 @@ namespace Modules\Inventory\Http\Controllers;
 
 use Illuminate\Routing\Controller;
 use Modules\Inventory\Models\StockIssue;
+use Modules\Inventory\Models\StockIssueLine;
 use App\Models\AuditLog;
 use App\Models\LocationStore;
+use Modules\HRM\Models\Employee;
 use Modules\Inventory\Models\Product\ProductVariant;
 use Yajra\DataTables\Facades\DataTables;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Modules\Inventory\Services\StockIssueService;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -24,7 +28,7 @@ class StockIssueController extends Controller
     {
         $this->middleware('permission:inventory.stock.issues.view')->only([
             'index', 'datatable', 'show', 'edit', 'linesDatatable',
-            'fetch_variants', 'fetch_variant_qty',
+            'fetch_variants', 'fetch_variant_qty', 'employeesLookup',
         ]);
         $this->middleware('permission:inventory.stock.issues.create')->only(['store']);
         $this->middleware('permission:inventory.stock.issues.edit')->only(['update']);
@@ -33,6 +37,36 @@ class StockIssueController extends Controller
         $this->middleware('permission:inventory.stock.issues.post')->only(['post']);
         $this->middleware('permission:inventory.stock.issues.unpost')->only(['unpost']);
         $this->middleware('permission:inventory.stock.issues.export')->only(['export']);
+        $this->middleware('permission:inventory.stock.issues.acknowledge')->only(['acknowledge', 'markLineReturned']);
+    }
+
+    /**
+     * Recipient picker lookup, scoped to inventory's own permission rather
+     * than reusing HRM's EmployeeController::select2() (which requires
+     * hrm.employees.view - storekeepers issuing stock shouldn't need an
+     * unrelated HRM permission just to pick who's receiving an item).
+     */
+    public function employeesLookup(Request $request)
+    {
+        $q = trim((string) $request->get('q', ''));
+
+        $employees = Employee::query()
+            ->where('is_active', true)
+            ->when($q !== '', function ($query) use ($q) {
+                $query->where(function ($w) use ($q) {
+                    $w->where('first_name', 'like', "%{$q}%")
+                        ->orWhere('last_name', 'like', "%{$q}%")
+                        ->orWhere('employee_code', 'like', "%{$q}%");
+                });
+            })
+            ->orderBy('first_name')
+            ->limit(20)
+            ->get(['id', 'first_name', 'last_name', 'employee_code']);
+
+        return response()->json($employees->map(fn ($e) => [
+            'id' => $e->id,
+            'text' => trim($e->employee_code.' - '.$e->full_name),
+        ]));
     }
 
     /* ---------------------------------------------------------
@@ -222,6 +256,7 @@ class StockIssueController extends Controller
                 'product_label'      => $l->variant?->product?->product_name,
                 'qty'                => (float) $l->qty,
                 'unit_cost'          => $l->unit_cost !== null ? (float) $l->unit_cost : null,
+                'expected_return_date' => optional($l->expected_return_date)->format('Y-m-d'),
             ])->values(),
         ]);
     }
@@ -382,6 +417,105 @@ class StockIssueController extends Controller
     }
 
     /* ---------------------------------------------------------
+     * Acknowledge receipt — three methods: the recipient signs
+     * (drawn signature), the recipient enters their own password
+     * (verified via Hash::check against their employees row, no
+     * login/session involved), or the storekeeper records it on the
+     * recipient's behalf when they're not immediately available
+     * (clearly flagged as 'proxy' everywhere this is displayed) — AUDIT
+     * --------------------------------------------------------- */
+    public function acknowledge(Request $request, StockIssue $issue)
+    {
+        if ($issue->status === 'draft') {
+            return response()->json(['message' => 'This issue must be approved before receipt can be acknowledged.'], 422);
+        }
+
+        if ($issue->isAcknowledged()) {
+            return response()->json(['message' => 'This issue has already been acknowledged.'], 422);
+        }
+
+        $method = $request->input('ack_method');
+
+        $validator = Validator::make($request->all(), [
+            'ack_method' => ['required', 'in:signature,password,proxy'],
+            'recipient_employee_id' => ['required', 'integer', 'exists:employees,id'],
+            'password' => ['required_if:ack_method,password', 'string'],
+            'signature' => ['required_if:ack_method,signature', 'string'],
+        ]);
+
+        if ($validator->fails()) {
+            throw new ValidationException($validator);
+        }
+
+        $data = $validator->validated();
+        $recipient = Employee::findOrFail($data['recipient_employee_id']);
+
+        $update = [
+            'recipient_employee_id' => $recipient->id,
+            'ack_method' => $method,
+            'acknowledged_at' => now(),
+        ];
+
+        if ($method === 'password') {
+            if (!Hash::check($data['password'], $recipient->password)) {
+                return response()->json(['message' => 'That password is incorrect.'], 422);
+            }
+        }
+
+        if ($method === 'signature') {
+            if (!preg_match('/^data:image\/png;base64,/', $data['signature'])) {
+                return response()->json(['message' => 'Invalid signature data.'], 422);
+            }
+            $bytes = base64_decode(substr($data['signature'], strpos($data['signature'], ',') + 1));
+            $path = 'stock-issue-signatures/'.$issue->id.'-'.now()->timestamp.'.png';
+            Storage::disk('uploads')->put($path, $bytes);
+            $update['ack_signature_path'] = $path;
+        }
+
+        if ($method === 'proxy') {
+            $update['acknowledged_by_user_id'] = auth()->id();
+        }
+
+        $issue->update($update);
+
+        $this->audit(
+            action: 'acknowledge',
+            description: $method === 'proxy'
+                ? "Receipt recorded by storekeeper on behalf of {$recipient->full_name}"
+                : "Receipt acknowledged by {$recipient->full_name} via {$method}",
+            subject: $issue,
+            meta: ['issue_no' => $issue->issue_no, 'ack_method' => $method, 'recipient_employee_id' => $recipient->id]
+        );
+
+        return response()->json(['message' => 'Receipt acknowledged.']);
+    }
+
+    /* ---------------------------------------------------------
+     * Mark a loaned line (tool) as returned — AUDIT
+     * --------------------------------------------------------- */
+    public function markLineReturned(StockIssueLine $line)
+    {
+        if (!$line->isLoan()) {
+            return response()->json(['message' => 'This line was not issued as a loan.'], 422);
+        }
+
+        if ($line->isReturned()) {
+            return response()->json(['message' => 'This line is already marked as returned.'], 422);
+        }
+
+        $line->update(['returned_at' => now()]);
+
+        $this->audit(
+            action: 'line.returned',
+            description: 'Marked loaned item as returned',
+            subject: $line->issue,
+            meta: ['stock_issue_line_id' => $line->id, 'product_variant_id' => $line->product_variant_id]
+        );
+
+        return response()->json(['message' => 'Item marked as returned.']);
+    }
+
+    /* ---------------------------------------------------------
      * Export (Excel/PDF), filtered — AUDIT
      * --------------------------------------------------------- */
     public function export(Request $request)
@@ -436,6 +570,8 @@ class StockIssueController extends Controller
             'lines.variant.product',
             'project:id,project_code,project_name',
             'projectComponent:id,name,code',
+            'recipient:id,first_name,last_name,employee_code',
+            'acknowledgedByUser:id,name',
         ]);
 
         return view('inventory.stock.issues.show', compact('issue'));
@@ -454,6 +590,25 @@ class StockIssueController extends Controller
             ->addColumn('qty', fn($l) => number_format($l->qty, 4))
             ->addColumn('u_cost', fn($l) => number_format($l->unit_cost, 2))
             ->addColumn('value', fn($l) => number_format($l->value, 2))
+            ->addColumn('loan_status', function ($l) {
+                if (!$l->isLoan()) {
+                    return '<span class="text-muted">—</span>';
+                }
+                if ($l->isReturned()) {
+                    return '<span class="badge bg-success">Returned '.$l->returned_at->format('d-m-Y').'</span>';
+                }
+                $due = $l->expected_return_date->format('d-m-Y');
+                return $l->isOverdue()
+                    ? '<span class="badge bg-danger">Overdue (due '.$due.')</span>'
+                    : '<span class="badge bg-warning text-dark">On loan (due '.$due.')</span>';
+            })
+            ->addColumn('loan_action', function ($l) {
+                if ($l->isLoan() && !$l->isReturned() && auth()->user()?->can('inventory.stock.issues.acknowledge')) {
+                    return '<button class="btn btn-sm btn-outline-success mark-returned" data-id="'.$l->id.'"><i class="fas fa-undo"></i> Mark Returned</button>';
+                }
+                return '';
+            })
+            ->rawColumns(['loan_status', 'loan_action'])
             ->make(true);
     }
 
@@ -476,6 +631,7 @@ class StockIssueController extends Controller
             'lines.*.product_variant_id' => ['required', 'integer', 'exists:product_variants,id'],
             'lines.*.qty'                => ['required', 'numeric', 'min:0.001'],
             'lines.*.unit_cost'          => ['nullable', 'numeric', 'min:0'],
+            'lines.*.expected_return_date' => ['nullable', 'date'],
         ]);
 
         if ($validator->fails()) {
@@ -496,6 +652,7 @@ class StockIssueController extends Controller
             'qty'                => (float) $ln['qty'],
             'unit_cost'          => (float) ($ln['unit_cost'] ?? 0),
             'value'              => (float) $ln['qty'] * (float) ($ln['unit_cost'] ?? 0),
+            'expected_return_date' => $ln['expected_return_date'] ?? null,
         ], $data['lines']);
 
         return [

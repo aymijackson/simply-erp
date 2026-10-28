@@ -86,11 +86,12 @@
                   <table id="linesTbl" class="table table-bordered align-middle" style="min-width:700px">
                      <thead class="table-light">
                        <tr>
-                         <th style="width:22%">Product</th>
-                         <th style="width:22%">Variant</th>
-                         <th style="width:15%" class="text-center">Qty *</th>
-                         <th style="width:15%" class="text-end">Unit cost</th>
-                         <th style="width:18%">Availability</th>
+                         <th style="width:18%">Product</th>
+                         <th style="width:18%">Variant</th>
+                         <th style="width:10%" class="text-center">Qty *</th>
+                         <th style="width:12%" class="text-end">Unit cost</th>
+                         <th style="width:14%">Availability</th>
+                         <th style="width:14%">Return by (if loan)</th>
                          <th style="width:8%"></th>
                        </tr>
                      </thead>
@@ -314,6 +315,7 @@ $(function () {
         <td><input type="number" name="lines[${key}][qty]" class="form-control text-center fw-bold fs-5 qty" style="min-width:6rem" min="0.001" step="0.001" value="${data.qty||1}" required></td>
         <td><input type="number" name="lines[${key}][unit_cost]" class="form-control text-center fw-bold fs-5" style="min-width:6rem" step="0.01" value="${data.unit_cost||''}"></td>
         <td><small class="text-muted avail-label">Available: -</small></td>
+        <td><input type="date" name="lines[${key}][expected_return_date]" class="form-control form-control-sm" value="${data.expected_return_date||''}" title="Set this if the item is a borrowed tool that must be returned"></td>
         <td class="text-center"><button type="button" class="btn btn-link text-danger rm"><i class="fas fa-times"></i></button></td>
       </tr>`);
     $('#linesBody').append($row);
@@ -402,6 +404,7 @@ $(function () {
           variant_label: l.variant_label,
           product_id: l.product_id,
           product_label: l.product_label,
+          expected_return_date: l.expected_return_date,
         }));
 
         toggleIssueMode();
