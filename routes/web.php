@@ -244,6 +244,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             [DocumentController::class, 'auditData'])->name('audit-data');
         Route::get('/{id}/download', [DocumentController::class, 'download'])->name('download');
         Route::get('/{id}/preview', [DocumentController::class, 'preview'])->name('preview');
+        Route::get('/{id}/thumbnail', [DocumentController::class, 'thumbnail'])->name('thumbnail');
         Route::post('/{id}/versions', [DocumentVersionController::class, 'store'])->name('versions.store');
     });
 

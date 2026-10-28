@@ -173,7 +173,42 @@ class ProjectController extends BaseController
             ->latest()
             ->get();
 
-        return view('projects.show', compact('project', 'taskDocumentLinks'));
+        $galleryImages = $this->buildGalleryImages($project->documentLinks, $taskDocumentLinks);
+
+        return view('projects.show', compact('project', 'taskDocumentLinks', 'galleryImages'));
+    }
+
+    /**
+     * The Gallery tab's dataset: every image (by mime type, not extension -
+     * a mislabeled .jpg with the wrong extension still won't show up here,
+     * which is the safer failure direction for a gallery) attached either
+     * directly to the project or to one of its tasks, flattened into one
+     * list the view can search/group/zoom-navigate client-side without
+     * another round trip. "Group" is the document's own category - no new
+     * grouping concept was introduced since one already exists and this
+     * reuses it rather than adding a second, parallel way to tag a file.
+     */
+    private function buildGalleryImages($projectLinks, $taskLinks): array
+    {
+        return $projectLinks->concat($taskLinks)
+            ->filter(fn ($link) => $link->document && str_starts_with((string) $link->document->mime_type, 'image/'))
+            ->map(function ($link) {
+                $doc = $link->document;
+
+                return [
+                    'id' => $doc->id,
+                    'caption' => $doc->title ?: $doc->original_file_name,
+                    'group' => $doc->category->name ?? 'Ungrouped',
+                    'source' => $link->linkable_type === ProjectTask::class
+                        ? 'Task: '.($link->linkable->task_name ?? '—')
+                        : 'Project',
+                    'thumbnail_url' => route('admin.documents.thumbnail', $doc->id),
+                    'full_url' => route('admin.documents.preview', $doc->id),
+                    'show_url' => route('admin.documents.show', $doc->id),
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     public function analytics($id)

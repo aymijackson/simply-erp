@@ -85,6 +85,7 @@
         @endcanany
         @can('documents.view.index')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabDocuments">Documents</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabGallery">Gallery</button></li>
         @endcan
     </ul>
 
@@ -409,6 +410,60 @@
                 'extraLinksSourceLabel' => fn ($link) => 'Task: '.($link->linkable->task_name ?? '—'),
             ])
         </div>
+
+        {{-- Gallery --}}
+        <div class="tab-pane fade" id="tabGallery">
+            <div class="card shadow-sm">
+                <div class="card-header">
+                    <strong>Project Gallery</strong>
+                    <div class="small text-muted">Every image attached to this project or its tasks</div>
+                </div>
+                <div class="card-body">
+                    @if(empty($galleryImages))
+                        <div class="text-muted">No images attached yet. Upload one from the Documents tab above.</div>
+                    @else
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-5">
+                                <input type="text" class="form-control form-control-sm" id="galleryImageSearch"
+                                       placeholder="Search by caption, group, or source...">
+                            </div>
+                            <div class="col-md-7">
+                                <div class="btn-group flex-wrap" role="group" id="galleryGroupFilter">
+                                    <button type="button" class="btn btn-sm btn-primary gallery-group-btn" data-group="">All</button>
+                                    @foreach(collect($galleryImages)->pluck('group')->unique()->sort() as $group)
+                                        <button type="button" class="btn btn-sm btn-outline-primary gallery-group-btn" data-group="{{ $group }}">{{ $group }}</button>
+                                    @endforeach
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row g-3" id="galleryGrid">
+                            @foreach($galleryImages as $image)
+                                <div class="col-6 col-md-3 col-lg-2 gallery-item"
+                                     data-group="{{ $image['group'] }}"
+                                     data-search="{{ strtolower($image['caption'].' '.$image['group'].' '.$image['source']) }}">
+                                    <div class="card h-100 shadow-sm">
+                                        <img src="{{ $image['thumbnail_url'] }}"
+                                             class="card-img-top"
+                                             style="height:120px; object-fit:cover; cursor:zoom-in;"
+                                             data-zoomable
+                                             data-zoom-group="projectGallery"
+                                             data-zoom-src="{{ $image['full_url'] }}"
+                                             data-zoom-caption="{{ $image['caption'] }} — {{ $image['group'] }} ({{ $image['source'] }})">
+                                        <div class="card-body p-2">
+                                            <div class="small fw-bold text-truncate" title="{{ $image['caption'] }}">{{ $image['caption'] }}</div>
+                                            <div class="small text-muted text-truncate">{{ $image['group'] }} &middot; {{ $image['source'] }}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+
+                        <div class="text-muted small mt-2 d-none" id="galleryEmptyState">No images match your search.</div>
+                    @endif
+                </div>
+            </div>
+        </div>
         @endcan
     </div>
 </div>
@@ -718,5 +773,45 @@ $(function(){
     loadAnalytics();
     initComponentsDT();
 });
+
+// Gallery tab: client-side search + group filter over the image grid
+// already rendered server-side - no AJAX needed, galleries here are
+// small enough (attached images, not a bulk media library) that this
+// stays instant without pagination.
+(function () {
+    var $search = $('#galleryImageSearch');
+    var $groupBtns = $('.gallery-group-btn');
+    var $items = $('.gallery-item');
+    var $empty = $('#galleryEmptyState');
+
+    if (!$items.length) return;
+
+    var activeGroup = '';
+
+    function applyFilter() {
+        var term = ($search.val() || '').toLowerCase().trim();
+        var visibleCount = 0;
+
+        $items.each(function () {
+            var $item = $(this);
+            var matchesGroup = !activeGroup || $item.data('group') === activeGroup;
+            var matchesSearch = !term || ($item.data('search') || '').indexOf(term) !== -1;
+            var show = matchesGroup && matchesSearch;
+            $item.toggle(show);
+            if (show) visibleCount++;
+        });
+
+        $empty.toggleClass('d-none', visibleCount > 0);
+    }
+
+    $search.on('input', applyFilter);
+
+    $groupBtns.on('click', function () {
+        activeGroup = $(this).data('group') || '';
+        $groupBtns.removeClass('btn-primary').addClass('btn-outline-primary');
+        $(this).removeClass('btn-outline-primary').addClass('btn-primary');
+        applyFilter();
+    });
+})();
 </script>
 @endpush

@@ -30,7 +30,7 @@ class DocumentController extends Controller
         $this->middleware('permission:documents.create')->only(['store']);
         $this->middleware('permission:documents.edit')->only(['update']);
         $this->middleware('permission:documents.delete')->only(['destroy']);
-        $this->middleware('permission:documents.preview')->only(['preview']);
+        $this->middleware('permission:documents.preview')->only(['preview', 'thumbnail']);
         $this->middleware('permission:documents.download')->only(['download']);
         $this->middleware('permission:documents.audit.view')->only(['auditData']);
     }
@@ -477,6 +477,37 @@ class DocumentController extends Controller
         return Storage::disk($document->file_disk)->download(
             $document->file_path,
             $document->original_file_name
+        );
+    }
+
+    /**
+     * Image-only inline bytes for grid/gallery thumbnails - deliberately
+     * NOT audited, unlike preview(). A gallery page renders dozens of
+     * these per load; logging "document previewed" for every thumbnail
+     * paint would drown the audit log in noise for something that isn't
+     * really a user action. Explicitly opening an image full-size still
+     * goes through the real, audited preview() endpoint.
+     */
+    public function thumbnail($id)
+    {
+        $document = Document::findOrFail($id);
+
+        if (!Storage::disk($document->file_disk)->exists($document->file_path)) {
+            abort(404, 'File not found.');
+        }
+
+        if (!str_starts_with((string) $document->mime_type, 'image/')) {
+            abort(404, 'Not an image.');
+        }
+
+        return response(
+            Storage::disk($document->file_disk)->get($document->file_path),
+            200,
+            [
+                'Content-Type' => $document->mime_type,
+                'Content-Disposition' => 'inline; filename="' . addslashes($document->original_file_name) . '"',
+                'Cache-Control' => 'private, max-age=3600',
+            ]
         );
     }
 
