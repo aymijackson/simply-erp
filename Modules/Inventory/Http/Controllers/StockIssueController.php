@@ -585,8 +585,8 @@ class StockIssueController extends Controller
         $q = $issue->lines()->with('variant.product');
 
         return datatables()->eloquent($q)
-            ->addColumn('sku', fn($l) => $l->variant->sku)
-            ->addColumn('name', fn($l) => $l->variant->product->product_name)
+            ->addColumn('sku', fn($l) => $l->variant?->sku ?? '[deleted variant]')
+            ->addColumn('name', fn($l) => $l->variant?->product?->product_name ?? '[deleted product]')
             ->addColumn('qty', fn($l) => number_format($l->qty, 4))
             ->addColumn('u_cost', fn($l) => number_format($l->unit_cost, 2))
             ->addColumn('value', fn($l) => number_format($l->value, 2))
