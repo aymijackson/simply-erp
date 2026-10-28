@@ -1191,6 +1191,7 @@ class ProductController extends Controller
                 'product:id,product_name',
                 'attributeValues.attribute.type:id,name'
             ])
+            ->when(request()->filled('item_type'), fn ($q) => $q->where('product_variants.item_type', request('item_type')))
             ->leftJoinSub($this->variantStockSubquery(), 'vs', function ($join) {
                 $join->on('vs.product_variant_id', '=', 'product_variants.id');
             })

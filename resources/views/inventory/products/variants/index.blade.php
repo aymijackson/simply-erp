@@ -20,6 +20,18 @@
 
     <div class="card shadow-sm">
         <div class="card-body">
+            <div class="row g-2 mb-3">
+                <div class="col-md-3">
+                    <select id="filterItemType" class="form-control form-control-sm">
+                        <option value="">All Types</option>
+                        <option value="raw">Raw Material</option>
+                        <option value="wip">Work In Progress</option>
+                        <option value="fg">Finished Goods</option>
+                        <option value="tool">Tools</option>
+                        <option value="service">Service</option>
+                    </select>
+                </div>
+            </div>
             <div class="table-responsive">
                 <table id="variantTable" class="table table-bordered w-100">
                     <thead class="thead-light">
@@ -249,7 +261,10 @@ $(function(){
   // DataTable
   const table = $('#variantTable').DataTable({
     serverSide:true, responsive:true,
-    ajax : "{{ route('admin.inventory.products.variants.datatable') }}",
+    ajax : {
+      url: "{{ route('admin.inventory.products.variants.datatable') }}",
+      data: function (d) { d.item_type = $('#filterItemType').val(); }
+    },
     columns:[
       {data:'checkbox', orderable:false, searchable:false},
       {data:'sku'},
@@ -261,6 +276,10 @@ $(function(){
       {data:'reorder_point', className:'text-end'},
       {data:'action', orderable:false, searchable:false, className:'text-end'},
     ],
+  });
+
+  $('#filterItemType').on('change', function () {
+    table.ajax.reload();
   });
 
   // Delegated EDIT (works in responsive child rows)
