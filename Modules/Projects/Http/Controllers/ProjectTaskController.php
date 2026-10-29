@@ -221,6 +221,7 @@ class ProjectTaskController extends BaseController
             'supervisors:id,name',
             'confirmedBy:id,name',
             'assignees:id,name',
+            'assignments.assignedBy:id,name',
             'contractors:id,name,type',
             'checklists.items',
             'blockers' => fn ($q) => $q->latest('reported_at')->with(['reportedBy:id,name', 'resolvedBy:id,name']),

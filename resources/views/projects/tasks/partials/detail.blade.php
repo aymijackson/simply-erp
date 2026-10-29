@@ -398,9 +398,21 @@ function renderTaskDetail(t) {
 
 function renderAssignees(t) {
     const body = $('#td_assignees_body').empty();
+
+    // pivot.assigned_by is a raw user id - t.assignments carries the same
+    // rows with the assignedBy relation eager-loaded, keyed by the same id
+    // as pivot.id. Loading that relation makes Eloquent's JSON serialize
+    // assigned_by as the nested {id,name} object instead of the raw id
+    // (the relation's snake-cased name collides with - and overwrites -
+    // the plain column of the same name), so a.assigned_by is already the
+    // user object here, not the id.
+    const assignedByName = {};
+    (t.assignments || []).forEach(a => { assignedByName[a.id] = a.assigned_by?.name; });
+
     (t.assignees || []).forEach(u => {
         const pivot = u.pivot || {};
-        body.append(`<tr><td>${u.name}</td><td>${pivot.role || 'assignee'}</td><td>#${pivot.assigned_by || '—'}</td>
+        const assignedBy = assignedByName[pivot.id] || '—';
+        body.append(`<tr><td>${u.name}</td><td>${pivot.role || 'assignee'}</td><td>${assignedBy}</td>
             <td><button class="btn btn-sm btn-outline-danger td-remove-assignee" data-assignment="${pivot.id}"><i class="fas fa-times"></i></button></td></tr>`);
     });
 }
