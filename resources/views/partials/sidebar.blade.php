@@ -655,6 +655,9 @@
               <a class="collapse-item" href="{{ route('admin.inventory.stock_issues.index') }}">
                 <i class="fas fa-arrow-up"></i><span>Stock Issues</span>
               </a>
+              <a class="collapse-item" href="{{ route('admin.inventory.stock_issues.loans.index') }}">
+                <i class="fas fa-wrench"></i><span>Borrowed Stock / Tool Loans</span>
+              </a>
             @endcan
             @can('inventory.stock.adjustments.view')
               <a class="collapse-item" href="{{ route('admin.inventory.stock.adjustments.index') }}">

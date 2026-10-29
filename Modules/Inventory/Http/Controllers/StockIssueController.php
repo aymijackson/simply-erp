@@ -29,6 +29,7 @@ class StockIssueController extends Controller
         $this->middleware('permission:inventory.stock.issues.view')->only([
             'index', 'datatable', 'show', 'edit', 'linesDatatable',
             'fetch_variants', 'fetch_variant_qty', 'employeesLookup',
+            'loansIndex', 'loansDatatable',
         ]);
         $this->middleware('permission:inventory.stock.issues.create')->only(['store']);
         $this->middleware('permission:inventory.stock.issues.edit')->only(['update']);
@@ -104,7 +105,7 @@ class StockIssueController extends Controller
             });
         }
 
-        $variants = $query->orderBy('sku')->limit(30)->get(['id', 'product_id', 'sku']);
+        $variants = $query->orderBy('sku')->limit(30)->get(['id', 'product_id', 'sku', 'item_type']);
 
         $qtyByVariant = $storeId
             ? DB::table('v_stock_levels')
@@ -119,12 +120,13 @@ class StockIssueController extends Controller
             $variants->map(function ($v) use ($qtyByVariant) {
                 $pname = optional($v->product)->product_name;
                 $avail = $qtyByVariant[$v->id] ?? null;
-                $text = $v->sku . ($pname ? " — {$pname}" : '') . ($avail !== null ? " (Avail: {$avail})" : '');
+                $text = $v->sku . ($pname ? " — {$pname}" : '') . ($v->item_type === 'tool' ? ' [TOOL]' : '') . ($avail !== null ? " (Avail: {$avail})" : '');
 
                 return [
                     'id' => $v->id,
                     'text' => $text,
                     'available' => $avail !== null ? (float) $avail : null,
+                    'item_type' => $v->item_type,
                 ];
             })->values()
         );
@@ -250,8 +252,9 @@ class StockIssueController extends Controller
             'lines' => $issue->lines->map(fn ($l) => [
                 'product_variant_id' => $l->product_variant_id,
                 'product_id'         => $l->variant?->product_id,
+                'item_type'          => $l->variant?->item_type,
                 'variant_label'      => $l->variant
-                    ? $l->variant->sku . ' — ' . ($l->variant->product?->product_name ?? '')
+                    ? $l->variant->sku . ' — ' . ($l->variant->product?->product_name ?? '') . ($l->variant->item_type === 'tool' ? ' [TOOL]' : '')
                     : null,
                 'product_label'      => $l->variant?->product?->product_name,
                 'qty'                => (float) $l->qty,
@@ -513,6 +516,87 @@ class StockIssueController extends Controller
         );
 
         return response()->json(['message' => 'Item marked as returned.']);
+    }
+
+    /* ---------------------------------------------------------
+     * Borrowed/loaned stock (tools etc.) - every line with an
+     * expected_return_date, across every issue, in one place rather
+     * than having to open each Stock Issue individually to see what's
+     * out and overdue. (NO audit - read-only report)
+     * --------------------------------------------------------- */
+    public function loansIndex()
+    {
+        $base = StockIssueLine::whereNotNull('expected_return_date');
+
+        $kpis = [
+            'active'   => (clone $base)->whereNull('returned_at')->count(),
+            'overdue'  => (clone $base)->whereNull('returned_at')->whereDate('expected_return_date', '<', now()->toDateString())->count(),
+            'returned' => (clone $base)->whereNotNull('returned_at')->count(),
+        ];
+
+        return view('inventory.stock.loans.index', compact('kpis'));
+    }
+
+    public function loansDatatable(Request $request)
+    {
+        $query = StockIssueLine::whereNotNull('expected_return_date')
+            ->with([
+                'variant:id,product_id,sku,item_type',
+                'variant.product:id,product_name',
+                'issue:id,issue_no,status,recipient_employee_id',
+                'issue.recipient:id,first_name,last_name,employee_code',
+            ])
+            ->when($request->filled('status'), function ($q) use ($request) {
+                match ($request->status) {
+                    'overdue' => $q->whereNull('returned_at')->whereDate('expected_return_date', '<', now()->toDateString()),
+                    'active' => $q->whereNull('returned_at')->whereDate('expected_return_date', '>=', now()->toDateString()),
+                    'returned' => $q->whereNotNull('returned_at'),
+                    default => null,
+                };
+            });
+
+        $start  = (int) ($request->start ?? 0);
+        $length = (int) ($request->length ?? 10);
+        $draw   = (int) ($request->draw ?? 1);
+
+        $recordsTotal = (clone $query)->count();
+
+        $rows = $query->orderBy('expected_return_date')->offset($start)->limit($length)->get();
+
+        $canReturn = auth()->user()?->can('inventory.stock.issues.acknowledge');
+
+        $data = $rows->map(function ($line) use ($canReturn) {
+            $statusBadge = match (true) {
+                $line->isReturned() => '<span class="badge bg-success">Returned '.$line->returned_at->format('d-m-Y').'</span>',
+                $line->isOverdue()  => '<span class="badge bg-danger">Overdue</span>',
+                default             => '<span class="badge bg-warning text-dark">On Loan</span>',
+            };
+
+            $recipient = $line->issue?->recipient;
+
+            return [
+                'sku'            => $line->variant?->sku ?? '[deleted variant]',
+                'product_name'   => $line->variant?->product?->product_name ?? '[deleted product]',
+                'item_type'      => $line->variant?->item_type === 'tool' ? '<span class="badge bg-info text-dark">Tool</span>' : ($line->variant?->item_type ?? '—'),
+                'qty'            => number_format((float) $line->qty, 2),
+                'issue_no'       => $line->issue
+                    ? '<a href="'.route('admin.inventory.stock_issues.show', $line->issue->id).'">'.$line->issue->issue_no.'</a>'
+                    : '—',
+                'recipient'      => $recipient ? $recipient->full_name : 'Not yet acknowledged',
+                'expected_return_date' => optional($line->expected_return_date)->format('d-m-Y'),
+                'status'         => $statusBadge,
+                'actions'        => ($canReturn && !$line->isReturned())
+                    ? '<button class="btn btn-sm btn-outline-success mark-returned" data-id="'.$line->id.'"><i class="fas fa-undo"></i> Mark Returned</button>'
+                    : '',
+            ];
+        });
+
+        return response()->json([
+            'draw' => $draw,
+            'recordsTotal' => $recordsTotal,
+            'recordsFiltered' => $recordsTotal,
+            'data' => $data,
+        ]);
     }
 
     /* ---------------------------------------------------------

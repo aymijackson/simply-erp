@@ -4024,6 +4024,8 @@ Route::prefix('products')
                Route::get('/fetch_variants', [StockIssueController::class,'fetch_variants'])->name('fetch_variants');
                Route::get('/fetch_variant_qty', [StockIssueController::class,'fetch_variant_qty'])->name('fetch_variant_qty');
                Route::get('/employees/lookup', [StockIssueController::class,'employeesLookup'])->name('employees_lookup');
+               Route::get('/loans', [StockIssueController::class,'loansIndex'])->name('loans.index');
+               Route::get('/loans/datatable', [StockIssueController::class,'loansDatatable'])->name('loans.datatable');
                Route::get('/export', [StockIssueController::class,'export'])->name('export');
                Route::get('/', [StockIssueController::class,'index'])->name('index');
                Route::get('/datatable', [StockIssueController::class,'datatable'])->name('datatable');

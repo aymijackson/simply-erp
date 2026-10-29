@@ -206,6 +206,13 @@ $(function () {
       }
     });
 
+    $el.on('select2:select', function (e) {
+      highlightIfTool($el.closest('tr'), e.params.data.item_type);
+    });
+    $el.on('select2:clear', function () {
+      highlightIfTool($el.closest('tr'), null);
+    });
+
     $el.on('select2:select select2:clear change', function () {
       const $row = $el.closest('tr');
       const variantId = $el.val();
@@ -225,6 +232,19 @@ $(function () {
 
       refreshAvailability($row, variantId);
     });
+  }
+
+  // Tools are the classic "borrowed, must come back" case - when a tool
+  // variant is picked, visually nudge the issuer toward setting a return
+  // date instead of leaving it as a silent, easy-to-miss optional field.
+  function highlightIfTool($row, itemType){
+    const $returnDate = $row.find('.return-date');
+    const $label = $row.find('.tool-badge');
+    const isTool = itemType === 'tool';
+
+    $label.toggleClass('d-none', !isTool);
+    $returnDate.toggleClass('border-warning bg-warning-subtle', isTool && !$returnDate.val());
+    $returnDate.attr('placeholder', isTool ? 'Set return date' : '');
   }
 
   function setAvailability($row, avail) {
@@ -315,7 +335,10 @@ $(function () {
         <td><input type="number" name="lines[${key}][qty]" class="form-control text-center fw-bold fs-5 qty" style="min-width:6rem" min="0.001" step="0.001" value="${data.qty||1}" required></td>
         <td><input type="number" name="lines[${key}][unit_cost]" class="form-control text-center fw-bold fs-5" style="min-width:6rem" step="0.01" value="${data.unit_cost||''}"></td>
         <td><small class="text-muted avail-label">Available: -</small></td>
-        <td><input type="date" name="lines[${key}][expected_return_date]" class="form-control form-control-sm" value="${data.expected_return_date||''}" title="Set this if the item is a borrowed tool that must be returned"></td>
+        <td>
+          <span class="badge bg-info text-dark mb-1 tool-badge d-none"><i class="fas fa-wrench"></i> Tool</span>
+          <input type="date" name="lines[${key}][expected_return_date]" class="form-control form-control-sm return-date" value="${data.expected_return_date||''}" title="Set this if the item is a borrowed tool that must be returned">
+        </td>
         <td class="text-center"><button type="button" class="btn btn-link text-danger rm"><i class="fas fa-times"></i></button></td>
       </tr>`);
     $('#linesBody').append($row);
@@ -328,6 +351,10 @@ $(function () {
     initVariantSelect($row.find('.variant'));
     if (data.variant_id) {
       $row.find('.variant').append(new Option(data.variant_label || ('Variant #' + data.variant_id), data.variant_id, true, true)).trigger('change');
+      // Programmatic option-setting doesn't fire select2:select, so the
+      // tool highlight needs its own explicit call here using the
+      // item_type the edit-hydration JSON already carries per line.
+      highlightIfTool($row, data.item_type);
     }
   }
 
@@ -405,6 +432,7 @@ $(function () {
           product_id: l.product_id,
           product_label: l.product_label,
           expected_return_date: l.expected_return_date,
+          item_type: l.item_type,
         }));
 
         toggleIssueMode();
