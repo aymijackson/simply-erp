@@ -175,7 +175,14 @@ class ProjectController extends BaseController
 
         $galleryImages = $this->buildGalleryImages($project->documentLinks, $taskDocumentLinks);
 
-        return view('projects.show', compact('project', 'taskDocumentLinks', 'galleryImages'));
+        // For the inline task-management modal (projects.tasks.partials.modal
+        // + .detail), embedded directly on this page so tasks never require
+        // navigating to the standalone Project Tasks page - same data the
+        // standalone page itself passes.
+        $documentCategories = \Modules\Document\Models\DocumentCategory::active()->orderBy('name')->get();
+        $documentTypes = \Modules\Document\Models\DocumentType::active()->orderBy('name')->get();
+
+        return view('projects.show', compact('project', 'taskDocumentLinks', 'galleryImages', 'documentCategories', 'documentTypes'));
     }
 
     /**

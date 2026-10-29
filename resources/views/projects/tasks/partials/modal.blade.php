@@ -25,10 +25,14 @@
                             <input type="text" class="form-control" id="task_name" name="task_name" required>
                         </div>
 
-                        <div class="col-md-3">
-                            <label class="text-muted small">Project <span class="text-danger">*</span></label>
-                            <select class="form-control" id="project_id" name="project_id" style="width:100%"></select>
-                        </div>
+                        @if($lockedProjectId ?? null)
+                            <input type="hidden" id="project_id" name="project_id" value="{{ $lockedProjectId }}">
+                        @else
+                            <div class="col-md-3">
+                                <label class="text-muted small">Project <span class="text-danger">*</span></label>
+                                <select class="form-control" id="project_id" name="project_id" style="width:100%"></select>
+                            </div>
+                        @endif
 
                         <div class="col-md-3">
                             <label class="text-muted small">Component <small>(optional)</small></label>

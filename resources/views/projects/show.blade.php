@@ -139,34 +139,51 @@
         {{-- Tasks --}}
         <div class="tab-pane fade" id="tabTasks">
             <div class="card shadow-sm">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <strong>Recent Tasks</strong>
-                    <a href="{{ route('admin.project_tasks.index') }}?project_id={{ $project->id }}" class="btn btn-sm btn-outline-primary">
-                        <i class="fas fa-tasks"></i> Manage All Tasks
-                    </a>
+                <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <strong>Tasks</strong>
+                    <div class="d-flex flex-wrap gap-2">
+                        <input type="text" id="pt_search" class="form-control form-control-sm" style="width:220px"
+                               placeholder="Search tasks...">
+                        @can('projects.tasks.create')
+                        <button class="btn btn-sm btn-primary" id="pt_createBtn">
+                            <i class="fas fa-plus"></i> New Task
+                        </button>
+                        @endcan
+                        <a href="{{ route('admin.project_tasks.analytics.index') }}?project_id={{ $project->id }}" class="btn btn-sm btn-outline-secondary">
+                            <i class="fas fa-chart-line"></i> Analytics
+                        </a>
+                    </div>
                 </div>
                 <div class="card-body">
                     <div class="table-responsive">
-                        <table class="table table-bordered table-sm">
-                            <thead class="bg-light"><tr><th>Code</th><th>Task</th><th>Assignees</th><th>Status</th><th>Due</th></tr></thead>
-                            <tbody>
-                                @forelse($project->tasks as $task)
-                                    <tr>
-                                        <td>{{ $task->task_code }}</td>
-                                        <td>{{ $task->task_name }}</td>
-                                        <td>{{ $task->assignees->pluck('name')->implode(', ') ?: '—' }}</td>
-                                        <td><span class="badge bg-secondary">{{ strtoupper($task->status) }}</span></td>
-                                        <td>{{ optional($task->due_date)->format('d-m-Y') ?: '—' }}</td>
-                                    </tr>
-                                @empty
-                                    <tr><td colspan="5" class="text-muted text-center">No tasks yet.</td></tr>
-                                @endforelse
-                            </tbody>
+                        <table class="table table-bordered table-hover align-middle" id="pt_table" style="width:100%">
+                            <thead class="bg-light">
+                                <tr>
+                                    <th>Code</th>
+                                    <th>Task</th>
+                                    <th>Assignees</th>
+                                    <th>Start</th>
+                                    <th>Due</th>
+                                    <th class="text-end">Est. Cost</th>
+                                    <th class="text-end">Act. Cost</th>
+                                    <th>Progress</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
                         </table>
                     </div>
                 </div>
             </div>
         </div>
+
+        @include('projects.tasks.partials.modal', ['lockedProjectId' => $project->id])
+        @include('projects.tasks.partials.detail', [
+            'documentCategories' => $documentCategories,
+            'documentTypes' => $documentTypes,
+        ])
 
         {{-- Timeline --}}
         <div class="tab-pane fade" id="tabTimeline">
@@ -772,6 +789,164 @@ $(function(){
 
     loadAnalytics();
     initComponentsDT();
+});
+
+// ---------------------------------------------------------------------
+// Tasks tab: full inline task management (create/edit/manage/delete),
+// reusing the exact same modal/detail partials and datatable endpoint
+// the standalone Project Tasks page uses, scoped to this project - so
+// managing a task never requires leaving this page. refreshDT/usersUrl
+// are deliberately NOT wrapped in an IIFE: projects.tasks.partials.detail
+// is a separate <script> block that calls both as bare globals.
+// ---------------------------------------------------------------------
+const usersUrl = "{{ route('admin.project_tasks.lookups.users') }}";
+const parentTasksUrl = "{{ route('admin.project_tasks.lookups.parent_tasks') }}";
+const ptDtUrl = "{{ route('admin.project_tasks.datatable') }}";
+
+let ptDT = null;
+
+function refreshDT(){ if (ptDT) ptDT.ajax.reload(null, false); }
+
+function initPtDT(){
+    ptDT = $('#pt_table').DataTable({
+        processing: true, serverSide: true, responsive: true, pageLength: 10,
+        ajax: {
+            url: ptDtUrl,
+            data: function (d) { d.project_id = projectId; d.q = $('#pt_search').val(); }
+        },
+        columns: [
+            {data:'task_code'},
+            {data:'task_name'},
+            {data:'assignees'},
+            {data:'start_date'},
+            {data:'due_date'},
+            {data:'estimated_cost', className:'text-end'},
+            {data:'actual_cost', className:'text-end'},
+            {data:'progress', orderable:false, searchable:false},
+            {data:'priority', orderable:false, searchable:false},
+            {data:'status', orderable:false, searchable:false},
+            {data:'actions', orderable:false, searchable:false},
+        ],
+        order: [[4, 'asc']]
+    });
+}
+
+let ptSearchTimer;
+$('#pt_search').on('input', function () {
+    clearTimeout(ptSearchTimer);
+    ptSearchTimer = setTimeout(refreshDT, 350);
+});
+
+function resetTaskModal(){
+    $('#taskForm')[0].reset();
+    $('#task_id').val('');
+    $('#task_status_badge').html('');
+    $('#parent_task_id').empty().trigger('change');
+    $('#project_component_id').empty().trigger('change');
+    $('#supervisor_ids').empty().trigger('change');
+    $('#assignee_ids').empty().trigger('change');
+    $('#progress_percent').val(0);
+    $('#estimated_hours').val(0);
+    $('#estimated_cost').val(0);
+    $('#actual_cost').val(0);
+    $('#sort_order').val(0);
+    $('#is_confirmation_required').prop('checked', true);
+}
+
+function setTaskSelect2Value($el, id, text){
+    if (!id) return;
+    const opt = new Option(text || id, id, true, true);
+    $el.append(opt).trigger('change');
+}
+
+$('#pt_createBtn').on('click', function () {
+    resetTaskModal();
+    $('#taskModalTitle').text('New Task');
+    $('#taskModal').modal('show');
+});
+
+$('#saveTaskBtn').on('click', function () {
+    const id = $('#task_id').val();
+    const method = id ? 'PUT' : 'POST';
+    const url = id ? `${taskRescheduleBaseUrl}/${id}` : taskRescheduleBaseUrl;
+
+    const payload = $('#taskForm').serializeArray();
+    ($('#assignee_ids').val() || []).forEach(v => payload.push({name: 'assignee_ids[]', value: v}));
+    ($('#supervisor_ids').val() || []).forEach(v => payload.push({name: 'supervisor_ids[]', value: v}));
+
+    $.ajax({ url, method, data: $.param(payload) })
+        .done(function (res) {
+            $('#taskModal').modal('hide');
+            swalOk(res.message || 'Saved.');
+            refreshDT();
+        })
+        .fail(function (xhr) {
+            swalErr(xhr?.responseJSON?.message || 'Save failed.');
+        });
+});
+
+$(document).on('click', '#tabTasks .btn-edit-task', function () {
+    resetTaskModal();
+    const task = $(this).data('json');
+
+    $('#taskModalTitle').text('Edit Task');
+    $('#task_id').val(task.id);
+    $('#task_code').val(task.task_code || '');
+    $('#task_name').val(task.task_name || '');
+    $('#description').val(task.description || '');
+    $('#status').val(task.status || 'pending');
+    $('#priority').val(task.priority || 'medium');
+    $('#start_date').val(task.start_date || '');
+    $('#due_date').val(task.due_date || '');
+    $('#estimated_hours').val(task.estimated_hours || 0);
+    $('#estimated_cost').val(task.estimated_cost || 0);
+    $('#actual_cost').val(task.actual_cost || 0);
+    $('#progress_percent').val(task.progress_percent || 0);
+    $('#sort_order').val(task.sort_order || 0);
+    $('#notes').val(task.notes || '');
+    $('#is_confirmation_required').prop('checked', !!task.is_confirmation_required);
+
+    $('#task_status_badge').html(
+        task.status ? `<span class="badge bg-secondary">${String(task.status).toUpperCase().replace('_',' ')}</span>` : ''
+    );
+
+    if (task.parent_task_id && task.parent_task_label) {
+        setTaskSelect2Value($('#parent_task_id'), task.parent_task_id, task.parent_task_label);
+    }
+    if (task.project_component_id && task.component_label) {
+        setTaskSelect2Value($('#project_component_id'), task.project_component_id, task.component_label);
+    }
+    (task.supervisor_ids || []).forEach((id, i) => {
+        setTaskSelect2Value($('#supervisor_ids'), id, (task.supervisor_labels || [])[i]);
+    });
+
+    $('#taskModal').modal('show');
+});
+
+$(document).on('click', '#tabTasks .btn-del-task', async function () {
+    const id = $(this).data('id');
+    const r = await swalAsk({
+        icon: 'warning', title: 'Delete task?', text: 'This will soft-delete the task.',
+        showCancelButton: true, confirmButtonText: 'Yes, delete'
+    });
+    if (!r.isConfirmed) return;
+
+    $.ajax({ url: `${taskRescheduleBaseUrl}/${id}`, method: 'DELETE' })
+        .done(function (res) { swalOk(res.message || 'Deleted.'); refreshDT(); })
+        .fail(function (xhr) { swalErr(xhr?.responseJSON?.message || 'Delete failed.'); });
+});
+
+$(document).on('click', '#tabTasks .btn-manage-task', function () {
+    window.openTaskDetail($(this).data('id'));
+});
+
+$(function () {
+    s2($('#parent_task_id'), parentTasksUrl, 'Select parent task...', () => ({ project_id: projectId }));
+    s2($('#project_component_id'), componentsSelect2Url, 'Select component...', () => ({ project_id: projectId }));
+    s2($('#supervisor_ids'), usersUrl, 'Select supervisors...', () => ({ project_id: projectId }));
+    s2($('#assignee_ids'), usersUrl, 'Select assignees...', () => ({ project_id: projectId }));
+
+    initPtDT();
 });
 
 // Gallery tab: client-side search + group filter over the image grid

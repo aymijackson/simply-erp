@@ -14,13 +14,18 @@
 @endphp
 
 <div class="card shadow-sm">
-    <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
             <strong>Documents</strong>
             <div class="small text-muted">Attached files for this record</div>
         </div>
 
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
+            @if($linkedDocuments->isNotEmpty() || $extraLinks->isNotEmpty())
+                <input type="text" id="docSearchInput" class="form-control form-control-sm" style="width:200px"
+                       placeholder="Search documents...">
+            @endif
+
             @can('documents.create')
                 <button type="button"
                         class="btn btn-sm btn-primary"
@@ -44,7 +49,7 @@
     <div class="card-body">
         @if($linkedDocuments->isNotEmpty())
             <div class="table-responsive">
-                <table class="table table-bordered table-hover align-middle">
+                <table class="table table-bordered table-hover align-middle doc-search-table">
                     <thead class="table-light">
                         <tr>
                             <th>Document No</th>
@@ -64,7 +69,7 @@
                                 $doc = $link->document;
                             @endphp
 
-                            <tr>
+                            <tr class="doc-search-row" data-search="{{ strtolower(($doc?->title ?? '').' '.($doc?->document_no ?? '').' '.($doc?->category?->name ?? '').' '.($doc?->type?->name ?? '').' '.($doc?->original_file_name ?? '')) }}">
                                 <td>{{ $doc?->document_no ?? '-' }}</td>
 
                                 <td>
@@ -111,8 +116,7 @@
                                     @can('documents.links.delete')
                                         <form action="{{ route('admin.document-links.destroy', $link->id) }}"
                                               method="POST"
-                                              class="d-inline"
-                                              onsubmit="return confirm('Detach this document from this record?');">
+                                              class="d-inline doc-unlink-form">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-outline-danger">
@@ -141,7 +145,7 @@
 
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table table-bordered table-hover align-middle">
+                <table class="table table-bordered table-hover align-middle doc-search-table">
                     <thead class="table-light">
                         <tr>
                             <th>Source</th>
@@ -160,7 +164,7 @@
                                 $doc = $link->document;
                             @endphp
 
-                            <tr>
+                            <tr class="doc-search-row" data-search="{{ strtolower(($doc?->title ?? '').' '.($doc?->document_no ?? '').' '.($doc?->category?->name ?? '').' '.($doc?->type?->name ?? '').' '.($doc?->original_file_name ?? '').' '.$extraLinksSourceLabel($link)) }}">
                                 <td>{{ $extraLinksSourceLabel($link) }}</td>
                                 <td>{{ $doc?->document_no ?? '-' }}</td>
 
@@ -220,3 +224,46 @@
         'types' => \Modules\Document\Models\DocumentType::active()->orderBy('name')->get(),
     ])
 @endcan
+
+<script>
+(function () {
+    var $search = $('#docSearchInput');
+    if ($search.length) {
+        $search.on('input', function () {
+            var term = $(this).val().toLowerCase().trim();
+            $('.doc-search-row').each(function () {
+                var $row = $(this);
+                var matches = !term || ($row.data('search') || '').toString().indexOf(term) !== -1;
+                $row.toggle(matches);
+            });
+        });
+    }
+
+    // Confirm before detaching, matching this app's SweetAlert2 standard
+    // (falls back to a plain browser confirm if Swal isn't loaded on
+    // whatever page includes this partial).
+    $(document).on('submit', '.doc-unlink-form', function (e) {
+        var $form = $(this);
+        if ($form.data('confirmed')) return;
+        e.preventDefault();
+
+        if (window.Swal?.fire) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Detach this document?',
+                text: 'This removes it from this record - the document itself is not deleted.',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, detach'
+            }).then(function (r) {
+                if (r.isConfirmed) {
+                    $form.data('confirmed', true);
+                    $form.trigger('submit');
+                }
+            });
+        } else if (confirm('Detach this document from this record?')) {
+            $form.data('confirmed', true);
+            $form.trigger('submit');
+        }
+    });
+})();
+</script>
