@@ -3,6 +3,7 @@
 namespace Modules\Inventory\Exports;
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Enumerable;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 
@@ -15,7 +16,7 @@ class StockIssueExport implements FromCollection, WithHeadings
         $this->issues = $issues;
     }
 
-    public function collection()
+    public function collection(): Enumerable
     {
         return $this->issues->map(function ($i) {
             return [

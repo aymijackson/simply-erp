@@ -34,7 +34,7 @@ class SalesQuoteExport implements FromView, WithDrawings
         return view('sales.quotes.export', $this->viewModel);
     }
 
-    public function drawings()
+    public function drawings(): array
     {
         $drawings = [];
         $row = (int) ($this->viewModel['imageStartRow'] ?? 0);

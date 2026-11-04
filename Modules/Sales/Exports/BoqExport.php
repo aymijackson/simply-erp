@@ -31,7 +31,7 @@ class BoqExport implements FromView, WithDrawings
         return view('sales.boqs.export', $this->viewModel);
     }
 
-    public function drawings()
+    public function drawings(): array
     {
         $logoPath = $this->viewModel['company']['logo_path'] ?? null;
         if (! $logoPath || ! Storage::disk('uploads')->exists($logoPath)) {

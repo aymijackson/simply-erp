@@ -5,11 +5,12 @@ namespace Modules\HRM\Exports;
 use Modules\HRM\Models\Payroll;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Illuminate\Support\Enumerable;
 
 
 class PayrollExport implements FromCollection, WithHeadings
 {
-    public function collection()
+    public function collection(): Enumerable
     {
         return Payroll::with('employee')->get()->map(function ($payroll) {
             return [

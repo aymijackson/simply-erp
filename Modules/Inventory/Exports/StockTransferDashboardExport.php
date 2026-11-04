@@ -2,9 +2,10 @@
 
 namespace Modules\Inventory\Exports;
 
+use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
-class StockTransferDashboardExport implements WithMultipleSheets
+class StockTransferDashboardExport implements Export, WithMultipleSheets
 {
     public function __construct(public array $data) {}
 

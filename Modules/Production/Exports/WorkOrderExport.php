@@ -3,6 +3,7 @@
 namespace Modules\Production\Exports;
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Enumerable;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 
@@ -15,7 +16,7 @@ class WorkOrderExport implements FromCollection, WithHeadings
         $this->workOrders = $workOrders;
     }
 
-    public function collection()
+    public function collection(): Enumerable
     {
         return $this->workOrders->map(function ($w) {
             return [
