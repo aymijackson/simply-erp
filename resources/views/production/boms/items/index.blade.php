@@ -64,7 +64,7 @@
             <option value="">-- Select Variant --</option>
             @isset($variants)
               @foreach($variants as $v)
-                <option value="{{ $v->id }}">{{ $v->sku }} — {{ $v->product->product_name ?? $v->product->name ?? 'Product' }}</option>
+                <option value="{{ $v->id }}">{{ $v->sku }} — {{ $v->product?->product_name ?? $v->product?->name ?? '[deleted product]' }}</option>
               @endforeach
             @endisset
           </select>

@@ -48,7 +48,7 @@
             <select class="form-control" id="product_attribute_id" name="product_attribute_id" required>
               <option value="">Select Attribute</option>
               @foreach($attributes as $attr)
-                <option value="{{ $attr->id }}">{{ $attr->product->product_name }} - {{ $attr->type->name }}</option>
+                <option value="{{ $attr->id }}">{{ $attr->product?->product_name ?? '[deleted product]' }} - {{ $attr->type?->name ?? '[deleted type]' }}</option>
               @endforeach
             </select>
           </div>

@@ -129,7 +129,7 @@
                  <select name="variant_id" class="form-select select2-report">
                      <option value="">-- Any variant --</option>
                      @foreach($variants as $v)
-                         <option value="{{ $v->id }}">{{ $v->sku }} – {{ $v->product->product_name }}</option>
+                         <option value="{{ $v->id }}">{{ $v->sku }} – {{ $v->product?->product_name ?? '[deleted product]' }}</option>
                      @endforeach
                  </select>
              </div>
