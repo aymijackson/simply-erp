@@ -3,8 +3,8 @@
 namespace Modules\HRM\Exports;
 
 use Modules\HRM\Models\Payroll;
-use Maatwebsite\Excel\Facades\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\WithHeading;
+use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\WithHeadings;
 
 
 class PayrollExport implements FromCollection, WithHeadings

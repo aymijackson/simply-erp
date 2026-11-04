@@ -11,17 +11,15 @@
     "require": {
         "php": "^8.2",
         "barryvdh/laravel-dompdf": "^3.1",
-        "cweagans/composer-patches": "*",
-        "laravel/framework": "^11.31",
+        "laravel/framework": "^12.0",
         "laravel/tinker": "^2.9",
         "livewire/livewire": "^3.4",
         "livewire/volt": "^1.0",
         "maatwebsite/excel": "^3.1",
         "nwidart/laravel-modules": "^11.1",
-        "phpoffice/phpexcel": "^1.8",
         "simplesoftwareio/simple-qrcode": "^4.2",
         "spatie/laravel-permission": "^6.17",
-        "yajra/laravel-datatables-oracle": "^11.1"
+        "yajra/laravel-datatables-oracle": "^12.0"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
@@ -30,8 +28,8 @@
         "laravel/pint": "^1.13",
         "laravel/sail": "^1.26",
         "mockery/mockery": "^1.6",
-        "nunomaduro/collision": "^8.1",        
-        "phpunit/phpunit": "^11.0.1"
+        "nunomaduro/collision": "^8.1",
+        "phpunit/phpunit": "^11.0"
     },
     "autoload": {
         "psr-4": {
@@ -73,11 +71,6 @@
     "extra": {
         "laravel": {
             "dont-discover": []
-        },
-        "patches": {
-            "laravel/framework": {
-                "Silence PHP 8.5 PDO::MYSQL_ATTR_SSL_CA deprecation (framework#57141, not yet released upstream)": "patches/laravel-framework-pdo-mysql-ssl-ca-deprecation.patch"
-            }
         }
     },
     "config": {
@@ -87,8 +80,7 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true,
-            "wikimedia/composer-merge-plugin": true,
-            "cweagans/composer-patches": true
+            "wikimedia/composer-merge-plugin": true
         }
     },
     "minimum-stability": "stable",
