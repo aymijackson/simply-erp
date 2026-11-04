@@ -66,7 +66,7 @@ class SalesQuoteController extends Controller
     {
         $presetProject = null;
         if ($request->filled('project_id')) {
-            $presetProject = Project::whereIn('company_id', current_company_ids())->find($request->project_id);
+            $presetProject = Project::visibleToCompanies(current_company_ids())->find($request->project_id);
         }
 
         return view('sales.quotes.create', ['company' => pdf_company_branding(), 'presetProject' => $presetProject]);
@@ -77,7 +77,7 @@ class SalesQuoteController extends Controller
         $q = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->whereIn('company_id', current_company_ids())
+            ->visibleToCompanies(current_company_ids())
             ->when($q !== '', fn ($query) => $query->where('project_name', 'like', "%{$q}%"))
             ->orderBy('project_name')
             ->limit(30)
@@ -93,7 +93,7 @@ class SalesQuoteController extends Controller
      * raw value simply means "not raised against a project", returning null
      * rather than creating a placeholder project.
      */
-    protected function resolveProject(?string $raw, int $companyId): ?Project
+    protected function resolveProject(?string $raw, int $homeCompanyId, array $visibleCompanyIds): ?Project
     {
         $raw = trim((string) $raw);
 
@@ -102,13 +102,13 @@ class SalesQuoteController extends Controller
         }
 
         if (ctype_digit($raw)) {
-            $existing = Project::where('company_id', $companyId)->find((int) $raw);
+            $existing = Project::visibleToCompanies($visibleCompanyIds)->find((int) $raw);
             if ($existing) {
                 return $existing;
             }
         }
 
-        $existing = Project::where('company_id', $companyId)->where('project_name', $raw)->first();
+        $existing = Project::visibleToCompanies($visibleCompanyIds)->where('project_name', $raw)->first();
         if ($existing) {
             return $existing;
         }
@@ -116,7 +116,7 @@ class SalesQuoteController extends Controller
         $nextId = (Project::max('id') ?? 0) + 1;
 
         return Project::create([
-            'company_id'   => $companyId,
+            'company_id'   => $homeCompanyId,
             'project_code' => 'PRJ-'.now()->format('Ymd').'-'.str_pad((string) $nextId, 4, '0', STR_PAD_LEFT),
             'project_name' => $raw,
             'status'       => 'draft',
@@ -136,7 +136,7 @@ class SalesQuoteController extends Controller
 
         $quote = DB::transaction(function () use ($data, $companyId, $rawProject) {
             $header = $this->resolveSiteForHeader($data['header']);
-            $project = $this->resolveProject($rawProject, $companyId);
+            $project = $this->resolveProject($rawProject, $companyId, current_company_ids());
 
             $hdr = SalesQuote::create(array_merge($header, [
                 'company_id' => $companyId,
@@ -240,7 +240,7 @@ class SalesQuoteController extends Controller
 
         DB::transaction(function () use ($data, $quote, $rawProject) {
             $header = $this->resolveSiteForHeader($data['header']);
-            $project = $this->resolveProject($rawProject, (int) $quote->company_id);
+            $project = $this->resolveProject($rawProject, (int) $quote->company_id, current_company_ids());
 
             $quote->update(array_merge($header, ['project_id' => $project?->id, 'updated_by' => auth()->id()]));
 

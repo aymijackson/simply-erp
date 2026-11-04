@@ -58,7 +58,7 @@ class BoqController extends Controller
         $rawProject = $request->input('project_id');
 
         $boq = DB::transaction(function () use ($data, $companyId, $rawProject) {
-            $project = $this->resolveProject($rawProject, $companyId);
+            $project = $this->resolveProject($rawProject, $companyId, current_company_ids());
 
             $hdr = Boq::create(array_merge($data['header'], [
                 'company_id'   => $companyId,
@@ -143,7 +143,7 @@ class BoqController extends Controller
         $rawProject = $request->input('project_id');
 
         DB::transaction(function () use ($data, $boq, $companyId, $rawProject) {
-            $project = $this->resolveProject($rawProject, $companyId);
+            $project = $this->resolveProject($rawProject, $companyId, current_company_ids());
 
             $boq->update(array_merge($data['header'], [
                 'project_id'   => $project->id,
@@ -269,7 +269,7 @@ class BoqController extends Controller
         $q = trim((string) $request->get('q', ''));
 
         $rows = Project::query()
-            ->whereIn('company_id', current_company_ids())
+            ->visibleToCompanies(current_company_ids())
             ->when($q !== '', fn ($query) => $query->where('project_name', 'like', "%{$q}%"))
             ->orderBy('project_name')
             ->limit(30)
@@ -288,19 +288,26 @@ class BoqController extends Controller
      * Resolves to the matching Project, or creates one on the fly (also
      * guards against recreating a duplicate if the typed text happens to
      * exactly match an existing project's name).
+     *
+     * Lookups must consider every company the project could be visible
+     * under ($visibleCompanyIds - owning company_id or a project_companies
+     * collaborator) rather than just $homeCompanyId, otherwise picking an
+     * existing project owned by a different (but still visible/collaborating)
+     * company silently fails the id lookup and falls through to creating a
+     * bogus duplicate project literally named after the typed/selected id.
      */
-    protected function resolveProject(?string $raw, int $companyId): Project
+    protected function resolveProject(?string $raw, int $homeCompanyId, array $visibleCompanyIds): Project
     {
         $raw = trim((string) $raw);
 
         if (ctype_digit($raw)) {
-            $existing = Project::where('company_id', $companyId)->find((int) $raw);
+            $existing = Project::visibleToCompanies($visibleCompanyIds)->find((int) $raw);
             if ($existing) {
                 return $existing;
             }
         }
 
-        $existing = Project::where('company_id', $companyId)->where('project_name', $raw)->first();
+        $existing = Project::visibleToCompanies($visibleCompanyIds)->where('project_name', $raw)->first();
         if ($existing) {
             return $existing;
         }
@@ -308,7 +315,7 @@ class BoqController extends Controller
         $nextId = (Project::max('id') ?? 0) + 1;
 
         return Project::create([
-            'company_id'   => $companyId,
+            'company_id'   => $homeCompanyId,
             'project_code' => 'PRJ-'.now()->format('Ymd').'-'.str_pad((string) $nextId, 4, '0', STR_PAD_LEFT),
             'project_name' => $raw !== '' ? $raw : 'Untitled Project',
             'status'       => 'draft',
