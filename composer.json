@@ -11,6 +11,7 @@
     "require": {
         "php": "^8.2",
         "barryvdh/laravel-dompdf": "^3.1",
+        "cweagans/composer-patches": "*",
         "laravel/framework": "^11.31",
         "laravel/tinker": "^2.9",
         "livewire/livewire": "^3.4",
@@ -72,6 +73,11 @@
     "extra": {
         "laravel": {
             "dont-discover": []
+        },
+        "patches": {
+            "laravel/framework": {
+                "Silence PHP 8.5 PDO::MYSQL_ATTR_SSL_CA deprecation (framework#57141, not yet released upstream)": "patches/laravel-framework-pdo-mysql-ssl-ca-deprecation.patch"
+            }
         }
     },
     "config": {
@@ -81,7 +87,8 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true,
-            "wikimedia/composer-merge-plugin": true
+            "wikimedia/composer-merge-plugin": true,
+            "cweagans/composer-patches": true
         }
     },
     "minimum-stability": "stable",
