@@ -583,6 +583,9 @@
               <a class="collapse-item" href="{{ route('admin.inventory.products.index') }}">
                 <i class="fas fa-box"></i><span>Products</span>
               </a>
+              <a class="collapse-item" href="{{ route('admin.inventory.stock_lookup.index') }}">
+                <i class="fas fa-qrcode"></i><span>Stock Lookup</span>
+              </a>
             @endcan
             @can('inventory.products.variants.view')
               <a class="collapse-item" href="{{ route('admin.inventory.products.variants.index') }}">

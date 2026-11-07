@@ -124,6 +124,7 @@ use Modules\Inventory\Http\Controllers\SupplierReturnController;
 use Modules\Inventory\Http\Controllers\ManufacturerController;
 use Modules\Inventory\Http\Controllers\ProductCategoryController;
 use Modules\Inventory\Http\Controllers\ProductController;
+use Modules\Inventory\Http\Controllers\StockLookupController;
 use Modules\Inventory\Http\Controllers\StockAgingController;
 use Modules\Inventory\Http\Controllers\StockEntryAnalyticsController;
 use Modules\Inventory\Http\Controllers\StockController;
@@ -3648,7 +3649,16 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
 
           Route::get('/stores/{store}/shelves', [LocationController::class, 'shelvesByStore']);
 
-          
+          Route::prefix('stock-lookup')->name('stock_lookup.')->group(function () {
+              Route::get('/', [StockLookupController::class, 'index'])->name('index')
+                  ->middleware('permission:inventory.products.view');
+              Route::get('/search', [StockLookupController::class, 'search'])->name('search')
+                  ->middleware('permission:inventory.products.view');
+              Route::get('/{id}', [StockLookupController::class, 'show'])->name('show')
+                  ->middleware('permission:inventory.products.view');
+          });
+
+
 Route::prefix('products')
     ->name('products.')
     ->group(function () {
