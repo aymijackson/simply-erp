@@ -475,6 +475,7 @@ $(document).on('select2:select', '.product-select', function(e){
   const data = e.params.data || {};
   const $tr = $(this).closest('tr');
   const $unitCost = $tr.find('.ln-unitcost');
+  const $unit = $tr.find('.unit-select');
 
   // Only default it on a fresh/zero line - don't clobber a cost the user
   // already typed in (e.g. re-picking a product on an existing line).
@@ -482,6 +483,11 @@ $(document).on('select2:select', '.product-select', function(e){
   if ((!current || current === 0) && data.average_cost) {
     $unitCost.val(Number(data.average_cost).toFixed(2));
     recalcTotals();
+  }
+
+  // Same deal for the unit - only default it when nothing is picked yet.
+  if (!$unit.val() && data.unit_id) {
+    setS2Value($unit, data.unit_id, data.unit_label);
   }
 });
 

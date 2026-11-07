@@ -840,22 +840,25 @@ class PurchaseRequisitionController extends Controller
     {
         $q = trim((string) $request->get('q', ''));
 
-        $rows = DB::table('products')
+        $rows = DB::table('products as p')
+            ->leftJoin('units as u', 'u.id', '=', 'p.unit_id')
             ->when($q !== '', function ($x) use ($q) {
                 $x->where(function ($w) use ($q) {
-                    $w->where('product_name', 'like', "%{$q}%")
-                        ->orWhere('product_code', 'like', "%{$q}%");
+                    $w->where('p.product_name', 'like', "%{$q}%")
+                        ->orWhere('p.product_code', 'like', "%{$q}%");
                 });
             })
-            ->orderBy('product_name')
+            ->orderBy('p.product_name')
             ->limit(30)
-            ->get(['id', 'product_code', 'product_name', 'average_cost']);
+            ->get(['p.id', 'p.product_code', 'p.product_name', 'p.average_cost', 'p.unit_id', 'u.name as unit_name', 'u.symbol as unit_symbol']);
 
         return response()->json([
             'results' => $rows->map(fn ($r) => [
                 'id'   => $r->id,
                 'text' => trim(($r->product_code ? $r->product_code . ' - ' : '') . $r->product_name),
                 'average_cost' => (float) $r->average_cost,
+                'unit_id' => $r->unit_id,
+                'unit_label' => $r->unit_id ? trim($r->unit_name . ($r->unit_symbol ? ' (' . $r->unit_symbol . ')' : '')) : null,
             ])->values(),
         ]);
     }
