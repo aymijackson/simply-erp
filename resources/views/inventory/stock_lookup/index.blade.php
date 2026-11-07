@@ -57,9 +57,26 @@
                         <div class="text-muted small">Total on hand<span id="res_unit"></span></div>
                     </div>
                 </div>
-                <a href="#" id="res_details_link" target="_blank" class="btn btn-sm btn-outline-secondary mt-2">
-                    <i class="fas fa-external-link-alt"></i> Open full product page
-                </a>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <a href="#" id="res_details_link" target="_blank" class="btn btn-sm btn-outline-secondary">
+                        <i class="fas fa-external-link-alt"></i> Open full product page
+                    </a>
+                    @can('inventory.stock.issues.view')
+                        <a href="{{ route('admin.inventory.stock_issues.index') }}" id="res_issue_link" class="btn btn-sm btn-outline-primary d-none">
+                            <i class="fas fa-dolly"></i> Issue Stock
+                        </a>
+                    @endcan
+                    @can('inventory.stock.transfers.view')
+                        <a href="{{ route('admin.inventory.stock.transfers.create') }}" id="res_transfer_link" class="btn btn-sm btn-outline-primary d-none">
+                            <i class="fas fa-exchange-alt"></i> Transfer Stock
+                        </a>
+                    @endcan
+                    @can('inventory.stock.adjustments.view')
+                        <a href="{{ route('admin.inventory.stock.adjustments.create') }}" class="btn btn-sm btn-outline-primary">
+                            <i class="fas fa-sliders-h"></i> Adjust Stock
+                        </a>
+                    @endcan
+                </div>
             </div>
         </div>
 
@@ -139,6 +156,12 @@ function showResult(p){
     $('#res_total_qty').text(Number(p.total_qty || 0).toLocaleString());
     $('#res_unit').text(p.unit ? ` ${p.unit}` : '');
     $('#res_details_link').attr('href', p.details_url);
+
+    // Issuing/transferring nothing makes no sense - only offer those once
+    // there's actually something on hand to move. Adjusting a count is
+    // valid either way (e.g. correcting a false zero), so it's always shown.
+    const inStock = Number(p.total_qty || 0) > 0;
+    $('#res_issue_link, #res_transfer_link').toggleClass('d-none', !inStock);
 
     const $tbody = $('#res_stores_body').empty();
     if (!p.stores || !p.stores.length) {
