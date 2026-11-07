@@ -109,6 +109,9 @@
             <button class="btn btn-outline-dark d-none" id="printQrBtn">
                 <i class="fas fa-qrcode me-1"></i> Print QR Labels
             </button>
+            <a href="{{ route('admin.inventory.products.trashed') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-trash-restore me-1"></i> Deleted Products
+            </a>
             <button class="btn btn-primary" id="addProductBtn">
                 <i class="fas fa-plus me-1"></i> Add Product
             </button>

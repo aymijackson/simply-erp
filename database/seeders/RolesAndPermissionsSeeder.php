@@ -698,6 +698,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'tasks.blockers.manage',
             'tasks.time_logs.manage',
             'tasks.analytics.view',
+            'inventory.products.force_delete',
     ];
 
     /**

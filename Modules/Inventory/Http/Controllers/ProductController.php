@@ -585,6 +585,136 @@ class ProductController extends Controller
         return response()->json(['success' => true, 'message' => 'Product deleted successfully.']);
     }
 
+    /**
+     * Tables whose rows represent real transactional/document history for a
+     * product or its variants - if anything still references the product
+     * through one of these, forceDelete() refuses rather than silently
+     * cascading it away (product_images/attributes/variants/price-list
+     * entries etc. are setup data and already cleaned up or cascade-
+     * deleted by the existing soft-delete/destroy() flow above, so they're
+     * deliberately not checked here). Two entries (purchase_order_lines,
+     * stock) are DB-level ON DELETE CASCADE rather than RESTRICT, but are
+     * checked anyway out of caution since they look like legacy duplicates
+     * of real transactional tables, not pure setup data.
+     */
+    private const FORCE_DELETE_BLOCKERS = [
+        ['table' => 'bom_headers', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Bills of Materials'],
+        ['table' => 'bom_items', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Bill of Materials lines'],
+        ['table' => 'boq_lines', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Bills of Quantities'],
+        ['table' => 'delivery_note_lines', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Delivery Notes'],
+        ['table' => 'invoice_items', 'column' => 'product_id', 'scope' => 'product', 'label' => 'Invoices'],
+        ['table' => 'proc_goods_receipt_lines', 'column' => 'product_id', 'scope' => 'product', 'label' => 'Goods Receipts'],
+        ['table' => 'proc_purchase_order_lines', 'column' => 'product_id', 'scope' => 'product', 'label' => 'Purchase Orders'],
+        ['table' => 'proc_purchase_requisition_lines', 'column' => 'product_id', 'scope' => 'product', 'label' => 'Purchase Requisitions'],
+        ['table' => 'proc_request_for_quotation_lines', 'column' => 'product_id', 'scope' => 'product', 'label' => 'Requests for Quotation'],
+        ['table' => 'proc_supplier_quotation_lines', 'column' => 'product_id', 'scope' => 'product', 'label' => 'Supplier Quotations'],
+        ['table' => 'purchase_order_lines', 'column' => 'product_id', 'scope' => 'product', 'label' => 'Purchase Orders (legacy)'],
+        ['table' => 'purchase_requisition_lines', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Purchase Requisitions (legacy)'],
+        ['table' => 'routings', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Routings'],
+        ['table' => 'sales_credit_note_lines', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Credit Notes'],
+        ['table' => 'sales_delivery_lines', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Sales Deliveries'],
+        ['table' => 'sales_invoice_lines', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Sales Invoices'],
+        ['table' => 'sales_order_lines', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Sales Orders'],
+        ['table' => 'sales_quote_lines', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Sales Quotes'],
+        ['table' => 'sales_return_lines', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Sales Returns'],
+        ['table' => 'stock', 'column' => 'product_id', 'scope' => 'product', 'label' => 'Stock (legacy)'],
+        ['table' => 'stock_adjustments', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Stock Adjustments'],
+        ['table' => 'stock_entry_lines', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Stock Entries'],
+        ['table' => 'stock_issue_lines', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Stock Issues'],
+        ['table' => 'stock_return_lines', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Stock Returns'],
+        ['table' => 'stock_transactions', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Stock Transactions'],
+        ['table' => 'stock_transfer_lines', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Stock Transfers'],
+        ['table' => 'work_orders', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Work Orders'],
+        ['table' => 'work_order_materials', 'column' => 'product_variant_id', 'scope' => 'variant', 'label' => 'Work Order Materials'],
+    ];
+
+    /** @return string[] human-readable labels of every area still referencing this product */
+    private function forceDeleteBlockers(int $productId, array $variantIds): array
+    {
+        $blockedBy = [];
+
+        foreach (self::FORCE_DELETE_BLOCKERS as $check) {
+            if (!$this->tableExists($check['table'])) {
+                continue;
+            }
+
+            $ids = $check['scope'] === 'variant' ? $variantIds : [$productId];
+            if (empty($ids)) {
+                continue;
+            }
+
+            $exists = DB::table($check['table'])->whereIn($check['column'], $ids)->exists();
+            if ($exists) {
+                $blockedBy[] = $check['label'];
+            }
+        }
+
+        return $blockedBy;
+    }
+
+    public function trashed()
+    {
+        $products = Product::onlyTrashed()
+            ->with(['brand:id,brand_name', 'unit:id,name'])
+            ->orderByDesc('deleted_at')
+            ->get();
+
+        return view('inventory.products.trashed', compact('products'));
+    }
+
+    public function restore($id)
+    {
+        $product = Product::onlyTrashed()->findOrFail($id);
+        $product->restore();
+
+        $this->audit(
+            action: 'restored',
+            description: 'Restored product ' . $product->product_name . ' (' . $product->product_code . ')',
+            subject: $product,
+            meta: ['product_id' => $product->id],
+        );
+
+        return response()->json(['success' => true, 'message' => 'Product restored.']);
+    }
+
+    /**
+     * Permanently deletes a soft-deleted product - refuses if anything in
+     * FORCE_DELETE_BLOCKERS still references it or its variants, since that
+     * would either throw a raw FK integrity error (the RESTRICT-constrained
+     * tables) or silently destroy real history (the two CASCADE ones this
+     * deliberately double-checks). Gated behind inventory.products.force_delete,
+     * a stricter permission than the regular soft-delete.
+     */
+    public function forceDelete($id)
+    {
+        $product = Product::onlyTrashed()->findOrFail($id);
+        $variantIds = ProductVariant::where('product_id', $product->id)->pluck('id')->all();
+
+        $blockedBy = $this->forceDeleteBlockers($product->id, $variantIds);
+        if (!empty($blockedBy)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot permanently delete - still referenced by: ' . implode(', ', $blockedBy) . '.',
+            ], 422);
+        }
+
+        $meta = ['product_id' => $product->id, 'product_code' => $product->product_code, 'product_name' => $product->product_name];
+
+        DB::transaction(function () use ($product) {
+            ProductVariant::where('product_id', $product->id)->delete();
+            $product->forceDelete();
+        });
+
+        $this->audit(
+            action: 'force_deleted',
+            description: 'Permanently deleted product ' . $meta['product_name'] . ' (' . $meta['product_code'] . ')',
+            subject: null,
+            meta: $meta,
+        );
+
+        return response()->json(['success' => true, 'message' => 'Product permanently deleted.']);
+    }
+
     public function bulkDelete(Request $request)
     {
         $data = $request->validate([

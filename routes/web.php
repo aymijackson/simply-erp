@@ -3928,6 +3928,14 @@ Route::prefix('products')
             ->middleware('permission:inventory.products.view');
         Route::get('/qr-labels', [ProductController::class, 'qrLabels'])->name('qr_labels')
             ->middleware('permission:inventory.products.view');
+
+        Route::get('/trashed', [ProductController::class, 'trashed'])->name('trashed')
+            ->middleware('permission:inventory.products.view');
+        Route::post('/trashed/{id}/restore', [ProductController::class, 'restore'])->name('restore')
+            ->middleware('permission:inventory.products.view');
+        Route::delete('/trashed/{id}', [ProductController::class, 'forceDelete'])->name('force_delete')
+            ->middleware('permission:inventory.products.force_delete');
+
         Route::get('/{id}', [ProductController::class, 'show'])->name('show')
             ->middleware('permission:inventory.products.view');
 
