@@ -8,12 +8,14 @@
         .header { margin-bottom: 20px; }
         .title { font-size: 22px; font-weight: bold; margin-bottom: 4px; }
         .sub { color: #666; margin-bottom: 12px; }
-        .meta-table, .line-table { width: 100%; border-collapse: collapse; }
+        .meta-table, .line-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
         .meta-table td { padding: 6px 4px; vertical-align: top; }
         .line-table th, .line-table td {
             border: 1px solid #ccc;
             padding: 6px;
             vertical-align: top;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
         .line-table th { background: #f2f2f2; }
         .text-end { text-align: right; }

@@ -329,13 +329,14 @@ class PurchaseRequisitionController extends Controller
         abort_if(!$row, 404, 'Requisition not found.');
 
         $lines = $this->linesForDocument($row->id);
+        $hasProjectTags = $lines->contains(fn ($l) => !empty($l->project_id));
 
         $pdf = Pdf::loadView('procurement.purchase_requisitions.pdf', [
             'requisition' => $row,
             'lines'       => $lines,
-            'hasProjectTags' => $lines->contains(fn ($l) => !empty($l->project_id)),
+            'hasProjectTags' => $hasProjectTags,
             'company'     => pdf_company_branding(),
-        ])->setPaper('a4', 'portrait');
+        ])->setPaper('a4', $hasProjectTags ? 'landscape' : 'portrait');
 
         $this->auditLog(
             'procurement.requisitions',
