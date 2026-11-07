@@ -32,7 +32,7 @@
   .requisition-lines-table .col-product     { min-width: 240px; width: 240px; }
   .requisition-lines-table .col-variant     { min-width: 180px; width: 180px; }
   .requisition-lines-table .col-description { min-width: 180px; width: 180px; }
-  .requisition-lines-table .col-unit        { min-width: 120px; width: 120px; }
+  .requisition-lines-table .col-unit        { min-width: 160px; width: 160px; }
   .requisition-lines-table .col-qty         { min-width: 90px;  width: 90px; }
   .requisition-lines-table .col-unitcost    { min-width: 140px; width: 140px; }
   .requisition-lines-table .col-taxcode     { min-width: 220px; width: 220px; }
@@ -56,6 +56,17 @@
       margin: .5rem;
     }
   }
+
+  /* #reqModal uses modal-dialog-scrollable, which puts overflow-y:auto on
+     .modal-body - that clips Select2's absolutely-positioned dropdown
+     (product/unit/tax code/project pickers) whenever it would render past
+     the modal's visible edge, and can trap mouse-wheel scrolling under an
+     open dropdown. Same fix already used on the Tasks pages for the same
+     Bootstrap-modal + Select2 interaction. */
+  .select2-container--bootstrap-5 .select2-dropdown { z-index: 2060 !important; }
+  .select2-container--open { z-index: 2060 !important; }
+  .modal-open .modal { overflow: visible !important; }
+  .modal .modal-body { overflow: visible !important; }
 </style>
 @endpush
 
