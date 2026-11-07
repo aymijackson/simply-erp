@@ -16,6 +16,84 @@ use App\Services\TaskNotifier;
 trait ManagesTaskLifecycle
 {
     /**
+     * Registry of modules a task can be linked to via taskable_type/id,
+     * keyed by the short value pickers send. Add an entry here to support
+     * another module without touching anything else.
+     */
+    protected function taskableTypes(): array
+    {
+        return [
+            'work_order' => [
+                'class' => \Modules\Production\Models\WorkOrder::class,
+                'label' => 'Work Order',
+                'search' => ['work_order_number'],
+                'display' => fn ($m) => $m->work_order_number,
+            ],
+            'lead' => [
+                'class' => \Modules\CRM\Models\Lead::class,
+                'label' => 'CRM Lead',
+                'search' => ['lead_name', 'email'],
+                'display' => fn ($m) => $m->lead_name,
+            ],
+            'opportunity' => [
+                'class' => \Modules\CRM\Models\Opportunity::class,
+                'label' => 'CRM Opportunity',
+                'search' => ['title'],
+                'display' => fn ($m) => $m->title,
+            ],
+            'customer' => [
+                'class' => \Modules\CRM\Models\Customer::class,
+                'label' => 'CRM Customer',
+                'search' => ['name'],
+                'display' => fn ($m) => $m->name,
+            ],
+            'purchase_requisition' => [
+                'class' => \Modules\Procurement\Models\PurchaseRequisition::class,
+                'label' => 'Purchase Requisition',
+                'search' => ['requisition_no', 'reference'],
+                'display' => fn ($m) => $m->requisition_no,
+            ],
+            'purchase_order' => [
+                'class' => \Modules\Procurement\Models\PurchaseOrder::class,
+                'label' => 'Purchase Order',
+                'search' => ['po_no', 'reference'],
+                'display' => fn ($m) => $m->po_no,
+            ],
+        ];
+    }
+
+    /**
+     * Companies a taskable subject belongs to, for authorization/validation.
+     * Opportunity has no company_id of its own - it's scoped through its
+     * Customer - every other registered type has a direct column.
+     */
+    protected function taskableCompanyIds($taskable): array
+    {
+        if ($taskable instanceof \Modules\CRM\Models\Opportunity) {
+            $taskable->loadMissing('customer');
+
+            return $taskable->customer?->company_id ? [$taskable->customer->company_id] : [];
+        }
+
+        return $taskable->company_id ? [$taskable->company_id] : [];
+    }
+
+    protected function taskableTypeKey(?string $fqcn): ?string
+    {
+        if (!$fqcn) {
+            return null;
+        }
+
+        foreach ($this->taskableTypes() as $key => $meta) {
+            if ($meta['class'] === $fqcn) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Project-scoped tasks (project_id set) keep the original project-
      * visibility check. Everything else - general tasks, or tasks tied to
      * a non-Project module via taskable_type/id - falls back to plain

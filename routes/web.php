@@ -14,6 +14,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\TaskController;
+use App\Http\Controllers\TaskAnalyticsController;
 use App\Http\Controllers\ModuleController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\LocationBlockController;
@@ -3559,6 +3560,12 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             Route::put('/{log}', [ProjectTaskTimeLogController::class, 'update'])->name('update')->middleware('permission:tasks.time_logs.manage');
             Route::delete('/{log}', [ProjectTaskTimeLogController::class, 'destroy'])->name('destroy')->middleware('permission:tasks.time_logs.manage');
         });
+    });
+
+    Route::prefix('/tasks-analytics')->name('tasks.analytics.')->group(function () {
+        Route::get('/', [TaskAnalyticsController::class, 'index'])->name('index')->middleware('permission:tasks.analytics.view');
+        Route::get('/kpis', [TaskAnalyticsController::class, 'kpis'])->name('kpis')->middleware('permission:tasks.analytics.view');
+        Route::get('/charts', [TaskAnalyticsController::class, 'charts'])->name('charts')->middleware('permission:tasks.analytics.view');
     });
 
     Route::prefix('project-timesheets')->middleware(['auth'])->group(function () {

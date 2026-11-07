@@ -13,6 +13,9 @@
         </div>
 
         <div class="d-flex gap-2">
+            <a href="{{ route('admin.tasks.analytics.index') }}" class="btn btn-outline-primary">
+                <i class="fas fa-chart-line"></i> Analytics
+            </a>
             <button class="btn btn-primary" id="createBtn">
                 <i class="fas fa-plus"></i> New Task
             </button>

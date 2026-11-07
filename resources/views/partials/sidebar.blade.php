@@ -1331,13 +1331,31 @@
 
   {{-- ===================== Tasks (cross-module) ===================== --}}
   @if(canAccessModule('tasks'))
-    @can('tasks.view')
+    @canany(['tasks.view', 'tasks.analytics.view'])
+      <div class="sidebar-heading">Tasks</div>
+
       <li class="nav-item">
-        <a class="nav-link collapsed" href="{{ route('admin.tasks.index') }}">
+        <a class="nav-link collapsed" href="#" data-bs-toggle="collapse" data-bs-target="#collapseTasks">
           <i class="fas fa-tasks"></i><span>Tasks</span>
         </a>
+        <div id="collapseTasks" class="collapse" data-bs-parent="#accordionSidebar">
+          <div class="bg-white py-2 collapse-inner rounded">
+            @can('tasks.view')
+              <a class="collapse-item" href="{{ route('admin.tasks.index') }}">
+                  <i class="fas fa-list-ul"></i>
+                  <span>All Tasks</span>
+              </a>
+            @endcan
+            @can('tasks.analytics.view')
+              <a class="collapse-item" href="{{ route('admin.tasks.analytics.index') }}">
+                  <i class="fas fa-chart-line"></i>
+                  <span>Task Analytics</span>
+              </a>
+            @endcan
+          </div>
+        </div>
       </li>
-    @endcan
+    @endcanany
   @endif
 
   {{-- ===================== Projects & Assets ===================== --}}
