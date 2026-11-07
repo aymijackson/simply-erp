@@ -2202,6 +2202,10 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             Route::get('/{id}/pdf', [PurchaseRequisitionController::class, 'pdf'])
                 ->middleware('permission:procurement.requisitions.view')
                 ->name('pdf');
+
+            Route::get('/{id}/excel', [PurchaseRequisitionController::class, 'excel'])
+                ->middleware('permission:procurement.requisitions.view')
+                ->name('excel');
         });
         
         Route::prefix('rfqs')->name('rfqs.')->group(function () {

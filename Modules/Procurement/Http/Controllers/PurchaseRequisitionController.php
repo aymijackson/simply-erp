@@ -328,25 +328,12 @@ class PurchaseRequisitionController extends Controller
 
         abort_if(!$row, 404, 'Requisition not found.');
 
-        $lines = DB::table('proc_purchase_requisition_lines as l')
-            ->leftJoin('products as p', 'p.id', '=', 'l.product_id')
-            ->leftJoin('units as u', 'u.id', '=', 'l.unit_id')
-            ->leftJoin('finance_tax_codes as tc', 'tc.id', '=', 'l.tax_code_id')
-            ->where('l.purchase_requisition_id', $row->id)
-            ->orderBy('l.id')
-            ->get([
-                'l.*',
-                'p.product_name as product_name',
-                'p.product_code as product_code',
-                'u.name as unit_name',
-                'u.symbol as unit_symbol',
-                'tc.name as tax_code_name',
-                'tc.code as tax_code_code',
-            ]);
+        $lines = $this->linesForDocument($row->id);
 
         $pdf = Pdf::loadView('procurement.purchase_requisitions.pdf', [
             'requisition' => $row,
             'lines'       => $lines,
+            'hasProjectTags' => $lines->contains(fn ($l) => !empty($l->project_id)),
             'company'     => pdf_company_branding(),
         ])->setPaper('a4', 'portrait');
 
@@ -360,6 +347,72 @@ class PurchaseRequisitionController extends Controller
         );
 
         return $pdf->stream(($row->requisition_no ?: 'requisition-' . $row->id) . '.pdf');
+    }
+
+    public function excel($id)
+    {
+        $row = DB::table('proc_purchase_requisitions as pr')
+            ->leftJoin('users as u1', 'u1.id', '=', 'pr.requested_by')
+            ->leftJoin('users as u2', 'u2.id', '=', 'pr.approved_by')
+            ->whereIn('pr.company_id', current_company_ids())
+            ->where('pr.id', (int) $id)
+            ->whereNull('pr.deleted_at')
+            ->first([
+                'pr.*',
+                'u1.name as requested_by_name',
+                'u2.name as approved_by_name',
+            ]);
+
+        abort_if(!$row, 404, 'Requisition not found.');
+
+        $lines = $this->linesForDocument($row->id);
+
+        $this->auditLog(
+            'procurement.requisitions',
+            'download_excel',
+            'PurchaseRequisition',
+            (int) $row->id,
+            'Purchase Requisition Excel downloaded',
+            ['requisition_no' => $row->requisition_no]
+        );
+
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new \Modules\Procurement\Exports\RequisitionExport([
+                'requisition' => $row,
+                'lines'       => $lines,
+                'hasProjectTags' => $lines->contains(fn ($l) => !empty($l->project_id)),
+                'company'     => pdf_company_branding(),
+            ]),
+            ($row->requisition_no ?: 'requisition-' . $row->id) . '.xlsx'
+        );
+    }
+
+    /**
+     * Shared line fetch for the PDF and Excel single-document exports -
+     * identical joins/columns, unlike show()/details() which each need
+     * their own slightly different shape for the modal/JSON responses.
+     */
+    private function linesForDocument(int $requisitionId)
+    {
+        return DB::table('proc_purchase_requisition_lines as l')
+            ->leftJoin('products as p', 'p.id', '=', 'l.product_id')
+            ->leftJoin('units as u', 'u.id', '=', 'l.unit_id')
+            ->leftJoin('finance_tax_codes as tc', 'tc.id', '=', 'l.tax_code_id')
+            ->leftJoin('projects as proj', 'proj.id', '=', 'l.project_id')
+            ->leftJoin('project_components as pc', 'pc.id', '=', 'l.project_component_id')
+            ->where('l.purchase_requisition_id', $requisitionId)
+            ->orderBy('l.id')
+            ->get([
+                'l.*',
+                'p.product_name as product_name',
+                'p.product_code as product_code',
+                'u.name as unit_name',
+                'u.symbol as unit_symbol',
+                'tc.name as tax_code_name',
+                'tc.code as tax_code_code',
+                'proj.project_name as project_name',
+                'pc.name as component_name',
+            ]);
     }
 
     public function store(Request $request)

@@ -21,6 +21,12 @@
        title="Download PDF">
       <i class="fas fa-file-pdf"></i>
     </a>
+
+    <a href="{{ route('admin.procurement.purchase_requisitions.excel', $json['id']) }}"
+       class="btn btn-outline-success"
+       title="Download Excel">
+      <i class="fas fa-file-excel"></i>
+    </a>
   @endcan
 
   @can('procurement.requisitions.edit')

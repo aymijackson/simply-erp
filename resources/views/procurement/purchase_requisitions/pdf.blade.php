@@ -59,6 +59,9 @@
                 <th class="text-end">Tax %</th>
                 <th class="text-end">Tax Amt</th>
                 <th class="text-end">Line Total</th>
+                @if($hasProjectTags ?? false)
+                    <th>Project</th>
+                @endif
             </tr>
         </thead>
         <tbody>
@@ -73,10 +76,13 @@
                     <td class="text-end">{{ number_format((float)($line->tax_rate ?? 0), 4) }}</td>
                     <td class="text-end">{{ number_format((float)$line->tax_amount, 2) }}</td>
                     <td class="text-end">{{ number_format((float)$line->line_total, 2) }}</td>
+                    @if($hasProjectTags ?? false)
+                        <td>{{ $line->project_name ? $line->project_name.($line->component_name ? ' / '.$line->component_name : '') : '—' }}</td>
+                    @endif
                 </tr>
             @empty
                 <tr>
-                    <td colspan="9" style="text-align:center;">No lines found</td>
+                    <td colspan="{{ ($hasProjectTags ?? false) ? 10 : 9 }}" style="text-align:center;">No lines found</td>
                 </tr>
             @endforelse
         </tbody>
@@ -84,14 +90,17 @@
             <tr>
                 <td colspan="8" class="text-end fw-bold">Subtotal</td>
                 <td class="text-end fw-bold">{{ number_format((float)$requisition->subtotal, 2) }}</td>
+                @if($hasProjectTags ?? false)<td></td>@endif
             </tr>
             <tr>
                 <td colspan="8" class="text-end fw-bold">Tax Total</td>
                 <td class="text-end fw-bold">{{ number_format((float)$requisition->tax_total, 2) }}</td>
+                @if($hasProjectTags ?? false)<td></td>@endif
             </tr>
             <tr>
                 <td colspan="8" class="text-end fw-bold">Grand Total</td>
                 <td class="text-end fw-bold">{{ number_format((float)$requisition->total_amount, 2) }}</td>
+                @if($hasProjectTags ?? false)<td></td>@endif
             </tr>
         </tfoot>
     </table>
