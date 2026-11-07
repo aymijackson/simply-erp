@@ -67,6 +67,13 @@ return new class extends Migration
                 DB::table('role_has_modules')->insertOrIgnore($roleModuleRows);
             }
         }
+
+        // Writing role_has_permissions via a raw DB insert (instead of
+        // Role::givePermissionTo(), which auto-busts the cache on save)
+        // leaves Spatie's cached permission list stale - $user->can() for
+        // these permissions would keep returning false for up to the cache
+        // TTL even though the grants above are already correct in the DB.
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
     public function down(): void
