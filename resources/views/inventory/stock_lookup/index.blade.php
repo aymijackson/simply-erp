@@ -150,6 +150,19 @@ function showResult(p){
     }
 }
 
+function lookupFailed(xhr){
+    showEmpty();
+    if (window.Swal?.fire) {
+        Swal.fire({ icon: 'error', title: 'Lookup failed', text: xhr?.responseJSON?.message || 'Could not search stock.' });
+    }
+}
+
+function loadById(id){
+    $.get(`${showUrlBase}/${id}`)
+        .done(res => showResult(res.product))
+        .fail(lookupFailed);
+}
+
 function runSearch(term){
     term = (term || '').trim();
     if (!term) return;
@@ -162,22 +175,37 @@ function runSearch(term){
                 showList(res.results || []);
             }
         })
-        .fail(function(xhr){
-            showEmpty();
-            if (window.Swal?.fire) {
-                Swal.fire({ icon: 'error', title: 'Lookup failed', text: xhr?.responseJSON?.message || 'Could not search stock.' });
-            }
-        });
+        .fail(lookupFailed);
 }
 
-$('#lookupBtn').on('click', () => runSearch($('#lookupQ').val()));
+/**
+ * This app's own Product QR code (the "QR Code" card on a product's
+ * details page) encodes a full "…/inventory/products/details/{id}" URL,
+ * not a bare code - scanning it here would otherwise get text-searched
+ * verbatim and find nothing. Recognize that one URL shape and resolve the
+ * id directly; anything else (a real barcode, a typed SKU/name) falls
+ * through to the normal search.
+ */
+function runLookup(term){
+    term = (term || '').trim();
+    if (!term) return;
+
+    const m = term.match(/\/inventory\/products\/details\/(\d+)(?:[/?#].*)?$/);
+    if (m) {
+        loadById(m[1]);
+        return;
+    }
+
+    runSearch(term);
+}
+
+$('#lookupBtn').on('click', () => runLookup($('#lookupQ').val()));
 $('#lookupQ').on('keydown', function(e){
-    if (e.key === 'Enter') { e.preventDefault(); runSearch($(this).val()); }
+    if (e.key === 'Enter') { e.preventDefault(); runLookup($(this).val()); }
 });
 
 $(document).on('click', '.lookup-pick', function(){
-    const id = $(this).data('id');
-    $.get(`${showUrlBase}/${id}`).done(res => showResult(res.product));
+    loadById($(this).data('id'));
 });
 
 // --- Camera scanning ---
@@ -205,7 +233,7 @@ $('#scanModal').on('shown.bs.modal', function(){
         function(decodedText){
             $('#lookupQ').val(decodedText);
             $('#scanModal').modal('hide');
-            runSearch(decodedText);
+            runLookup(decodedText);
         },
         function(){ /* per-frame "no code found" noise - ignore */ }
     ).catch(function(err){
