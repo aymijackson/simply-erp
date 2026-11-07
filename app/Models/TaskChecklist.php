@@ -1,16 +1,15 @@
 <?php
 
-namespace Modules\Projects\Models;
+namespace App\Models;
 
-use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
-class ProjectTaskChecklist extends Model
+class TaskChecklist extends Model
 {
-    protected $table = 'project_task_checklists';
+    protected $table = 'task_checklists';
 
     protected $fillable = [
-        'project_task_id',
+        'task_id',
         'name',
         'type',
         'pass_threshold_percent',
@@ -25,12 +24,12 @@ class ProjectTaskChecklist extends Model
 
     public function task()
     {
-        return $this->belongsTo(ProjectTask::class, 'project_task_id');
+        return $this->belongsTo(Task::class, 'task_id');
     }
 
     public function items()
     {
-        return $this->hasMany(ProjectTaskChecklistItem::class, 'project_task_checklist_id')->orderBy('sort_order');
+        return $this->hasMany(TaskChecklistItem::class, 'task_checklist_id')->orderBy('sort_order');
     }
 
     public function creator()

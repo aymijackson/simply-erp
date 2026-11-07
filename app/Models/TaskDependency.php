@@ -1,15 +1,15 @@
 <?php
 
-namespace Modules\Projects\Models;
+namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-class ProjectTaskDependency extends Model
+class TaskDependency extends Model
 {
-    protected $table = 'project_task_dependencies';
+    protected $table = 'task_dependencies';
 
     protected $fillable = [
-        'project_task_id',
+        'task_id',
         'depends_on_task_id',
         'notes',
     ];
@@ -19,7 +19,7 @@ class ProjectTaskDependency extends Model
      */
     public function task()
     {
-        return $this->belongsTo(ProjectTask::class, 'project_task_id');
+        return $this->belongsTo(Task::class, 'task_id');
     }
 
     /**
@@ -27,6 +27,6 @@ class ProjectTaskDependency extends Model
      */
     public function dependsOn()
     {
-        return $this->belongsTo(ProjectTask::class, 'depends_on_task_id');
+        return $this->belongsTo(Task::class, 'depends_on_task_id');
     }
 }

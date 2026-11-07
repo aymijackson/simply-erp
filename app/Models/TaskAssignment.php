@@ -1,16 +1,15 @@
 <?php
 
-namespace Modules\Projects\Models;
+namespace App\Models;
 
-use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
-class ProjectTaskAssignment extends Model
+class TaskAssignment extends Model
 {
-    protected $table = 'project_task_assignments';
+    protected $table = 'task_assignments';
 
     protected $fillable = [
-        'project_task_id',
+        'task_id',
         'user_id',
         'role',
         'assigned_by',
@@ -23,7 +22,7 @@ class ProjectTaskAssignment extends Model
 
     public function task()
     {
-        return $this->belongsTo(ProjectTask::class, 'project_task_id');
+        return $this->belongsTo(Task::class, 'task_id');
     }
 
     public function user()

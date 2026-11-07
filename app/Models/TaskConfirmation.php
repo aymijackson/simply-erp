@@ -1,18 +1,17 @@
 <?php
 
-namespace Modules\Projects\Models;
+namespace App\Models;
 
-use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
-class ProjectTaskConfirmation extends Model
+class TaskConfirmation extends Model
 {
-    protected $table = 'project_task_confirmations';
+    protected $table = 'task_confirmations';
 
     const UPDATED_AT = null;
 
     protected $fillable = [
-        'project_task_id',
+        'task_id',
         'action',
         'actor_id',
         'notes',
@@ -24,7 +23,7 @@ class ProjectTaskConfirmation extends Model
 
     public function task()
     {
-        return $this->belongsTo(ProjectTask::class, 'project_task_id');
+        return $this->belongsTo(Task::class, 'task_id');
     }
 
     public function actor()

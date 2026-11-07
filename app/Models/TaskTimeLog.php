@@ -1,16 +1,15 @@
 <?php
 
-namespace Modules\Projects\Models;
+namespace App\Models;
 
-use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
-class ProjectTaskTimeLog extends Model
+class TaskTimeLog extends Model
 {
-    protected $table = 'project_task_time_logs';
+    protected $table = 'task_time_logs';
 
     protected $fillable = [
-        'project_task_id',
+        'task_id',
         'user_id',
         'started_at',
         'ended_at',
@@ -25,7 +24,7 @@ class ProjectTaskTimeLog extends Model
 
     public function task()
     {
-        return $this->belongsTo(ProjectTask::class, 'project_task_id');
+        return $this->belongsTo(Task::class, 'task_id');
     }
 
     public function user()

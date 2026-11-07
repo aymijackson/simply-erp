@@ -1,16 +1,15 @@
 <?php
 
-namespace Modules\Projects\Models;
+namespace App\Models;
 
-use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
-class ProjectTaskBlocker extends Model
+class TaskBlocker extends Model
 {
-    protected $table = 'project_task_blockers';
+    protected $table = 'task_blockers';
 
     protected $fillable = [
-        'project_task_id',
+        'task_id',
         'category',
         'reason',
         'severity',
@@ -29,7 +28,7 @@ class ProjectTaskBlocker extends Model
 
     public function task()
     {
-        return $this->belongsTo(ProjectTask::class, 'project_task_id');
+        return $this->belongsTo(Task::class, 'task_id');
     }
 
     public function reportedBy()

@@ -1,17 +1,15 @@
 <?php
 
-namespace Modules\Projects\Models;
+namespace App\Models;
 
-use App\Models\Contractor;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
-class ProjectTaskContractor extends Model
+class TaskContractor extends Model
 {
-    protected $table = 'project_task_contractors';
+    protected $table = 'task_contractors';
 
     protected $fillable = [
-        'project_task_id',
+        'task_id',
         'contractor_id',
         'role',
         'assigned_by',
@@ -24,7 +22,7 @@ class ProjectTaskContractor extends Model
 
     public function task()
     {
-        return $this->belongsTo(ProjectTask::class, 'project_task_id');
+        return $this->belongsTo(Task::class, 'task_id');
     }
 
     public function contractor()
