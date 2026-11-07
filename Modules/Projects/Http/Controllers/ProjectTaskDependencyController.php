@@ -5,19 +5,19 @@ namespace Modules\Projects\Http\Controllers;
 use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Modules\Projects\Models\ProjectTask;
-use Modules\Projects\Models\ProjectTaskDependency;
+use App\Models\Task;
+use App\Models\TaskDependency;
 
 class ProjectTaskDependencyController extends BaseController
 {
-    protected function authorizeCompany(ProjectTask $task): void
+    protected function authorizeCompany(Task $task): void
     {
         abort_unless($task->project && $task->project->isVisibleToCurrentUser(), 404);
         $visibleIds = visible_project_ids();
         abort_unless($visibleIds === null || in_array((int) $task->project_id, $visibleIds, true), 404);
     }
 
-    public function index(ProjectTask $task)
+    public function index(Task $task)
     {
         $this->authorizeCompany($task);
 
@@ -27,19 +27,19 @@ class ProjectTaskDependencyController extends BaseController
         ]);
     }
 
-    public function store(Request $request, ProjectTask $task)
+    public function store(Request $request, Task $task)
     {
         $this->authorizeCompany($task);
 
         $data = $request->validate([
-            'depends_on_task_id' => ['required', 'integer', Rule::exists('project_tasks', 'id')],
+            'depends_on_task_id' => ['required', 'integer', Rule::exists('tasks', 'id')],
             'notes'              => ['nullable', 'string', 'max:255'],
         ]);
 
         $predecessorId = (int) $data['depends_on_task_id'];
         abort_if($predecessorId === $task->id, 422, 'A task cannot depend on itself.');
 
-        $predecessor = ProjectTask::findOrFail($predecessorId);
+        $predecessor = Task::findOrFail($predecessorId);
         $this->authorizeCompany($predecessor);
 
         // Real transitive cycle check: would adding task -> predecessor create a path
@@ -48,8 +48,8 @@ class ProjectTaskDependencyController extends BaseController
             abort(422, 'This dependency would create a circular reference.');
         }
 
-        $dependency = ProjectTaskDependency::firstOrCreate([
-            'project_task_id'    => $task->id,
+        $dependency = TaskDependency::firstOrCreate([
+            'task_id'            => $task->id,
             'depends_on_task_id' => $predecessorId,
         ], ['notes' => $data['notes'] ?? null]);
 
@@ -58,10 +58,10 @@ class ProjectTaskDependencyController extends BaseController
         return response()->json(['message' => 'Dependency added.', 'data' => $dependency]);
     }
 
-    public function destroy(ProjectTask $task, ProjectTaskDependency $dependency)
+    public function destroy(Task $task, TaskDependency $dependency)
     {
         $this->authorizeCompany($task);
-        abort_unless($dependency->project_task_id === $task->id, 404);
+        abort_unless($dependency->task_id === $task->id, 404);
 
         $dependency->delete();
 
@@ -92,7 +92,7 @@ class ProjectTaskDependencyController extends BaseController
             }
             $visited[] = $current;
 
-            $next = ProjectTaskDependency::where('project_task_id', $current)->pluck('depends_on_task_id')->all();
+            $next = TaskDependency::where('task_id', $current)->pluck('depends_on_task_id')->all();
             foreach ($next as $n) {
                 $queue[] = $n;
             }

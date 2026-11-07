@@ -4,20 +4,20 @@ namespace Modules\Projects\Http\Controllers;
 
 use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Modules\Projects\Models\ProjectTask;
-use Modules\Projects\Models\ProjectTaskChecklist;
-use Modules\Projects\Models\ProjectTaskChecklistItem;
+use App\Models\Task;
+use App\Models\TaskChecklist;
+use App\Models\TaskChecklistItem;
 
 class ProjectTaskChecklistController extends BaseController
 {
-    protected function authorizeCompany(ProjectTask $task): void
+    protected function authorizeCompany(Task $task): void
     {
         abort_unless($task->project && $task->project->isVisibleToCurrentUser(), 404);
         $visibleIds = visible_project_ids();
         abort_unless($visibleIds === null || in_array((int) $task->project_id, $visibleIds, true), 404);
     }
 
-    public function index(ProjectTask $task)
+    public function index(Task $task)
     {
         $this->authorizeCompany($task);
 
@@ -26,7 +26,7 @@ class ProjectTaskChecklistController extends BaseController
         return response()->json(['data' => $checklists]);
     }
 
-    public function store(Request $request, ProjectTask $task)
+    public function store(Request $request, Task $task)
     {
         $this->authorizeCompany($task);
 
@@ -41,8 +41,8 @@ class ProjectTaskChecklistController extends BaseController
             'items.*.max_score'        => ['nullable', 'numeric', 'min:0'],
         ]);
 
-        $checklist = ProjectTaskChecklist::create([
-            'project_task_id'          => $task->id,
+        $checklist = TaskChecklist::create([
+            'task_id'                   => $task->id,
             'name'                      => $data['name'],
             'type'                      => $data['type'],
             'pass_threshold_percent'   => $data['type'] === 'graded' ? ($data['pass_threshold_percent'] ?? null) : null,
@@ -51,8 +51,8 @@ class ProjectTaskChecklistController extends BaseController
         ]);
 
         foreach ($data['items'] ?? [] as $i => $item) {
-            ProjectTaskChecklistItem::create([
-                'project_task_checklist_id' => $checklist->id,
+            TaskChecklistItem::create([
+                'task_checklist_id'         => $checklist->id,
                 'label'                      => $item['label'],
                 'weight'                     => $item['weight'] ?? 1,
                 'max_score'                  => $data['type'] === 'graded' ? ($item['max_score'] ?? 100) : null,
@@ -65,10 +65,10 @@ class ProjectTaskChecklistController extends BaseController
         return response()->json(['message' => 'Checklist created.', 'data' => $checklist->load('items')]);
     }
 
-    public function update(Request $request, ProjectTask $task, ProjectTaskChecklist $checklist)
+    public function update(Request $request, Task $task, TaskChecklist $checklist)
     {
         $this->authorizeCompany($task);
-        abort_unless($checklist->project_task_id === $task->id, 404);
+        abort_unless($checklist->task_id === $task->id, 404);
 
         $data = $request->validate([
             'name'                     => ['required', 'string', 'max:255'],
@@ -87,10 +87,10 @@ class ProjectTaskChecklistController extends BaseController
         return response()->json(['message' => 'Checklist updated.']);
     }
 
-    public function destroy(ProjectTask $task, ProjectTaskChecklist $checklist)
+    public function destroy(Task $task, TaskChecklist $checklist)
     {
         $this->authorizeCompany($task);
-        abort_unless($checklist->project_task_id === $task->id, 404);
+        abort_unless($checklist->task_id === $task->id, 404);
 
         $checklist->delete();
         $this->recomputeTaskProgress($task);
@@ -100,10 +100,10 @@ class ProjectTaskChecklistController extends BaseController
         return response()->json(['message' => 'Checklist removed.']);
     }
 
-    public function storeItem(Request $request, ProjectTask $task, ProjectTaskChecklist $checklist)
+    public function storeItem(Request $request, Task $task, TaskChecklist $checklist)
     {
         $this->authorizeCompany($task);
-        abort_unless($checklist->project_task_id === $task->id, 404);
+        abort_unless($checklist->task_id === $task->id, 404);
 
         $data = $request->validate([
             'label'     => ['required', 'string', 'max:255'],
@@ -111,8 +111,8 @@ class ProjectTaskChecklistController extends BaseController
             'max_score' => ['nullable', 'numeric', 'min:0'],
         ]);
 
-        $item = ProjectTaskChecklistItem::create([
-            'project_task_checklist_id' => $checklist->id,
+        $item = TaskChecklistItem::create([
+            'task_checklist_id'         => $checklist->id,
             'label'                      => $data['label'],
             'weight'                     => $data['weight'] ?? 1,
             'max_score'                  => $checklist->type === 'graded' ? ($data['max_score'] ?? 100) : null,
@@ -124,7 +124,7 @@ class ProjectTaskChecklistController extends BaseController
         return response()->json(['message' => 'Item added.', 'data' => $item]);
     }
 
-    public function updateItem(Request $request, ProjectTaskChecklistItem $item)
+    public function updateItem(Request $request, TaskChecklistItem $item)
     {
         $checklist = $item->checklist;
         abort_unless($checklist, 404);
@@ -166,7 +166,7 @@ class ProjectTaskChecklistController extends BaseController
         return response()->json(['message' => 'Item updated.', 'data' => $item->fresh()]);
     }
 
-    public function destroyItem(ProjectTaskChecklistItem $item)
+    public function destroyItem(TaskChecklistItem $item)
     {
         $checklist = $item->checklist;
         abort_unless($checklist, 404);
@@ -187,7 +187,7 @@ class ProjectTaskChecklistController extends BaseController
      * Average progress across all checklists feeds the task's overall progress_percent,
      * unless the task has no checklists at all (progress then stays manually maintained).
      */
-    protected function recomputeTaskProgress(ProjectTask $task): void
+    protected function recomputeTaskProgress(Task $task): void
     {
         $checklists = $task->checklists()->with('items')->get();
 

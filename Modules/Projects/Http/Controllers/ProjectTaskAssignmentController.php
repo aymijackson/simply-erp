@@ -5,27 +5,27 @@ namespace Modules\Projects\Http\Controllers;
 use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Modules\Projects\Models\ProjectTask;
-use Modules\Projects\Models\ProjectTaskAssignment;
-use Modules\Projects\Models\ProjectTaskContractor;
+use App\Models\Task;
+use App\Models\TaskAssignment;
+use App\Models\TaskContractor;
 
 class ProjectTaskAssignmentController extends BaseController
 {
-    protected function authorizeCompany(ProjectTask $task): void
+    protected function authorizeCompany(Task $task): void
     {
         abort_unless($task->project && $task->project->isVisibleToCurrentUser(), 404);
         $visibleIds = visible_project_ids();
         abort_unless($visibleIds === null || in_array((int) $task->project_id, $visibleIds, true), 404);
     }
 
-    public function index(ProjectTask $task)
+    public function index(Task $task)
     {
         $this->authorizeCompany($task);
 
         return response()->json(['data' => $task->assignments()->with('user:id,name', 'assignedBy:id,name')->get()]);
     }
 
-    public function store(Request $request, ProjectTask $task)
+    public function store(Request $request, Task $task)
     {
         $this->authorizeCompany($task);
 
@@ -34,8 +34,8 @@ class ProjectTaskAssignmentController extends BaseController
             'role'    => ['nullable', 'in:assignee,reviewer'],
         ]);
 
-        $assignment = ProjectTaskAssignment::updateOrCreate(
-            ['project_task_id' => $task->id, 'user_id' => $data['user_id']],
+        $assignment = TaskAssignment::updateOrCreate(
+            ['task_id' => $task->id, 'user_id' => $data['user_id']],
             ['role' => $data['role'] ?? 'assignee', 'assigned_by' => auth()->id(), 'assigned_at' => now()],
         );
 
@@ -44,10 +44,10 @@ class ProjectTaskAssignmentController extends BaseController
         return response()->json(['message' => 'Assignee added.', 'data' => $assignment]);
     }
 
-    public function update(Request $request, ProjectTask $task, ProjectTaskAssignment $assignment)
+    public function update(Request $request, Task $task, TaskAssignment $assignment)
     {
         $this->authorizeCompany($task);
-        abort_unless($assignment->project_task_id === $task->id, 404);
+        abort_unless($assignment->task_id === $task->id, 404);
 
         $data = $request->validate(['role' => ['required', 'in:assignee,reviewer']]);
 
@@ -58,10 +58,10 @@ class ProjectTaskAssignmentController extends BaseController
         return response()->json(['message' => 'Assignment updated.']);
     }
 
-    public function destroy(ProjectTask $task, ProjectTaskAssignment $assignment)
+    public function destroy(Task $task, TaskAssignment $assignment)
     {
         $this->authorizeCompany($task);
-        abort_unless($assignment->project_task_id === $task->id, 404);
+        abort_unless($assignment->task_id === $task->id, 404);
 
         $assignment->delete();
 
@@ -74,10 +74,10 @@ class ProjectTaskAssignmentController extends BaseController
      * Contractors: a parallel attachment to the User-only assignments
      * above - lets an external Contractor (company or individual) be
      * attached to a task/WBS item directly, without forcing a polymorphic
-     * rework of project_task_assignments.
+     * rework of task_assignments.
      * ------------------------------------------------------------------ */
 
-    public function storeContractor(Request $request, ProjectTask $task)
+    public function storeContractor(Request $request, Task $task)
     {
         $this->authorizeCompany($task);
 
@@ -86,8 +86,8 @@ class ProjectTaskAssignmentController extends BaseController
             'role'          => ['nullable', 'string', 'max:100'],
         ]);
 
-        $assignment = ProjectTaskContractor::updateOrCreate(
-            ['project_task_id' => $task->id, 'contractor_id' => $data['contractor_id']],
+        $assignment = TaskContractor::updateOrCreate(
+            ['task_id' => $task->id, 'contractor_id' => $data['contractor_id']],
             ['role' => $data['role'] ?? null, 'assigned_by' => auth()->id(), 'assigned_at' => now()],
         );
 
@@ -96,10 +96,10 @@ class ProjectTaskAssignmentController extends BaseController
         return response()->json(['message' => 'Contractor added.', 'data' => $assignment]);
     }
 
-    public function destroyContractor(ProjectTask $task, ProjectTaskContractor $contractorAssignment)
+    public function destroyContractor(Task $task, TaskContractor $contractorAssignment)
     {
         $this->authorizeCompany($task);
-        abort_unless($contractorAssignment->project_task_id === $task->id, 404);
+        abort_unless($contractorAssignment->task_id === $task->id, 404);
 
         $contractorAssignment->delete();
 

@@ -4,19 +4,19 @@ namespace Modules\Projects\Http\Controllers;
 
 use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
-use Modules\Projects\Models\ProjectTask;
-use Modules\Projects\Models\ProjectTaskBlocker;
+use App\Models\Task;
+use App\Models\TaskBlocker;
 
 class ProjectTaskBlockerController extends BaseController
 {
-    protected function authorizeCompany(ProjectTask $task): void
+    protected function authorizeCompany(Task $task): void
     {
         abort_unless($task->project && $task->project->isVisibleToCurrentUser(), 404);
         $visibleIds = visible_project_ids();
         abort_unless($visibleIds === null || in_array((int) $task->project_id, $visibleIds, true), 404);
     }
 
-    public function index(ProjectTask $task)
+    public function index(Task $task)
     {
         $this->authorizeCompany($task);
 
@@ -25,7 +25,7 @@ class ProjectTaskBlockerController extends BaseController
         ]);
     }
 
-    public function store(Request $request, ProjectTask $task)
+    public function store(Request $request, Task $task)
     {
         $this->authorizeCompany($task);
 
@@ -35,8 +35,8 @@ class ProjectTaskBlockerController extends BaseController
             'severity' => ['required', 'in:low,medium,high,critical'],
         ]);
 
-        $blocker = ProjectTaskBlocker::create([
-            'project_task_id' => $task->id,
+        $blocker = TaskBlocker::create([
+            'task_id'         => $task->id,
             'category'        => $data['category'] ?? null,
             'reason'          => $data['reason'],
             'severity'        => $data['severity'],
@@ -50,10 +50,10 @@ class ProjectTaskBlockerController extends BaseController
         return response()->json(['message' => 'Blocker recorded.', 'data' => $blocker]);
     }
 
-    public function resolve(Request $request, ProjectTask $task, ProjectTaskBlocker $blocker)
+    public function resolve(Request $request, Task $task, TaskBlocker $blocker)
     {
         $this->authorizeCompany($task);
-        abort_unless($blocker->project_task_id === $task->id, 404);
+        abort_unless($blocker->task_id === $task->id, 404);
 
         $data = $request->validate(['resolution_notes' => ['nullable', 'string']]);
 
@@ -69,10 +69,10 @@ class ProjectTaskBlockerController extends BaseController
         return response()->json(['message' => 'Blocker resolved.']);
     }
 
-    public function destroy(ProjectTask $task, ProjectTaskBlocker $blocker)
+    public function destroy(Task $task, TaskBlocker $blocker)
     {
         $this->authorizeCompany($task);
-        abort_unless($blocker->project_task_id === $task->id, 404);
+        abort_unless($blocker->task_id === $task->id, 404);
 
         $blockerId = $blocker->id;
         $blocker->delete();

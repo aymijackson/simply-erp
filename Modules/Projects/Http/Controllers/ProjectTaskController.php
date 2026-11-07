@@ -8,20 +8,20 @@ use App\Services\TaskNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use App\Models\Task;
+use App\Models\TaskConfirmation;
 use Modules\Projects\Models\Project;
-use Modules\Projects\Models\ProjectTask;
-use Modules\Projects\Models\ProjectTaskConfirmation;
 
 class ProjectTaskController extends BaseController
 {
-    protected function authorizeCompany(ProjectTask $task): void
+    protected function authorizeCompany(Task $task): void
     {
         abort_unless($task->project && $task->project->isVisibleToCurrentUser(), 404);
         $visibleIds = visible_project_ids();
         abort_unless($visibleIds === null || in_array((int) $task->project_id, $visibleIds, true), 404);
     }
 
-    protected function canConfirm(ProjectTask $task): bool
+    protected function canConfirm(Task $task): bool
     {
         $userId = auth()->id();
 
@@ -51,7 +51,7 @@ class ProjectTaskController extends BaseController
 
     public function datatable(Request $request)
     {
-        $query = ProjectTask::query()
+        $query = Task::query()
             ->with([
                 'project:id,project_code,project_name',
                 'component:id,name',
@@ -188,7 +188,7 @@ class ProjectTaskController extends BaseController
         $projectId = $request->get('project_id');
         $excludeId = $request->get('exclude_id');
 
-        $rows = ProjectTask::query()
+        $rows = Task::query()
             ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn ($query) => $query->where('project_id', $projectId))
@@ -210,7 +210,7 @@ class ProjectTaskController extends BaseController
         return response()->json(['results' => $rows]);
     }
 
-    public function show(ProjectTask $task)
+    public function show(Task $task)
     {
         $this->authorizeCompany($task);
 
@@ -244,7 +244,7 @@ class ProjectTaskController extends BaseController
 
         $data = $this->validateTask($request, $project);
 
-        $task = ProjectTask::create([
+        $task = Task::create([
             'company_id'                => $project->company_id,
             'project_id'                 => $project->id,
             'project_component_id'       => $data['project_component_id'] ?? null,
@@ -284,7 +284,7 @@ class ProjectTaskController extends BaseController
         return response()->json(['message' => 'Task created successfully.', 'id' => $task->id]);
     }
 
-    public function update(Request $request, ProjectTask $task)
+    public function update(Request $request, Task $task)
     {
         $this->authorizeCompany($task);
 
@@ -336,7 +336,7 @@ class ProjectTaskController extends BaseController
         return response()->json(['message' => 'Task updated successfully.']);
     }
 
-    public function destroy(ProjectTask $task)
+    public function destroy(Task $task)
     {
         $this->authorizeCompany($task);
 
@@ -354,7 +354,7 @@ class ProjectTaskController extends BaseController
         return response()->json(['message' => 'Task deleted successfully.']);
     }
 
-    public function start(ProjectTask $task)
+    public function start(Task $task)
     {
         $this->authorizeCompany($task);
         abort_unless(in_array($task->status, ['pending', 'blocked'], true), 422, 'Only pending or blocked tasks can be started.');
@@ -366,7 +366,7 @@ class ProjectTaskController extends BaseController
         return response()->json(['message' => 'Task started.']);
     }
 
-    public function submit(ProjectTask $task)
+    public function submit(Task $task)
     {
         $this->authorizeCompany($task);
         abort_unless($task->status === 'in_progress', 422, 'Only in-progress tasks can be submitted.');
@@ -385,8 +385,8 @@ class ProjectTaskController extends BaseController
                 'updated_by' => auth()->id(),
             ]);
 
-            ProjectTaskConfirmation::create([
-                'project_task_id' => $task->id,
+            TaskConfirmation::create([
+                'task_id' => $task->id,
                 'action' => 'confirmed',
                 'actor_id' => auth()->id(),
                 'notes' => 'Auto-confirmed (confirmation not required).',
@@ -400,8 +400,8 @@ class ProjectTaskController extends BaseController
 
         $task->update(['status' => 'submitted_for_review', 'updated_by' => auth()->id()]);
 
-        ProjectTaskConfirmation::create([
-            'project_task_id' => $task->id,
+        TaskConfirmation::create([
+            'task_id' => $task->id,
             'action' => 'submitted',
             'actor_id' => auth()->id(),
         ]);
@@ -411,7 +411,7 @@ class ProjectTaskController extends BaseController
         return response()->json(['message' => 'Task submitted for review.']);
     }
 
-    public function confirm(Request $request, ProjectTask $task)
+    public function confirm(Request $request, Task $task)
     {
         $this->authorizeCompany($task);
         abort_unless($task->status === 'submitted_for_review', 422, 'Only tasks submitted for review can be confirmed.');
@@ -426,8 +426,8 @@ class ProjectTaskController extends BaseController
             'updated_by' => auth()->id(),
         ]);
 
-        ProjectTaskConfirmation::create([
-            'project_task_id' => $task->id,
+        TaskConfirmation::create([
+            'task_id' => $task->id,
             'action' => 'confirmed',
             'actor_id' => auth()->id(),
             'notes' => $request->input('notes'),
@@ -439,7 +439,7 @@ class ProjectTaskController extends BaseController
         return response()->json(['message' => 'Task confirmed and completed.']);
     }
 
-    public function reject(Request $request, ProjectTask $task)
+    public function reject(Request $request, Task $task)
     {
         $this->authorizeCompany($task);
         abort_unless($task->status === 'submitted_for_review', 422, 'Only tasks submitted for review can be rejected.');
@@ -455,8 +455,8 @@ class ProjectTaskController extends BaseController
             'updated_by' => auth()->id(),
         ]);
 
-        ProjectTaskConfirmation::create([
-            'project_task_id' => $task->id,
+        TaskConfirmation::create([
+            'task_id' => $task->id,
             'action' => 'rejected',
             'actor_id' => auth()->id(),
             'notes' => $data['reason'],
@@ -467,7 +467,7 @@ class ProjectTaskController extends BaseController
         return response()->json(['message' => 'Task rejected and sent back to in progress.']);
     }
 
-    public function cancel(ProjectTask $task)
+    public function cancel(Task $task)
     {
         $this->authorizeCompany($task);
         abort_unless(!in_array($task->status, ['completed', 'cancelled'], true), 422, 'Task is already finalized.');
@@ -509,7 +509,7 @@ class ProjectTaskController extends BaseController
         $q = trim((string) $request->get('q', ''));
         $projectId = $request->get('project_id');
 
-        $rows = ProjectTask::query()
+        $rows = Task::query()
             ->whereHas('project', fn ($qq) => $qq->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn ($query) => $query->where('project_id', $projectId))
@@ -563,7 +563,7 @@ class ProjectTaskController extends BaseController
     }
 
     /** @return array<int> newly-added user ids (weren't already assigned before this call) */
-    protected function syncAssignees(ProjectTask $task, array $userIds): array
+    protected function syncAssignees(Task $task, array $userIds): array
     {
         $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
         $before = $task->assignees()->pluck('users.id')->all();
@@ -583,7 +583,7 @@ class ProjectTaskController extends BaseController
     }
 
     /** @return array<int> newly-added user ids */
-    protected function syncSupervisors(ProjectTask $task, array $userIds): array
+    protected function syncSupervisors(Task $task, array $userIds): array
     {
         $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
         $before = $task->supervisors()->pluck('users.id')->all();
@@ -602,7 +602,7 @@ class ProjectTaskController extends BaseController
      * is settled; a no-op if nothing actually changed, so routine edits
      * that don't touch people never fire a notification.
      */
-    protected function notifyTaskAssigned(ProjectTask $task, array $newAssigneeIds, array $newSupervisorIds): void
+    protected function notifyTaskAssigned(Task $task, array $newAssigneeIds, array $newSupervisorIds): void
     {
         if (!$newAssigneeIds && !$newSupervisorIds) {
             return;
@@ -639,7 +639,7 @@ class ProjectTaskController extends BaseController
         ]);
     }
 
-    protected function notifyTaskCompleted(ProjectTask $task): void
+    protected function notifyTaskCompleted(Task $task): void
     {
         $task->loadMissing('project:id,project_name', 'assignees:id,name,email', 'supervisors:id,name,email');
 
@@ -679,8 +679,8 @@ class ProjectTaskController extends BaseController
 
         $data = Validator::make($request->all(), [
             'project_component_id'      => ['nullable', 'integer', Rule::exists('project_components', 'id')->where('project_id', $project?->id)],
-            'parent_task_id'            => ['nullable', 'integer', 'exists:project_tasks,id'],
-            'task_code'                 => ['nullable', 'string', 'max:50', 'unique:project_tasks,task_code,' . ($id ?: 'NULL') . ',id,deleted_at,NULL'],
+            'parent_task_id'            => ['nullable', 'integer', 'exists:tasks,id'],
+            'task_code'                 => ['nullable', 'string', 'max:50', 'unique:tasks,task_code,' . ($id ?: 'NULL') . ',id,deleted_at,NULL'],
             'task_name'                 => ['required', 'string', 'max:255'],
             'description'                => ['nullable', 'string'],
             'supervisor_ids'             => ['nullable', 'array'],
@@ -709,7 +709,7 @@ class ProjectTaskController extends BaseController
 
     protected function generateTaskCode(): string
     {
-        $nextId = (ProjectTask::max('id') ?? 0) + 1;
+        $nextId = (Task::max('id') ?? 0) + 1;
 
         return 'TSK-' . now()->format('Ymd') . '-' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
     }

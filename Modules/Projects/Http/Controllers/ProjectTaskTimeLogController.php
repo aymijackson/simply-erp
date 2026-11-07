@@ -5,12 +5,12 @@ namespace Modules\Projects\Http\Controllers;
 use App\Http\Controllers\BaseController;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Modules\Projects\Models\ProjectTask;
-use Modules\Projects\Models\ProjectTaskTimeLog;
+use App\Models\Task;
+use App\Models\TaskTimeLog;
 
 class ProjectTaskTimeLogController extends BaseController
 {
-    protected function authorizeCompany(ProjectTask $task): void
+    protected function authorizeCompany(Task $task): void
     {
         abort_unless($task->project && $task->project->isVisibleToCurrentUser(), 404);
         $visibleIds = visible_project_ids();
@@ -22,14 +22,14 @@ class ProjectTaskTimeLogController extends BaseController
         return $value ? Carbon::parse($value) : null;
     }
 
-    public function index(ProjectTask $task)
+    public function index(Task $task)
     {
         $this->authorizeCompany($task);
 
         return response()->json(['data' => $task->timeLogs()->with('user:id,name')->latest('started_at')->get()]);
     }
 
-    public function store(Request $request, ProjectTask $task)
+    public function store(Request $request, Task $task)
     {
         $this->authorizeCompany($task);
 
@@ -48,8 +48,8 @@ class ProjectTaskTimeLogController extends BaseController
             abort(422, 'Minutes does not match the start/end time difference.');
         }
 
-        $log = ProjectTaskTimeLog::create([
-            'project_task_id' => $task->id,
+        $log = TaskTimeLog::create([
+            'task_id'         => $task->id,
             'user_id'         => auth()->id(),
             'started_at'      => $started,
             'ended_at'        => $ended,
@@ -64,10 +64,10 @@ class ProjectTaskTimeLogController extends BaseController
         return response()->json(['message' => 'Time logged.', 'data' => $log]);
     }
 
-    public function update(Request $request, ProjectTask $task, ProjectTaskTimeLog $log)
+    public function update(Request $request, Task $task, TaskTimeLog $log)
     {
         $this->authorizeCompany($task);
-        abort_unless($log->project_task_id === $task->id, 404);
+        abort_unless($log->task_id === $task->id, 404);
 
         $data = $request->validate([
             'started_at' => ['required', 'date'],
@@ -94,10 +94,10 @@ class ProjectTaskTimeLogController extends BaseController
         return response()->json(['message' => 'Time log updated.']);
     }
 
-    public function destroy(ProjectTask $task, ProjectTaskTimeLog $log)
+    public function destroy(Task $task, TaskTimeLog $log)
     {
         $this->authorizeCompany($task);
-        abort_unless($log->project_task_id === $task->id, 404);
+        abort_unless($log->task_id === $task->id, 404);
 
         $logId = $log->id;
         $log->delete();
@@ -108,7 +108,7 @@ class ProjectTaskTimeLogController extends BaseController
         return response()->json(['message' => 'Time log removed.']);
     }
 
-    protected function recomputeActualHours(ProjectTask $task): void
+    protected function recomputeActualHours(Task $task): void
     {
         $totalMinutes = $task->timeLogs()->sum('minutes');
         $task->update(['actual_hours' => round($totalMinutes / 60, 2)]);

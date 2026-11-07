@@ -5,7 +5,7 @@ namespace Modules\Projects\Http\Controllers;
 use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Modules\Projects\Models\ProjectTask;
+use App\Models\Task;
 
 class ProjectTaskAnalyticsController extends BaseController
 {
@@ -16,7 +16,8 @@ class ProjectTaskAnalyticsController extends BaseController
 
     protected function baseQuery(Request $r)
     {
-        return ProjectTask::query()
+        return Task::query()
+            ->whereNotNull('project_id')
             ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('project_id', $visibleIds))
             ->when($r->filled('project_id'), fn ($q) => $q->where('project_id', $r->project_id))
@@ -105,9 +106,9 @@ class ProjectTaskAnalyticsController extends BaseController
             ->get();
 
         $byAssignee = (clone $q)
-            ->join('project_task_assignments', 'project_task_assignments.project_task_id', '=', 'project_tasks.id')
-            ->join('users', 'users.id', '=', 'project_task_assignments.user_id')
-            ->select('users.id as user_id', 'users.name', DB::raw('COUNT(*) as total'), DB::raw("SUM(CASE WHEN project_tasks.status = 'completed' THEN 1 ELSE 0 END) as completed"))
+            ->join('task_assignments', 'task_assignments.task_id', '=', 'tasks.id')
+            ->join('users', 'users.id', '=', 'task_assignments.user_id')
+            ->select('users.id as user_id', 'users.name', DB::raw('COUNT(*) as total'), DB::raw("SUM(CASE WHEN tasks.status = 'completed' THEN 1 ELSE 0 END) as completed"))
             ->groupBy('users.id', 'users.name')
             ->orderByDesc('total')
             ->limit(15)
@@ -115,16 +116,18 @@ class ProjectTaskAnalyticsController extends BaseController
 
         $visibleIds = visible_project_ids();
 
-        $checklistPassRate = \Modules\Projects\Models\ProjectTaskChecklist::query()
-            ->whereHas('task', fn ($t) => $t->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
+        $checklistPassRate = \App\Models\TaskChecklist::query()
+            ->whereHas('task', fn ($t) => $t->whereNotNull('project_id')
+                ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
                 ->when($visibleIds !== null, fn ($tq) => $tq->whereIn('project_id', $visibleIds)))
             ->with('items')
             ->get()
             ->groupBy(fn ($c) => $c->is_passed ? 'passed' : 'not_passed')
             ->map->count();
 
-        $blockerAvgResolutionHours = \Modules\Projects\Models\ProjectTaskBlocker::query()
-            ->whereHas('task', fn ($t) => $t->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
+        $blockerAvgResolutionHours = \App\Models\TaskBlocker::query()
+            ->whereHas('task', fn ($t) => $t->whereNotNull('project_id')
+                ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
                 ->when($visibleIds !== null, fn ($tq) => $tq->whereIn('project_id', $visibleIds)))
             ->whereNotNull('resolved_at')
             ->selectRaw('AVG(TIMESTAMPDIFF(HOUR, reported_at, resolved_at)) as v')
