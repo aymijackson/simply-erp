@@ -198,7 +198,7 @@
     <div class="modal-dialog modal-xl">
         <form id="td_uploadDocumentForm" action="{{ route('admin.documents.store') }}" method="POST" enctype="multipart/form-data" class="modal-content">
             @csrf
-            <input type="hidden" name="linkable_type" value="Modules\Projects\Models\ProjectTask">
+            <input type="hidden" name="linkable_type" value="App\Models\Task">
             <input type="hidden" name="linkable_id" id="td_upload_linkable_id" value="">
             <input type="hidden" name="auto_attach" value="1">
 
@@ -278,7 +278,7 @@
     <div class="modal-dialog modal-lg">
         <form action="{{ route('admin.document-links.store') }}" method="POST" class="modal-content">
             @csrf
-            <input type="hidden" name="linkable_type" value="Modules\Projects\Models\ProjectTask">
+            <input type="hidden" name="linkable_type" value="App\Models\Task">
             <input type="hidden" name="linkable_id" id="td_attach_linkable_id" value="">
 
             <div class="modal-header">
@@ -508,7 +508,7 @@ function renderDependencies(t) {
 
     const dependentsBody = $('#td_dependents_body').empty();
     (t.dependents || []).forEach(d => {
-        dependentsBody.append(`<tr><td>${d.task?.task_name || '#' + d.project_task_id}</td><td>${d.task?.status || ''}</td></tr>`);
+        dependentsBody.append(`<tr><td>${d.task?.task_name || '#' + d.task_id}</td><td>${d.task?.status || ''}</td></tr>`);
     });
 }
 
