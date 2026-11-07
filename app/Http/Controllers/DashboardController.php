@@ -29,6 +29,7 @@ class DashboardController extends Controller
         return array_values(array_filter([
             $service->projects($user),
             $service->production($user),
+            $service->tasks($user),
             $service->procurement($user),
             $service->finance($user),
             $service->hrm($user),

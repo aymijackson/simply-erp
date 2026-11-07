@@ -86,6 +86,44 @@ class DashboardAttentionService
     }
 
     /**
+     * The standalone cross-module Tasks system (general tasks, or ones
+     * linked to CRM/Procurement via taskable_type) - deliberately excludes
+     * Project-scoped and Work-Order-taskable tasks, since those already
+     * have their own widgets above and would otherwise be double-counted.
+     */
+    public function tasks(User $user): ?array
+    {
+        if (! canAccessModule('tasks') || ! $user->can('tasks.view')) {
+            return null;
+        }
+
+        $companyScope = fn ($q) => $q->whereNull('project_id')
+            ->where(fn ($qq) => $qq->whereNull('taskable_type')->orWhere('taskable_type', '!=', WorkOrder::class))
+            ->whereIn('company_id', user_company_ids($user));
+
+        $mine = $this->summarizeGeneralTasks(
+            Task::query()->assignedToUser($user->id)->tap($companyScope)
+        );
+
+        $supervisedBase = Task::query()->supervisedByUser($user->id)->tap($companyScope);
+        $supervised = $supervisedBase->exists()
+            ? $this->summarizeGeneralTasks(Task::query()->supervisedByUser($user->id)->tap($companyScope))
+            : null;
+
+        if ($mine === null && $supervised === null) {
+            return null;
+        }
+
+        return [
+            'module' => 'tasks',
+            'label' => 'Tasks',
+            'type' => 'tasks',
+            'mine' => $mine,
+            'supervised' => $supervised,
+        ];
+    }
+
+    /**
      * Procurement has no "pending my approval" personal queue - approving a
      * requisition/PO is permission-gated, not assigned to a named approver
      * (confirmed: no approver_id/threshold-routing column anywhere), so
@@ -860,6 +898,77 @@ class DashboardAttentionService
             $openItems->map($mapTask)->values(),
             $recentlyCompleted->map($mapTask)->values()
         );
+    }
+
+    private function summarizeGeneralTasks($base): array
+    {
+        $openStatuses = ['pending', 'in_progress', 'blocked', 'submitted_for_review'];
+
+        $pending = (clone $base)->where('status', 'pending')->count();
+        $inProgress = (clone $base)->whereIn('status', ['in_progress', 'submitted_for_review'])->count();
+        $blocked = (clone $base)->where('status', 'blocked')->count();
+        $overdue = (clone $base)
+            ->whereIn('status', $openStatuses)
+            ->whereNotNull('due_date')
+            ->whereDate('due_date', '<', now()->toDateString())
+            ->count();
+
+        $openItems = (clone $base)
+            ->with('taskable')
+            ->whereIn('status', $openStatuses)
+            ->orderBy('due_date')
+            ->limit(self::OPEN_ITEMS_LIMIT)
+            ->get();
+
+        $recentlyCompleted = (clone $base)
+            ->with('taskable')
+            ->where('status', 'completed')
+            ->where('completed_at', '>=', now()->subDays(self::RECENT_COMPLETION_DAYS))
+            ->orderByDesc('completed_at')
+            ->limit(self::RECENT_ITEMS_LIMIT)
+            ->get();
+
+        $mapTask = fn (Task $task) => [
+            'id' => $task->id,
+            'title' => $task->task_name,
+            'status' => $task->status,
+            'due' => optional($task->due_date)->toDateString(),
+            'completed_at' => optional($task->completed_at)->toDateTimeString(),
+            'context' => $this->generalTaskContext($task),
+            'url' => route('admin.tasks.index') . '?open=' . $task->id,
+        ];
+
+        return $this->shape(
+            $pending, $inProgress, $blocked, $overdue,
+            $openItems->map($mapTask)->values(),
+            $recentlyCompleted->map($mapTask)->values()
+        );
+    }
+
+    /**
+     * Short "what is this task about" label for a general/CRM/Procurement-
+     * taskable task, mirroring App\Http\Controllers\Concerns\
+     * ManagesTaskLifecycle::taskContextLabel() - duplicated rather than
+     * shared since that trait is controller-only and this service isn't a
+     * controller, and the two have slightly different jobs (this one never
+     * needs to handle the Project case, already excluded upstream).
+     */
+    private function generalTaskContext(Task $task): ?string
+    {
+        if (! $task->taskable_type) {
+            return null;
+        }
+
+        $subject = $task->taskable;
+
+        return match (true) {
+            $subject instanceof \Modules\CRM\Models\Lead => trim('CRM Lead: ' . ($subject->lead_name ?? '')),
+            $subject instanceof \Modules\CRM\Models\Opportunity => trim('CRM Opportunity: ' . ($subject->title ?? '')),
+            $subject instanceof \Modules\CRM\Models\Customer => trim('Customer: ' . ($subject->name ?? '')),
+            $subject instanceof \Modules\Procurement\Models\PurchaseRequisition => trim('Requisition ' . ($subject->requisition_no ?? '')),
+            $subject instanceof \Modules\Procurement\Models\PurchaseOrder => trim('Purchase Order ' . ($subject->po_no ?? '')),
+            default => class_basename($task->taskable_type),
+        };
     }
 
     private function shape(int $pending, int $inProgress, int $blocked, int $overdue, Collection $openItems, Collection $recentlyCompleted): array
