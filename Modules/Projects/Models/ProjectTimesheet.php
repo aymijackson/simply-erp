@@ -62,7 +62,7 @@ class ProjectTimesheet extends Model
 
     public function task()
     {
-        return $this->belongsTo(ProjectTask::class, 'task_id');
+        return $this->belongsTo(\App\Models\Task::class, 'task_id');
     }
 
     public function milestone()

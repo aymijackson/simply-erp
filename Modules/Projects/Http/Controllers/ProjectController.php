@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Modules\Document\Models\DocumentLink;
 use Modules\Projects\Models\Project;
-use Modules\Projects\Models\ProjectTask;
+use App\Models\Task;
 
 class ProjectController extends BaseController
 {
@@ -165,10 +165,10 @@ class ProjectController extends BaseController
         // task document links need every task, not just those 10, so this
         // is deliberately a separate, unbounded query rather than reusing
         // $project->tasks.
-        $taskIds = ProjectTask::where('project_id', $project->id)->pluck('id');
+        $taskIds = Task::where('project_id', $project->id)->pluck('id');
 
         $taskDocumentLinks = DocumentLink::with(['document.category', 'document.type', 'document.uploader', 'linkable:id,task_name'])
-            ->where('linkable_type', ProjectTask::class)
+            ->where('linkable_type', Task::class)
             ->whereIn('linkable_id', $taskIds)
             ->latest()
             ->get();
@@ -206,7 +206,7 @@ class ProjectController extends BaseController
                     'id' => $doc->id,
                     'caption' => $doc->title ?: $doc->original_file_name,
                     'group' => $doc->category->name ?? 'Ungrouped',
-                    'source' => $link->linkable_type === ProjectTask::class
+                    'source' => $link->linkable_type === Task::class
                         ? 'Task: '.($link->linkable->task_name ?? '—')
                         : 'Project',
                     'thumbnail_url' => route('admin.documents.thumbnail', $doc->id),

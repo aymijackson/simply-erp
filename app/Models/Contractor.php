@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Modules\Projects\Models\ProjectCost;
-use Modules\Projects\Models\ProjectTask;
 
 class Contractor extends Model
 {
@@ -25,7 +24,7 @@ class Contractor extends Model
 
     public function tasks()
     {
-        return $this->belongsToMany(ProjectTask::class, 'project_task_contractors', 'contractor_id', 'project_task_id')
+        return $this->belongsToMany(Task::class, 'task_contractors', 'contractor_id', 'task_id')
             ->withPivot(['id', 'role', 'assigned_by', 'assigned_at'])
             ->withTimestamps();
     }

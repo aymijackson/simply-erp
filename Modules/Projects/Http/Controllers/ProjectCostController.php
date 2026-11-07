@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Validator;
 use Modules\Projects\Models\Project;
 use Modules\Projects\Models\ProjectCost;
 use Modules\Projects\Models\ProjectMilestone;
-use Modules\Projects\Models\ProjectTask;
+use App\Models\Task;
 use Modules\Projects\Services\ProjectCostRollupService;
 
 class ProjectCostController extends BaseController
@@ -321,7 +321,7 @@ class ProjectCostController extends BaseController
         $q = trim((string) $request->get('q', ''));
         $projectId = $request->get('project_id');
 
-        $rows = ProjectTask::query()
+        $rows = Task::query()
             ->whereHas('project', fn ($qq) => $qq->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
@@ -407,7 +407,7 @@ class ProjectCostController extends BaseController
             'project_id'    => ['required', 'integer', 'exists:projects,id'],
             'project_component_id' => ['nullable', 'integer', 'exists:project_components,id'],
             'contractor_id' => ['nullable', 'integer', 'exists:contractors,id'],
-            'task_id'       => ['nullable', 'integer', 'exists:project_tasks,id'],
+            'task_id'       => ['nullable', 'integer', 'exists:tasks,id'],
             'milestone_id'  => ['nullable', 'integer', 'exists:project_milestones,id'],
             'cost_date'     => ['required', 'date'],
             'cost_category' => ['required', 'in:materials,labour,logistics,subcontract,overhead,expense,other'],

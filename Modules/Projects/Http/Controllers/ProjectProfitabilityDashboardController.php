@@ -177,7 +177,7 @@ class ProjectProfitabilityDashboardController extends Controller
             ? round($actualCost / $durationDays, 2)
             : 0;
 
-        $tasksBase = DB::table('project_tasks')
+        $tasksBase = DB::table('tasks')
             ->whereIn('company_id', $companyIds)
             ->where('project_id', $projectId)
             ->whereNull('deleted_at');

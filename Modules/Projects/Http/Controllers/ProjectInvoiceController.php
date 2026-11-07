@@ -11,7 +11,7 @@ use Modules\Projects\Models\Project;
 use Modules\Projects\Models\ProjectInvoice;
 use Modules\Projects\Models\ProjectInvoiceLine;
 use Modules\Projects\Models\ProjectMilestone;
-use Modules\Projects\Models\ProjectTask;
+use App\Models\Task;
 use Modules\Projects\Models\ProjectTimesheet;
 
 class ProjectInvoiceController extends BaseController
@@ -374,7 +374,7 @@ class ProjectInvoiceController extends BaseController
         $projectId = $request->get('project_id');
         $q = trim((string) $request->get('q', ''));
 
-        $rows = ProjectTask::query()
+        $rows = Task::query()
             ->whereHas('project', fn ($qq) => $qq->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
@@ -458,7 +458,7 @@ class ProjectInvoiceController extends BaseController
             'reference'       => ['nullable', 'string', 'max:100'],
             'memo'            => ['nullable', 'string'],
             'lines'           => ['required', 'array', 'min:1'],
-            'lines.*.task_id'      => ['nullable', 'integer', 'exists:project_tasks,id'],
+            'lines.*.task_id'      => ['nullable', 'integer', 'exists:tasks,id'],
             'lines.*.milestone_id' => ['nullable', 'integer', 'exists:project_milestones,id'],
             'lines.*.timesheet_id' => ['nullable', 'integer', 'exists:project_timesheets,id'],
             'lines.*.source_type'  => ['required', 'in:manual,milestone,timesheet,fixed_fee'],

@@ -13,7 +13,7 @@ use Modules\Projects\Models\Project;
 use Modules\Projects\Models\ProjectBudget;
 use Modules\Projects\Models\ProjectBudgetLine;
 use Modules\Projects\Models\ProjectMilestone;
-use Modules\Projects\Models\ProjectTask;
+use App\Models\Task;
 
 class ProjectBudgetController extends BaseController
 {
@@ -349,7 +349,7 @@ class ProjectBudgetController extends BaseController
         $q = trim((string) $request->get('q', ''));
         $projectId = $request->get('project_id');
 
-        $rows = ProjectTask::query()
+        $rows = Task::query()
             ->whereHas('project', fn ($qq) => $qq->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
@@ -399,7 +399,7 @@ class ProjectBudgetController extends BaseController
             'status'             => ['required', 'in:draft,approved,revised,closed'],
             'notes'              => ['nullable', 'string'],
             'lines'              => ['required', 'array', 'min:1'],
-            'lines.*.task_id'          => ['nullable', 'integer', 'exists:project_tasks,id'],
+            'lines.*.task_id'          => ['nullable', 'integer', 'exists:tasks,id'],
             'lines.*.milestone_id'     => ['nullable', 'integer', 'exists:project_milestones,id'],
             'lines.*.cost_category'    => ['required', 'in:materials,labour,logistics,subcontract,overhead,expense,other'],
             'lines.*.line_description' => ['nullable', 'string', 'max:255'],

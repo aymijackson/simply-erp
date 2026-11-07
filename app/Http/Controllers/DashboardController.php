@@ -339,11 +339,11 @@ class DashboardController extends Controller
      */
     protected function getTaskCountByStatus(array $statuses): int
     {
-        if (!$this->hasTable('project_tasks')) {
+        if (!$this->hasTable('tasks')) {
             return 0;
         }
 
-        return (int) \Modules\Projects\Models\ProjectTask::query()
+        return (int) \App\Models\Task::query()
             ->whereIn('company_id', current_company_ids())
             ->whereIn('status', $statuses)
             ->count();
@@ -351,11 +351,11 @@ class DashboardController extends Controller
 
     protected function getOverdueTasksCount(): int
     {
-        if (!$this->hasTable('project_tasks')) {
+        if (!$this->hasTable('tasks')) {
             return 0;
         }
 
-        return (int) \Modules\Projects\Models\ProjectTask::query()
+        return (int) \App\Models\Task::query()
             ->whereIn('company_id', current_company_ids())
             ->whereNotIn('status', ['completed', 'cancelled'])
             ->whereNotNull('due_date')
@@ -365,11 +365,11 @@ class DashboardController extends Controller
 
     protected function getOverdueTasksList()
     {
-        if (!$this->hasTable('project_tasks')) {
+        if (!$this->hasTable('tasks')) {
             return collect();
         }
 
-        return \Modules\Projects\Models\ProjectTask::query()
+        return \App\Models\Task::query()
             ->with(['project:id,project_name,project_code', 'assignees:id,name'])
             ->whereIn('company_id', current_company_ids())
             ->whereNotIn('status', ['completed', 'cancelled'])
@@ -388,11 +388,11 @@ class DashboardController extends Controller
      */
     protected function getMyTasksSummary(): array
     {
-        if (!$this->hasTable('project_tasks') || !auth()->check()) {
+        if (!$this->hasTable('tasks') || !auth()->check()) {
             return ['pending' => 0, 'in_progress' => 0, 'overdue' => 0, 'tasks' => collect()];
         }
 
-        $base = \Modules\Projects\Models\ProjectTask::query()
+        $base = \App\Models\Task::query()
             ->whereHas('assignees', fn ($q) => $q->where('users.id', auth()->id()))
             ->whereIn('company_id', user_company_ids());
 

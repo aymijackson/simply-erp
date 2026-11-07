@@ -2,11 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Modules\Production\Models\WorkOrderTask;
-use Modules\Projects\Models\ProjectTask;
+use Modules\Production\Models\WorkOrder;
 
 /**
  * Builds the per-module "needs your attention" widgets on the main
@@ -38,12 +38,12 @@ class DashboardAttentionService
         $companyScope = fn ($q) => $q->whereIn('company_id', user_company_ids($user));
 
         $mine = $this->summarizeProjectTasks(
-            ProjectTask::query()->assignedToUser($user->id)->tap($companyScope)
+            Task::query()->whereNotNull('project_id')->assignedToUser($user->id)->tap($companyScope)
         );
 
-        $supervisedBase = ProjectTask::query()->supervisedByUser($user->id)->tap($companyScope);
+        $supervisedBase = Task::query()->whereNotNull('project_id')->supervisedByUser($user->id)->tap($companyScope);
         $supervised = $supervisedBase->exists()
-            ? $this->summarizeProjectTasks(ProjectTask::query()->supervisedByUser($user->id)->tap($companyScope))
+            ? $this->summarizeProjectTasks(Task::query()->whereNotNull('project_id')->supervisedByUser($user->id)->tap($companyScope))
             : null;
 
         return [
@@ -61,20 +61,15 @@ class DashboardAttentionService
             return null;
         }
 
-        $companyScope = fn ($q) => $q->whereHas('workOrder', fn ($w) => $w->whereIn('company_id', user_company_ids($user)));
+        $companyScope = fn ($q) => $q->where('taskable_type', WorkOrder::class)->whereIn('company_id', user_company_ids($user));
 
-        $employee = current_employee();
+        $mine = $this->summarizeWorkOrderTasks(
+            Task::query()->assignedToUser($user->id)->tap($companyScope)
+        );
 
-        $mine = null;
-        if ($employee) {
-            $mine = $this->summarizeWorkOrderTasks(
-                WorkOrderTask::query()->assignedToEmployee($employee->id)->tap($companyScope)
-            );
-        }
-
-        $supervisedBase = WorkOrderTask::query()->supervisedByUser($user->id)->tap($companyScope);
+        $supervisedBase = Task::query()->supervisedByUser($user->id)->tap($companyScope);
         $supervised = $supervisedBase->exists()
-            ? $this->summarizeWorkOrderTasks(WorkOrderTask::query()->supervisedByUser($user->id)->tap($companyScope))
+            ? $this->summarizeWorkOrderTasks(Task::query()->supervisedByUser($user->id)->tap($companyScope))
             : null;
 
         if ($mine === null && $supervised === null) {
@@ -805,7 +800,7 @@ class DashboardAttentionService
             ->limit(self::RECENT_ITEMS_LIMIT)
             ->get();
 
-        $mapTask = fn (ProjectTask $task) => [
+        $mapTask = fn (Task $task) => [
             'id' => $task->id,
             'title' => $task->task_name,
             'status' => $task->status,
@@ -831,33 +826,33 @@ class DashboardAttentionService
         $blocked = (clone $base)->where('status', 'blocked')->count();
         $overdue = (clone $base)
             ->whereIn('status', $openStatuses)
-            ->whereNotNull('due_at')
-            ->where('due_at', '<', now())
+            ->whereNotNull('due_date')
+            ->whereDate('due_date', '<', now()->toDateString())
             ->count();
 
         $openItems = (clone $base)
-            ->with('workOrder:id,work_order_number')
+            ->with('taskable:id,work_order_number')
             ->whereIn('status', $openStatuses)
-            ->orderBy('due_at')
+            ->orderBy('due_date')
             ->limit(self::OPEN_ITEMS_LIMIT)
             ->get();
 
         $recentlyCompleted = (clone $base)
-            ->with('workOrder:id,work_order_number')
+            ->with('taskable:id,work_order_number')
             ->where('status', 'completed')
             ->where('completed_at', '>=', now()->subDays(self::RECENT_COMPLETION_DAYS))
             ->orderByDesc('completed_at')
             ->limit(self::RECENT_ITEMS_LIMIT)
             ->get();
 
-        $mapTask = fn (WorkOrderTask $task) => [
+        $mapTask = fn (Task $task) => [
             'id' => $task->id,
-            'title' => $task->title,
+            'title' => $task->task_name,
             'status' => $task->status,
-            'due' => optional($task->due_at)->toDateTimeString(),
+            'due' => optional($task->due_date)->toDateString(),
             'completed_at' => optional($task->completed_at)->toDateTimeString(),
-            'context' => $task->workOrder->work_order_number ?? null,
-            'url' => $task->workOrder ? route('admin.production.work-orders.show', $task->workOrder->id) : null,
+            'context' => $task->taskable->work_order_number ?? null,
+            'url' => $task->taskable ? route('admin.production.work-orders.show', $task->taskable->id) : null,
         ];
 
         return $this->shape(

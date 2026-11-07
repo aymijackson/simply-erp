@@ -226,7 +226,8 @@ class EmployeeController extends Controller
             return null;
         }
 
-        $tasks = \Modules\Projects\Models\ProjectTask::query()
+        $tasks = \App\Models\Task::query()
+            ->whereNotNull('project_id')
             ->whereHas('assignees', fn ($q) => $q->where('users.id', $employee->user_id))
             ->with('project:id,project_code,project_name');
 

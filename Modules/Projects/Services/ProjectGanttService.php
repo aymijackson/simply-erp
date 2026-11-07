@@ -2,23 +2,23 @@
 
 namespace Modules\Projects\Services;
 
+use App\Models\Task;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\Projects\Models\Project;
-use Modules\Projects\Models\ProjectTask;
 
 /**
  * Backs the Project Gantt timeline: cascading finish-to-start rescheduling
  * of dependent tasks, and a project-level progress rollup. Dependencies are
- * finish-to-start only (the only kind proc_task_dependencies expresses) -
- * see Modules/Projects/Models/ProjectTask::getIsBlockedAttribute(), which
- * already assumes the same thing.
+ * finish-to-start only (the only kind task_dependencies expresses) - see
+ * App\Models\Task::getIsBlockedAttribute(), which already assumes the same
+ * thing.
  */
 class ProjectGanttService
 {
     /**
      * Safety cap on how many tasks one reschedule can touch, in case a
-     * cycle somehow bypassed ProjectTaskDependencyController::pathExists()'s
+     * cycle somehow bypassed TaskDependencyController::pathExists()'s
      * creation-time check. Real projects won't get anywhere near this.
      */
     private const MAX_CASCADE_TASKS = 1000;
@@ -36,7 +36,7 @@ class ProjectGanttService
      * Returns every task that actually moved (the moved task is NOT
      * included - callers already have it).
      */
-    public function cascadeReschedule(ProjectTask $movedTask): array
+    public function cascadeReschedule(Task $movedTask): array
     {
         $moved = [];
         $visitedCount = 0;

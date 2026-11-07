@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Modules\Projects\Models\Project;
 use Modules\Projects\Models\ProjectMilestone;
-use Modules\Projects\Models\ProjectTask;
+use App\Models\Task;
 use Modules\Projects\Services\ProjectGanttService;
 
 class ProjectGanttController extends BaseController
@@ -19,7 +19,7 @@ class ProjectGanttController extends BaseController
         $this->middleware('permission:projects.projects.milestones.edit')->only(['rescheduleMilestone']);
     }
 
-    protected function authorizeTaskCompany(ProjectTask $task): void
+    protected function authorizeTaskCompany(Task $task): void
     {
         abort_unless($task->project && $task->project->isVisibleToCurrentUser(), 404);
         $visibleIds = visible_project_ids();
@@ -47,14 +47,14 @@ class ProjectGanttController extends BaseController
             ->findOrFail($projectId);
 
         $tasks = $project->tasks()
-            ->with(['dependencies:id,project_task_id,depends_on_task_id'])
+            ->with(['dependencies:id,task_id,depends_on_task_id'])
             ->orderBy('start_date')
             ->get();
 
-        $scheduled = $tasks->filter(fn (ProjectTask $t) => $t->start_date && $t->due_date)->values();
-        $unscheduled = $tasks->filter(fn (ProjectTask $t) => !$t->start_date || !$t->due_date)->values();
+        $scheduled = $tasks->filter(fn (Task $t) => $t->start_date && $t->due_date)->values();
+        $unscheduled = $tasks->filter(fn (Task $t) => !$t->start_date || !$t->due_date)->values();
 
-        $ganttTasks = $scheduled->map(function (ProjectTask $t) {
+        $ganttTasks = $scheduled->map(function (Task $t) {
             return [
                 'id'            => (string) $t->id,
                 'name'          => $t->task_name,
@@ -83,7 +83,7 @@ class ProjectGanttController extends BaseController
         return response()->json([
             'tasks'       => $ganttTasks,
             'milestones'  => $milestones,
-            'unscheduled' => $unscheduled->map(fn (ProjectTask $t) => [
+            'unscheduled' => $unscheduled->map(fn (Task $t) => [
                 'id'   => $t->id,
                 'name' => $t->task_name,
             ])->values(),
@@ -97,7 +97,7 @@ class ProjectGanttController extends BaseController
      * finish date. Returns every task that moved so the frontend can patch
      * bars in place instead of reloading the whole chart.
      */
-    public function reschedule(Request $request, ProjectTask $task, ProjectGanttService $gantt)
+    public function reschedule(Request $request, Task $task, ProjectGanttService $gantt)
     {
         $this->authorizeTaskCompany($task);
 
@@ -125,7 +125,7 @@ class ProjectGanttController extends BaseController
             ]
         );
 
-        $payload = array_map(fn (ProjectTask $t) => [
+        $payload = array_map(fn (Task $t) => [
             'id'        => $t->id,
             'name'      => $t->task_name,
             'start_date'=> $t->start_date->toDateString(),

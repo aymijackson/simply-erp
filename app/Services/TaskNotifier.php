@@ -7,11 +7,10 @@ use App\Mail\TaskCompletedMail;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * Single place both Modules\Projects\ProjectTask and
- * Modules\Production\WorkOrderTask notify assignees/supervisors on
- * assignment and completion - email (always, when an address is known)
+ * Single place the unified App\Models\Task notifies assignees/supervisors
+ * on assignment and completion - email (always, when an address is known)
  * plus an in-app bell notification (only when the recipient has a real
- * user_id - Production's assignees are Employees who may have no login).
+ * user_id).
  *
  * A mail failure must never break the task action that triggered it -
  * every send is wrapped and reported, not rethrown.

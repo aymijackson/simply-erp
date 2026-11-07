@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Validator;
 use Modules\Projects\Models\Project;
 use Modules\Projects\Models\ProjectCost;
 use Modules\Projects\Models\ProjectMilestone;
-use Modules\Projects\Models\ProjectTask;
+use App\Models\Task;
 use Modules\Projects\Models\ProjectTimesheet;
 
 class ProjectTimesheetController extends BaseController
@@ -417,7 +417,7 @@ class ProjectTimesheetController extends BaseController
         $q = trim((string) $request->get('q', ''));
         $projectId = $request->get('project_id');
 
-        $rows = ProjectTask::query()
+        $rows = Task::query()
             ->whereHas('project', fn ($qq) => $qq->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn($query) => $query->whereIn('project_id', $visibleIds))
             ->when($projectId, fn($query) => $query->where('project_id', $projectId))
@@ -514,7 +514,7 @@ class ProjectTimesheetController extends BaseController
     {
         return Validator::make($request->all(), [
             'project_id'       => ['required', 'integer', 'exists:projects,id'],
-            'task_id'          => ['nullable', 'integer', 'exists:project_tasks,id'],
+            'task_id'          => ['nullable', 'integer', 'exists:tasks,id'],
             'milestone_id'     => ['nullable', 'integer', 'exists:project_milestones,id'],
             'employee_id'      => ['required', 'integer', user_in_companies_rule(user_company_ids())],
             'entry_date'       => ['required', 'date'],

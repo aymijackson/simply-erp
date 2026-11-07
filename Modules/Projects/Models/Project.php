@@ -74,7 +74,7 @@ class Project extends Model
 
     public function tasks()
     {
-        return $this->hasMany(ProjectTask::class, 'project_id');
+        return $this->hasMany(\App\Models\Task::class, 'project_id');
     }
 
     public function components()

@@ -49,7 +49,7 @@ class CooDashboardController extends Controller
         $recentActivities = [
             'purchase_orders' => $this->getRecentRows('purchase_orders', $companyId, 5),
             'goods_receipts'  => $this->getRecentRows('goods_receipts', $companyId, 5),
-            'project_tasks'   => $this->getRecentRows('project_tasks', $companyId, 5),
+            'project_tasks'   => $this->hasTable('tasks') ? $this->baseQuery('tasks', $companyId)->whereNotNull('project_id')->orderByDesc('id')->limit(5)->get() : collect(),
             'timesheets'      => $this->getRecentRows('project_timesheets', $companyId, 5),
             'tickets'         => $this->getRecentRows('support_tickets', $companyId, 5),
         ];
@@ -224,12 +224,14 @@ class CooDashboardController extends Controller
         $openTasks = 0;
         $completedTasks = 0;
 
-        if ($this->hasTable('project_tasks') && $this->hasColumn('project_tasks', 'status')) {
-            $openTasks = (int) $this->baseQuery('project_tasks', $companyId)
+        if ($this->hasTable('tasks') && $this->hasColumn('tasks', 'status')) {
+            $openTasks = (int) $this->baseQuery('tasks', $companyId)
+                ->whereNotNull('project_id')
                 ->whereNotIn('status', ['completed', 'closed'])
                 ->count();
 
-            $completedTasks = (int) $this->baseQuery('project_tasks', $companyId)
+            $completedTasks = (int) $this->baseQuery('tasks', $companyId)
+                ->whereNotNull('project_id')
                 ->whereIn('status', ['completed', 'closed'])
                 ->count();
         }
