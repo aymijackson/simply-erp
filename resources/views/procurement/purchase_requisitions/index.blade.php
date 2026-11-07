@@ -382,16 +382,16 @@ function addLine(line=null){
         <select class="form-control unit-select" name="lines[${idx}][unit_id]"></select>
       </td>
       <td class="col-qty">
-        <input type="number" step="0.0001" class="form-control text-end ln-qty" name="lines[${idx}][qty]" value="${line?.qty ?? 1}">
+        <input type="number" step="0.01" class="form-control text-end ln-qty" name="lines[${idx}][qty]" value="${line?.qty ?? 1}">
       </td>
       <td class="col-unitcost">
-        <input type="number" step="0.0001" class="form-control text-end ln-unitcost" name="lines[${idx}][estimated_unit_cost]" value="${line?.estimated_unit_cost ?? 0}">
+        <input type="number" step="0.01" class="form-control text-end ln-unitcost" name="lines[${idx}][estimated_unit_cost]" value="${line?.estimated_unit_cost ?? 0}">
       </td>
       <td class="col-taxcode">
         <select class="form-control taxcode-select" name="lines[${idx}][tax_code_id]"></select>
       </td>
       <td class="col-taxrate">
-        <input type="number" step="0.0001" class="form-control text-end ln-taxrate" name="lines[${idx}][tax_rate]" value="${line?.tax_rate ?? ''}" placeholder="%" readonly>
+        <input type="number" step="0.01" class="form-control text-end ln-taxrate" name="lines[${idx}][tax_rate]" value="${line?.tax_rate ?? ''}" placeholder="%" readonly>
       </td>
       <td class="col-taxamt">
         <input type="number" step="0.01" class="form-control text-end ln-taxamt" value="${line?.tax_amount ?? 0}" readonly>
@@ -471,6 +471,20 @@ $(document).on('select2:select select2:clear', '.product-select', function(){
   $(this).closest('tr').find('.variant-select').val(null).trigger('change');
 });
 
+$(document).on('select2:select', '.product-select', function(e){
+  const data = e.params.data || {};
+  const $tr = $(this).closest('tr');
+  const $unitCost = $tr.find('.ln-unitcost');
+
+  // Only default it on a fresh/zero line - don't clobber a cost the user
+  // already typed in (e.g. re-picking a product on an existing line).
+  const current = parseFloat($unitCost.val() || '0');
+  if ((!current || current === 0) && data.average_cost) {
+    $unitCost.val(Number(data.average_cost).toFixed(2));
+    recalcTotals();
+  }
+});
+
 $('#fulfillment_type').on('change', toggleFulfillmentUI);
 
 function recalcTotals(){
@@ -512,7 +526,7 @@ $(document).on('select2:select', '.taxcode-select', function(e){
     rate = 0;
   }
 
-  $tr.find('.ln-taxrate').val(rate.toFixed(4));
+  $tr.find('.ln-taxrate').val(rate.toFixed(2));
   recalcTotals();
 });
 
@@ -766,10 +780,10 @@ $(document).on('click', '.btn-view-req', function(){
               <td>${l.variant_sku || '—'}</td>
               <td>${l.description || '—'}</td>
               <td>${unit}</td>
-              <td class="text-end">${Number(l.qty || 0).toFixed(4)}</td>
-              <td class="text-end">${Number(l.estimated_unit_cost || 0).toFixed(4)}</td>
+              <td class="text-end">${Number(l.qty || 0).toFixed(2)}</td>
+              <td class="text-end">${Number(l.estimated_unit_cost || 0).toFixed(2)}</td>
               <td>${taxCode}</td>
-              <td class="text-end">${Number(l.tax_rate || 0).toFixed(4)}</td>
+              <td class="text-end">${Number(l.tax_rate || 0).toFixed(2)}</td>
               <td class="text-end">${Number(l.tax_amount || 0).toFixed(2)}</td>
               <td class="text-end">${Number(l.line_total || 0).toFixed(2)}</td>
             </tr>

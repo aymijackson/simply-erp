@@ -37,10 +37,10 @@
     <td>{{ trim(($line->product_code ? $line->product_code.' - ' : '').($line->product_name ?? '')) }}</td>
     <td>{{ $line->description ?? '' }}</td>
     <td>{{ $line->unit_name ?? '' }}</td>
-    <td align="right">{{ number_format((float)$line->qty, 4) }}</td>
-    <td align="right">{{ number_format((float)$line->estimated_unit_cost, 4) }}</td>
+    <td align="right">{{ number_format((float)$line->qty, 2) }}</td>
+    <td align="right">{{ number_format((float)$line->estimated_unit_cost, 2) }}</td>
     <td>{{ trim(($line->tax_code_code ? $line->tax_code_code.' - ' : '').($line->tax_code_name ?? '')) }}</td>
-    <td align="right">{{ number_format((float)($line->tax_rate ?? 0), 4) }}</td>
+    <td align="right">{{ number_format((float)($line->tax_rate ?? 0), 2) }}</td>
     <td align="right">{{ number_format((float)$line->tax_amount, 2) }}</td>
     <td align="right">{{ number_format((float)$line->line_total, 2) }}</td>
     @if($hasProjectTags ?? false)

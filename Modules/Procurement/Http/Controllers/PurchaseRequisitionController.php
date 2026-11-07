@@ -849,12 +849,13 @@ class PurchaseRequisitionController extends Controller
             })
             ->orderBy('product_name')
             ->limit(30)
-            ->get(['id', 'product_code', 'product_name']);
+            ->get(['id', 'product_code', 'product_name', 'average_cost']);
 
         return response()->json([
             'results' => $rows->map(fn ($r) => [
                 'id'   => $r->id,
                 'text' => trim(($r->product_code ? $r->product_code . ' - ' : '') . $r->product_name),
+                'average_cost' => (float) $r->average_cost,
             ])->values(),
         ]);
     }
