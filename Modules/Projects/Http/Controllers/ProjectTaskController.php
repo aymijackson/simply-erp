@@ -3,8 +3,8 @@
 namespace Modules\Projects\Http\Controllers;
 
 use App\Http\Controllers\BaseController;
+use App\Http\Controllers\Concerns\ManagesTaskLifecycle;
 use App\Models\User;
-use App\Services\TaskNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -14,80 +14,7 @@ use Modules\Projects\Models\Project;
 
 class ProjectTaskController extends BaseController
 {
-    /**
-     * Project-scoped tasks (project_id set) keep the original project-
-     * visibility check. Everything else - general tasks, or tasks tied to
-     * a non-Project module via taskable_type/id - falls back to plain
-     * company membership, since those modules don't have a richer
-     * "visible companies" concept the way multi-company Projects do.
-     */
-    protected function authorizeCompany(Task $task): void
-    {
-        if ($task->project_id) {
-            abort_unless($task->project && $task->project->isVisibleToCurrentUser(), 404);
-            $visibleIds = visible_project_ids();
-            abort_unless($visibleIds === null || in_array((int) $task->project_id, $visibleIds, true), 404);
-
-            return;
-        }
-
-        abort_unless($task->company_id && in_array((int) $task->company_id, current_company_ids(), true), 404);
-    }
-
-    /**
-     * Visibility clause reused by read-only search endpoints (select2,
-     * parent-task lookup) that may be called either narrowed to one
-     * project (the Project tab's pickers always pass project_id) or
-     * unnarrowed (the standalone Tasks module's pickers) - in the latter
-     * case this surfaces every task the user could see: project-visible
-     * ones plus any non-project task owned by one of their companies.
-     */
-    protected function scopeVisible($query)
-    {
-        $visibleIds = visible_project_ids();
-        $companyIds = current_company_ids();
-
-        return $query->where(function ($q) use ($visibleIds, $companyIds) {
-            $q->where(function ($qq) use ($visibleIds) {
-                $qq->whereNotNull('project_id')
-                    ->whereHas('project', fn ($p) => $p->visibleToCompanies(current_company_ids()))
-                    ->when($visibleIds !== null, fn ($qqq) => $qqq->whereIn('project_id', $visibleIds));
-            })->orWhere(function ($qq) use ($companyIds) {
-                $qq->whereNull('project_id')->whereIn('company_id', $companyIds);
-            });
-        });
-    }
-
-    protected function taskContextLabel(Task $task): ?string
-    {
-        if ($task->project_id) {
-            return $task->project->project_name ?? null;
-        }
-
-        if ($task->taskable_type) {
-            $task->loadMissing('taskable');
-            $subject = $task->taskable;
-
-            return match (true) {
-                $subject instanceof \Modules\Production\Models\WorkOrder => trim('Work Order ' . ($subject->work_order_number ?? '')),
-                $subject instanceof \Modules\CRM\Models\Lead => trim('CRM Lead: ' . ($subject->lead_name ?? '')),
-                $subject instanceof \Modules\CRM\Models\Opportunity => trim('CRM Opportunity: ' . ($subject->title ?? '')),
-                $subject instanceof \Modules\CRM\Models\Customer => trim('Customer: ' . ($subject->name ?? '')),
-                $subject instanceof \Modules\Procurement\Models\PurchaseRequisition => trim('Requisition ' . ($subject->requisition_no ?? '')),
-                $subject instanceof \Modules\Procurement\Models\PurchaseOrder => trim('Purchase Order ' . ($subject->po_no ?? '')),
-                default => class_basename($task->taskable_type),
-            };
-        }
-
-        return null;
-    }
-
-    protected function taskViewUrl(Task $task): string
-    {
-        return $task->project_id
-            ? url('/admin/projects/' . $task->project_id)
-            : url('/admin/tasks?open=' . $task->id);
-    }
+    use ManagesTaskLifecycle;
 
     protected function canConfirm(Task $task): bool
     {
@@ -626,113 +553,6 @@ class ProjectTaskController extends BaseController
         return response()->json(['results' => $rows]);
     }
 
-    /** @return array<int> newly-added user ids (weren't already assigned before this call) */
-    protected function syncAssignees(Task $task, array $userIds): array
-    {
-        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
-        $before = $task->assignees()->pluck('users.id')->all();
-
-        $sync = [];
-        foreach ($userIds as $userId) {
-            $sync[$userId] = [
-                'role' => 'assignee',
-                'assigned_by' => auth()->id(),
-                'assigned_at' => now(),
-            ];
-        }
-
-        $task->assignees()->sync($sync);
-
-        return array_values(array_diff($userIds, $before));
-    }
-
-    /** @return array<int> newly-added user ids */
-    protected function syncSupervisors(Task $task, array $userIds): array
-    {
-        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
-        $before = $task->supervisors()->pluck('users.id')->all();
-
-        $task->supervisors()->sync($userIds);
-
-        return array_values(array_diff($userIds, $before));
-    }
-
-    /**
-     * Notifies newly-added assignees + newly-added supervisors that they've
-     * been put on a task, and - when at least one new assignee joined -
-     * every current supervisor too (a supervisor should know when someone
-     * new is working on a task they oversee, not just when they themselves
-     * are newly added). Called after both syncs so the task's final state
-     * is settled; a no-op if nothing actually changed, so routine edits
-     * that don't touch people never fire a notification.
-     */
-    protected function notifyTaskAssigned(Task $task, array $newAssigneeIds, array $newSupervisorIds): void
-    {
-        if (!$newAssigneeIds && !$newSupervisorIds) {
-            return;
-        }
-
-        $task->loadMissing('project:id,project_name', 'supervisors:id,name,email');
-
-        $recipientIds = $newAssigneeIds;
-        if ($newAssigneeIds) {
-            $recipientIds = array_unique(array_merge($recipientIds, $task->supervisors->pluck('id')->all()));
-        }
-        $recipientIds = array_unique(array_merge($recipientIds, $newSupervisorIds));
-
-        $supervisorIds = array_unique(array_merge($newSupervisorIds, $newAssigneeIds ? $task->supervisors->pluck('id')->all() : []));
-
-        $users = User::whereIn('id', $recipientIds)->get(['id', 'name', 'email']);
-
-        $recipients = $users->map(fn ($u) => [
-            'email' => $u->email,
-            'name' => $u->name,
-            'user_id' => $u->id,
-            'role' => in_array($u->id, $supervisorIds, true) ? 'supervisor' : 'assignee',
-        ])->all();
-
-        TaskNotifier::notifyAssigned($recipients, [
-            'task_id' => $task->id,
-            'task_title' => $task->task_name,
-            'task_type' => $task->project_id ? 'project_task' : 'task',
-            'parent_label' => $this->taskContextLabel($task),
-            'due_label' => optional($task->due_date)->format('d M Y'),
-            'actor_name' => auth()->user()?->name,
-            'view_url' => $this->taskViewUrl($task),
-            'company' => pdf_company_branding(),
-        ]);
-    }
-
-    protected function notifyTaskCompleted(Task $task): void
-    {
-        $task->loadMissing('project:id,project_name', 'assignees:id,name,email', 'supervisors:id,name,email');
-
-        $supervisorIds = $task->supervisors->pluck('id')->all();
-
-        $recipients = $task->assignees->concat($task->supervisors)
-            ->unique('id')
-            ->map(fn ($u) => [
-                'email' => $u->email,
-                'name' => $u->name,
-                'user_id' => $u->id,
-                'role' => in_array($u->id, $supervisorIds, true) ? 'supervisor' : 'assignee',
-            ])->all();
-
-        if (!$recipients) {
-            return;
-        }
-
-        TaskNotifier::notifyCompleted($recipients, [
-            'task_id' => $task->id,
-            'task_title' => $task->task_name,
-            'task_type' => $task->project_id ? 'project_task' : 'task',
-            'parent_label' => $this->taskContextLabel($task),
-            'actor_name' => auth()->user()?->name,
-            'view_url' => $this->taskViewUrl($task),
-            'company' => pdf_company_branding(),
-        ]);
-    }
-
     protected function validateTask(Request $request, ?Project $project, ?int $id = null): array
     {
         // Validated against the TASK'S PROJECT's full company set (owner +
@@ -769,23 +589,5 @@ class ProjectTaskController extends BaseController
         }
 
         return $data;
-    }
-
-    protected function generateTaskCode(): string
-    {
-        $nextId = (Task::max('id') ?? 0) + 1;
-
-        return 'TSK-' . now()->format('Ymd') . '-' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
-    }
-
-    protected function normalizeProgress(string $status, $progress): float
-    {
-        $progress = max(0, min(100, (float) $progress));
-
-        if ($status === 'completed') {
-            return 100;
-        }
-
-        return $progress;
     }
 }
