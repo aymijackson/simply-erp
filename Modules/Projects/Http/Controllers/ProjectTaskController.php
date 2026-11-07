@@ -14,11 +14,79 @@ use Modules\Projects\Models\Project;
 
 class ProjectTaskController extends BaseController
 {
+    /**
+     * Project-scoped tasks (project_id set) keep the original project-
+     * visibility check. Everything else - general tasks, or tasks tied to
+     * a non-Project module via taskable_type/id - falls back to plain
+     * company membership, since those modules don't have a richer
+     * "visible companies" concept the way multi-company Projects do.
+     */
     protected function authorizeCompany(Task $task): void
     {
-        abort_unless($task->project && $task->project->isVisibleToCurrentUser(), 404);
+        if ($task->project_id) {
+            abort_unless($task->project && $task->project->isVisibleToCurrentUser(), 404);
+            $visibleIds = visible_project_ids();
+            abort_unless($visibleIds === null || in_array((int) $task->project_id, $visibleIds, true), 404);
+
+            return;
+        }
+
+        abort_unless($task->company_id && in_array((int) $task->company_id, current_company_ids(), true), 404);
+    }
+
+    /**
+     * Visibility clause reused by read-only search endpoints (select2,
+     * parent-task lookup) that may be called either narrowed to one
+     * project (the Project tab's pickers always pass project_id) or
+     * unnarrowed (the standalone Tasks module's pickers) - in the latter
+     * case this surfaces every task the user could see: project-visible
+     * ones plus any non-project task owned by one of their companies.
+     */
+    protected function scopeVisible($query)
+    {
         $visibleIds = visible_project_ids();
-        abort_unless($visibleIds === null || in_array((int) $task->project_id, $visibleIds, true), 404);
+        $companyIds = current_company_ids();
+
+        return $query->where(function ($q) use ($visibleIds, $companyIds) {
+            $q->where(function ($qq) use ($visibleIds) {
+                $qq->whereNotNull('project_id')
+                    ->whereHas('project', fn ($p) => $p->visibleToCompanies(current_company_ids()))
+                    ->when($visibleIds !== null, fn ($qqq) => $qqq->whereIn('project_id', $visibleIds));
+            })->orWhere(function ($qq) use ($companyIds) {
+                $qq->whereNull('project_id')->whereIn('company_id', $companyIds);
+            });
+        });
+    }
+
+    protected function taskContextLabel(Task $task): ?string
+    {
+        if ($task->project_id) {
+            return $task->project->project_name ?? null;
+        }
+
+        if ($task->taskable_type) {
+            $task->loadMissing('taskable');
+            $subject = $task->taskable;
+
+            return match (true) {
+                $subject instanceof \Modules\Production\Models\WorkOrder => trim('Work Order ' . ($subject->work_order_number ?? '')),
+                $subject instanceof \Modules\CRM\Models\Lead => trim('CRM Lead: ' . ($subject->lead_name ?? '')),
+                $subject instanceof \Modules\CRM\Models\Opportunity => trim('CRM Opportunity: ' . ($subject->title ?? '')),
+                $subject instanceof \Modules\CRM\Models\Customer => trim('Customer: ' . ($subject->name ?? '')),
+                $subject instanceof \Modules\Procurement\Models\PurchaseRequisition => trim('Requisition ' . ($subject->requisition_no ?? '')),
+                $subject instanceof \Modules\Procurement\Models\PurchaseOrder => trim('Purchase Order ' . ($subject->po_no ?? '')),
+                default => class_basename($task->taskable_type),
+            };
+        }
+
+        return null;
+    }
+
+    protected function taskViewUrl(Task $task): string
+    {
+        return $task->project_id
+            ? url('/admin/projects/' . $task->project_id)
+            : url('/admin/tasks?open=' . $task->id);
     }
 
     protected function canConfirm(Task $task): bool
@@ -188,9 +256,7 @@ class ProjectTaskController extends BaseController
         $projectId = $request->get('project_id');
         $excludeId = $request->get('exclude_id');
 
-        $rows = Task::query()
-            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
-            ->when(($visibleIds = visible_project_ids()) !== null, fn ($query) => $query->whereIn('project_id', $visibleIds))
+        $rows = $this->scopeVisible(Task::query())
             ->when($projectId, fn ($query) => $query->where('project_id', $projectId))
             ->when($excludeId, fn ($query) => $query->where('id', '!=', $excludeId))
             ->when($q !== '', function ($query) use ($q) {
@@ -509,9 +575,7 @@ class ProjectTaskController extends BaseController
         $q = trim((string) $request->get('q', ''));
         $projectId = $request->get('project_id');
 
-        $rows = Task::query()
-            ->whereHas('project', fn ($qq) => $qq->visibleToCompanies(current_company_ids()))
-            ->when(($visibleIds = visible_project_ids()) !== null, fn ($query) => $query->whereIn('project_id', $visibleIds))
+        $rows = $this->scopeVisible(Task::query())
             ->when($projectId, fn ($query) => $query->where('project_id', $projectId))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sub) use ($q) {
@@ -630,11 +694,11 @@ class ProjectTaskController extends BaseController
         TaskNotifier::notifyAssigned($recipients, [
             'task_id' => $task->id,
             'task_title' => $task->task_name,
-            'task_type' => 'project_task',
-            'parent_label' => $task->project->project_name ?? null,
+            'task_type' => $task->project_id ? 'project_task' : 'task',
+            'parent_label' => $this->taskContextLabel($task),
             'due_label' => optional($task->due_date)->format('d M Y'),
             'actor_name' => auth()->user()?->name,
-            'view_url' => url('/admin/projects/' . $task->project_id),
+            'view_url' => $this->taskViewUrl($task),
             'company' => pdf_company_branding(),
         ]);
     }
@@ -661,10 +725,10 @@ class ProjectTaskController extends BaseController
         TaskNotifier::notifyCompleted($recipients, [
             'task_id' => $task->id,
             'task_title' => $task->task_name,
-            'task_type' => 'project_task',
-            'parent_label' => $task->project->project_name ?? null,
+            'task_type' => $task->project_id ? 'project_task' : 'task',
+            'parent_label' => $this->taskContextLabel($task),
             'actor_name' => auth()->user()?->name,
-            'view_url' => url('/admin/projects/' . $task->project_id),
+            'view_url' => $this->taskViewUrl($task),
             'company' => pdf_company_branding(),
         ]);
     }
