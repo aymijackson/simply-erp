@@ -331,6 +331,18 @@ function fmtDt(v) {
     return new Date(v).toLocaleString();
 }
 
+function fmtDate(v) {
+    if (!v) return '—';
+    // start_date/due_date are date-cast, so the API serializes them as a
+    // full ISO datetime at midnight UTC - parsing that with `new Date()`
+    // and formatting in the browser's local timezone can roll the date
+    // back a day west of UTC. Taking just the YYYY-MM-DD prefix and
+    // building the Date from local-midnight parts avoids that shift.
+    const [y, m, d] = String(v).slice(0, 10).split('-').map(Number);
+    if (!y || !m || !d) return '—';
+    return new Date(y, m - 1, d).toLocaleDateString();
+}
+
 window.openTaskDetail = function(id) {
     currentTaskId = id;
     $.get(`${taskDetailBaseUrl}/${id}`).done(function (res) {
@@ -367,7 +379,7 @@ function renderTaskDetail(t) {
 
     $('#td_ov_project').text(t.project ? `${t.project.project_code || ''} - ${t.project.project_name || ''}` : '—');
     $('#td_ov_supervisor').text((t.supervisors || []).map(s => s.name).join(', ') || '—');
-    $('#td_ov_dates').text(`${t.start_date || '—'} → ${t.due_date || '—'}`);
+    $('#td_ov_dates').text(`${fmtDate(t.start_date)} → ${fmtDate(t.due_date)}`);
     $('#td_ov_progress').text(`${t.progress_percent || 0}%`);
     $('#td_ov_estimates').text(`${t.estimated_hours || 0} hrs / ${Number(t.estimated_cost || 0).toFixed(2)}`);
     $('#td_ov_actuals').text(`${t.actual_hours || 0} hrs / ${Number(t.actual_cost || 0).toFixed(2)}`);
