@@ -182,6 +182,71 @@ class GlobalSearchController extends Controller
             }
         }
 
+        try {
+            $rows = DB::table('products')
+                ->where(fn ($q) => $q->where('product_code', 'like', $like)->orWhere('product_name', 'like', $like))
+                ->orderBy('product_name')->limit($perGroup)->get(['id', 'product_code', 'product_name']);
+            if ($rows->isNotEmpty()) {
+                $groups[] = ['label' => 'Products', 'items' => $rows->map(fn ($r) => [
+                    'title' => $r->product_name,
+                    'subtitle' => $r->product_code,
+                    'url' => route('admin.inventory.products.details', $r->id),
+                ])->values()];
+            }
+        } catch (\Throwable $e) {
+        }
+
+        if ($user->can('projects.projects.view')) {
+            try {
+                $rows = DB::table('projects')
+                    ->where(fn ($q) => $q->where('project_code', 'like', $like)->orWhere('project_name', 'like', $like))
+                    ->orderByDesc('id')->limit($perGroup)->get(['id', 'project_code', 'project_name', 'status']);
+                if ($rows->isNotEmpty()) {
+                    $groups[] = ['label' => 'Projects', 'items' => $rows->map(fn ($r) => [
+                        'title' => $r->project_name,
+                        'subtitle' => trim(($r->project_code ?? '') . ' · ' . ucfirst($r->status ?? '')),
+                        'url' => route('admin.projects.show', $r->id),
+                    ])->values()];
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
+        if ($user->can('tasks.view') || $user->can('projects.tasks.view')) {
+            try {
+                $rows = DB::table('tasks')
+                    ->whereNull('deleted_at')
+                    ->where(fn ($q) => $q->where('task_code', 'like', $like)->orWhere('task_name', 'like', $like))
+                    ->orderByDesc('id')->limit($perGroup)->get(['id', 'task_code', 'task_name', 'status']);
+                if ($rows->isNotEmpty()) {
+                    $groups[] = ['label' => 'Tasks', 'items' => $rows->map(fn ($r) => [
+                        'title' => $r->task_name,
+                        'subtitle' => trim(($r->task_code ?? '') . ' · ' . ucfirst(str_replace('_', ' ', $r->status ?? ''))),
+                        'url' => route('admin.tasks.index') . '?open=' . $r->id,
+                    ])->values()];
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
+        if ($user->can('procurement.requisitions.view')) {
+            try {
+                $rows = DB::table('proc_purchase_requisitions')
+                    ->where('company_id', $companyId)
+                    ->whereNull('deleted_at')
+                    ->where(fn ($q) => $q->where('requisition_no', 'like', $like)->orWhere('reference', 'like', $like))
+                    ->orderByDesc('id')->limit($perGroup)->get(['id', 'requisition_no', 'status']);
+                if ($rows->isNotEmpty()) {
+                    $groups[] = ['label' => 'Purchase Requisitions', 'items' => $rows->map(fn ($r) => [
+                        'title' => $r->requisition_no ?: ('Requisition #'.$r->id),
+                        'subtitle' => ucfirst($r->status ?? ''),
+                        'url' => route('admin.procurement.purchase_requisitions.index'),
+                    ])->values()];
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
         if ($user->can('production.boms.view')) {
             try {
                 $rows = DB::table('bom_headers')
