@@ -687,6 +687,17 @@ class RolesAndPermissionsSeeder extends Seeder
             'sales.pricing_rules.delete',
             'sales.pricing_rules.edit',
             'sales.pricing_rules.view',
+            'tasks.view',
+            'tasks.create',
+            'tasks.edit',
+            'tasks.delete',
+            'tasks.assign',
+            'tasks.confirm',
+            'tasks.dependencies.manage',
+            'tasks.checklists.manage',
+            'tasks.blockers.manage',
+            'tasks.time_logs.manage',
+            'tasks.analytics.view',
     ];
 
     /**
