@@ -111,6 +111,8 @@ class TaskController extends BaseController
     {
         return view('tasks.index', [
             'taskableTypes' => $this->taskableTypes(),
+            'documentCategories' => \Modules\Document\Models\DocumentCategory::active()->orderBy('name')->get(),
+            'documentTypes' => \Modules\Document\Models\DocumentType::active()->orderBy('name')->get(),
         ]);
     }
 

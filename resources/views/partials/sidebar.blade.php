@@ -1329,6 +1329,17 @@
     @endcanany
   @endif
 
+  {{-- ===================== Tasks (cross-module) ===================== --}}
+  @if(canAccessModule('tasks'))
+    @can('tasks.view')
+      <li class="nav-item">
+        <a class="nav-link collapsed" href="{{ route('admin.tasks.index') }}">
+          <i class="fas fa-tasks"></i><span>Tasks</span>
+        </a>
+      </li>
+    @endcan
+  @endif
+
   {{-- ===================== Projects & Assets ===================== --}}
   @if(canAccessModule('projects'))
     @canany([
