@@ -466,6 +466,14 @@ $(function(){
     s2($('#assignee_ids'), usersUrl, 'Select assignees...');
 
     initDT();
+
+    // Deep link target for notification emails and QR codes (see
+    // ManagesTaskLifecycle::taskViewUrl()) - auto-opens the Manage modal
+    // for the task named in ?open=, same modal the "Manage" row button uses.
+    const openId = new URLSearchParams(window.location.search).get('open');
+    if (openId && window.openTaskDetail) {
+        window.openTaskDetail(openId);
+    }
 });
 </script>
 @endpush

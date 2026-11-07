@@ -162,11 +162,16 @@ trait ManagesTaskLifecycle
         return null;
     }
 
+    /**
+     * The standalone Tasks page's detail modal works for any task shape
+     * (Project-scoped or not - see TaskController's class docblock), so it
+     * doubles as the universal "view this exact task" deep link for
+     * notification emails and QR codes alike, rather than landing a
+     * Project task's link on the Project page with no further context.
+     */
     protected function taskViewUrl(Task $task): string
     {
-        return $task->project_id
-            ? url('/admin/projects/' . $task->project_id)
-            : url('/admin/tasks?open=' . $task->id);
+        return url('/admin/tasks?open=' . $task->id);
     }
 
     /** @return array<int> newly-added user ids (weren't already assigned before this call) */

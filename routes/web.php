@@ -3425,6 +3425,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
 
         Route::post('/', [ProjectTaskController::class, 'store'])->name('project_tasks.store')->middleware('permission:projects.tasks.create');
         Route::get('/{task}', [ProjectTaskController::class, 'show'])->name('project_tasks.show')->middleware('permission:projects.tasks.view');
+        Route::get('/{task}/qr', [ProjectTaskController::class, 'qr'])->name('project_tasks.qr')->middleware('permission:projects.tasks.view');
         Route::put('/{task}', [ProjectTaskController::class, 'update'])->name('project_tasks.update')->middleware('permission:projects.tasks.edit');
         Route::delete('/{task}', [ProjectTaskController::class, 'destroy'])->name('project_tasks.destroy')->middleware('permission:projects.tasks.delete');
 
@@ -3504,6 +3505,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
 
         Route::post('/', [TaskController::class, 'store'])->name('tasks.store')->middleware('permission:tasks.create');
         Route::get('/{task}', [ProjectTaskController::class, 'show'])->name('tasks.show')->middleware('permission:tasks.view');
+        Route::get('/{task}/qr', [ProjectTaskController::class, 'qr'])->name('tasks.qr')->middleware('permission:tasks.view');
         Route::put('/{task}', [ProjectTaskController::class, 'update'])->name('tasks.update')->middleware('permission:tasks.edit');
         Route::delete('/{task}', [ProjectTaskController::class, 'destroy'])->name('tasks.destroy')->middleware('permission:tasks.delete');
 

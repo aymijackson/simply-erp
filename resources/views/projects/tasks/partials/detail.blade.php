@@ -28,6 +28,7 @@
                     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#td_timelogs">Time Logs</button></li>
                     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#td_dependencies">Dependencies</button></li>
                     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#td_documents">Documents</button></li>
+                    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#td_qr">QR Code</button></li>
                 </ul>
 
                 <div class="tab-content pt-3">
@@ -166,6 +167,14 @@
                             @endcan
                         </div>
                         <table class="table table-sm table-bordered"><thead><tr><th>Title</th><th>File</th><th>Uploaded</th><th></th></tr></thead><tbody id="td_documents_body"></tbody></table>
+                    </div>
+
+                    <div class="tab-pane fade text-center" id="td_qr">
+                        <img id="td_qr_img" src="" alt="QR code for this task" width="220" height="220">
+                        <div class="small text-muted mt-2">
+                            Scan to open this task directly - handy printed on a work-order traveler or task sheet
+                            to jump straight to Start/Submit/Time Log without hunting through the list.
+                        </div>
                     </div>
                 </div>
             </div>
@@ -365,6 +374,7 @@ function statusBadgeHtml(status) {
 function renderTaskDetail(t) {
     $('#td_upload_linkable_id').val(t.id);
     $('#td_attach_linkable_id').val(t.id);
+    $('#td_qr_img').attr('src', `${taskDetailBaseUrl}/${t.id}/qr`);
 
     $('#td_task_name').text(t.task_name);
     $('#td_task_code').text(t.task_code || '');

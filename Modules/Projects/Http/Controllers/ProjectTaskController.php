@@ -11,6 +11,7 @@ use Illuminate\Validation\Rule;
 use App\Models\Task;
 use App\Models\TaskConfirmation;
 use Modules\Projects\Models\Project;
+use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class ProjectTaskController extends BaseController
 {
@@ -201,6 +202,20 @@ class ProjectTaskController extends BaseController
             ]);
 
         return response()->json(['results' => $rows]);
+    }
+
+    /**
+     * SVG QR code encoding this task's deep link (taskViewUrl()) - scan it
+     * to land straight on the Manage modal with its Start/Submit/Time Log
+     * actions, meant for printing on a work-order traveler or task sheet.
+     */
+    public function qr(Task $task)
+    {
+        $this->authorizeCompany($task);
+
+        $svg = QrCode::format('svg')->size(220)->generate($this->taskViewUrl($task));
+
+        return response($svg, 200, ['Content-Type' => 'image/svg+xml']);
     }
 
     public function show(Task $task)
