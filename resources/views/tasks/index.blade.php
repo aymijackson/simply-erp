@@ -140,6 +140,7 @@ const projectsUrl   = "{{ route('admin.tasks.lookups.projects') }}";
 const parentTasksUrl = "{{ route('admin.tasks.lookups.parent_tasks') }}";
 const usersUrl      = "{{ route('admin.tasks.lookups.users') }}";
 const subjectsUrl   = "{{ route('admin.tasks.lookups.subjects') }}";
+const componentsUrl = "{{ route('admin.project_components.select2') }}";
 
 let DT = null;
 let quickFilter = 'all';
@@ -259,13 +260,14 @@ $('#resetBtn').on('click', function(){
     refreshDT();
 });
 
-function initSubjectPicker(){
-    $('#subject_project_id').show();
-    $('#subject_taskable_id').hide();
-    s2($('#subject_project_id'), projectsUrl, 'Select project...');
+function scopeComponentPicker(projectId){
+    $('#project_component_id').empty().trigger('change');
+    s2($('#project_component_id'), componentsUrl, 'Select component...', function(){
+        return { project_id: projectId || '' };
+    });
 }
 
-$('#subject_type').on('change', function(){
+$(document).on('change', '#subject_type', function(){
     const type = $(this).val();
     $('#subject_project_id').empty().trigger('change');
     $('#subject_taskable_id').empty().trigger('change');
@@ -274,14 +276,24 @@ $('#subject_type').on('change', function(){
         $('#subject_project_id').show();
         $('#subject_taskable_id').hide();
         s2($('#subject_project_id'), projectsUrl, 'Select project...');
+        $('#task_component_row').show();
+        scopeComponentPicker(null);
     } else if (type) {
         $('#subject_project_id').hide();
         $('#subject_taskable_id').show();
         s2($('#subject_taskable_id'), subjectsUrl, 'Search...', function(){ return { type }; });
+        $('#task_component_row').hide();
+        $('#project_component_id').empty().trigger('change');
     } else {
         $('#subject_project_id').hide();
         $('#subject_taskable_id').hide();
+        $('#task_component_row').hide();
+        $('#project_component_id').empty().trigger('change');
     }
+});
+
+$(document).on('change', '#subject_project_id', function(){
+    scopeComponentPicker($(this).val());
 });
 
 function resetModal(){
@@ -297,8 +309,27 @@ function resetModal(){
     $('#actual_cost').val(0);
     $('#sort_order').val(0);
     $('#is_confirmation_required').prop('checked', true);
-    $('#subject_type').val('').trigger('change').prop('disabled', false);
-    $('#task_subject_card').show();
+    $('#task_subject_card').html(`
+        <label class="text-muted small mb-1">Link to <small>(optional - leave as General for a standalone task)</small></label>
+        <div class="row g-2">
+            <div class="col-md-4">
+                <select class="form-control" id="subject_type">
+                    <option value="">General (no link)</option>
+                    <option value="project">Project</option>
+                    @foreach($taskableTypes as $key => $meta)
+                        <option value="{{ $key }}">{{ $meta['label'] }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-8">
+                <select class="form-control" id="subject_project_id" style="width:100%"></select>
+                <select class="form-control" id="subject_taskable_id" style="width:100%; display:none"></select>
+            </div>
+        </div>
+    `);
+    $('#subject_type').val('').trigger('change');
+    $('#task_component_row').hide();
+    $('#project_component_id').empty();
 }
 
 $('#createBtn').on('click', function(){
@@ -381,6 +412,18 @@ $(document).on('click', '.btn-edit-task', function(){
     (task.supervisor_ids || []).forEach((id, i) => {
         setSelect2Value($('#supervisor_ids'), id, (task.supervisor_labels || [])[i]);
     });
+
+    // Component (within the task's Project) can still be edited even though
+    // the Project link itself can't - only shown when the task is Project-linked.
+    if (task.project_id) {
+        $('#task_component_row').show();
+        scopeComponentPicker(task.project_id);
+        if (task.project_component_id) {
+            setSelect2Value($('#project_component_id'), task.project_component_id, task.component_label);
+        }
+    } else {
+        $('#task_component_row').hide();
+    }
 
     $('#taskModal').modal('show');
 });

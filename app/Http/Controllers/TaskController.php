@@ -43,6 +43,7 @@ class TaskController extends BaseController
         $query = $this->scopeVisible(Task::query())
             ->with([
                 'project:id,project_code,project_name',
+                'component:id,name',
                 'assignees:id,name',
                 'supervisors:id,name',
                 'taskable',
@@ -117,10 +118,15 @@ class TaskController extends BaseController
 
             $assigneeNames = $row->assignees->pluck('name')->implode(', ');
             $subjectLabel = $this->taskContextLabel($row) ?? 'General';
+            if ($row->project_id && $row->component) {
+                $subjectLabel .= ' · ' . $row->component->name;
+            }
 
             $json = [
                 'id'                        => $row->id,
                 'project_id'                => $row->project_id,
+                'project_component_id'      => $row->project_component_id,
+                'component_label'           => $row->component->name ?? null,
                 'taskable_type_key'         => $this->taskableTypeKey($row->taskable_type),
                 'taskable_id'               => $row->taskable_id,
                 'subject_label'             => $subjectLabel,

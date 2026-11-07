@@ -14,21 +14,30 @@
                         <div id="task_status_badge"></div>
                     </div>
 
-                    <div class="card card-body bg-light mb-3" id="task_subject_card">
-                        <label class="text-muted small mb-1">Link to <small>(optional - leave as General for a standalone task)</small></label>
-                        <div class="row g-2">
-                            <div class="col-md-4">
-                                <select class="form-control" id="subject_type">
-                                    <option value="">General (no link)</option>
-                                    <option value="project">Project</option>
-                                    @foreach($taskableTypes as $key => $meta)
-                                        <option value="{{ $key }}">{{ $meta['label'] }}</option>
-                                    @endforeach
-                                </select>
+                    <div class="card card-body bg-light mb-3">
+                        <div id="task_subject_card">
+                            <label class="text-muted small mb-1">Link to <small>(optional - leave as General for a standalone task)</small></label>
+                            <div class="row g-2">
+                                <div class="col-md-4">
+                                    <select class="form-control" id="subject_type">
+                                        <option value="">General (no link)</option>
+                                        <option value="project">Project</option>
+                                        @foreach($taskableTypes as $key => $meta)
+                                            <option value="{{ $key }}">{{ $meta['label'] }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div class="col-md-8">
+                                    <select class="form-control" id="subject_project_id" style="width:100%"></select>
+                                    <select class="form-control" id="subject_taskable_id" style="width:100%; display:none"></select>
+                                </div>
                             </div>
-                            <div class="col-md-8">
-                                <select class="form-control" id="subject_project_id" style="width:100%"></select>
-                                <select class="form-control" id="subject_taskable_id" style="width:100%; display:none"></select>
+                        </div>
+
+                        <div class="row g-2 mt-2" id="task_component_row" style="display:none">
+                            <div class="col-md-12">
+                                <label class="text-muted small">Component <small>(optional - within the linked project)</small></label>
+                                <select class="form-control" id="project_component_id" name="project_component_id" style="width:100%"></select>
                             </div>
                         </div>
                     </div>
