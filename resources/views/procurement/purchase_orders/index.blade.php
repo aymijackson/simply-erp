@@ -47,6 +47,8 @@
   .po-lines-table .col-leadtime      { min-width: 100px; width: 100px; }
   .po-lines-table .col-expdelivery   { min-width: 140px; width: 140px; }
   .po-lines-table .col-remarks       { min-width: 180px; width: 180px; }
+  .po-lines-table .col-project       { min-width: 180px; width: 180px; }
+  .po-lines-table .col-component     { min-width: 180px; width: 180px; }
   .po-lines-table .col-action        { min-width: 60px; width: 60px; }
 
   .po-lines-table .text-end {
@@ -184,6 +186,8 @@ const storesUrl          = "{{ route('admin.procurement.purchase_orders.lookups.
 const productsUrl        = "{{ route('admin.procurement.purchase_orders.lookups.products') }}";
 const unitsUrl           = "{{ route('admin.procurement.purchase_orders.lookups.units') }}";
 const taxCodesUrl        = "{{ route('admin.procurement.purchase_orders.lookups.tax_codes') }}";
+const projectsUrl        = "{{ route('admin.project_costs.lookups.projects') }}";
+const componentsUrl      = "{{ route('admin.project_costs.lookups.components') }}";
 
 let DT = null;
 
@@ -398,6 +402,14 @@ function addLine(line = null){
         <input type="text" class="form-control ln-remarks" value="${line?.remarks ?? ''}" placeholder="Remarks">
       </td>
 
+      <td class="col-project">
+        <select class="form-control project-select"></select>
+      </td>
+
+      <td class="col-component">
+        <select class="form-control component-select"></select>
+      </td>
+
       <td class="col-action text-center">
         <button type="button" class="btn btn-outline-danger btn-sm btn-del-line">
           <i class="fas fa-times"></i>
@@ -443,8 +455,31 @@ function addLine(line = null){
     });
   }
 
+  const $project = tr.find('.project-select');
+  const $component = tr.find('.component-select');
+  initS2($project, projectsUrl, 'Project...');
+  initS2($component, componentsUrl, 'Component...', () => ({ project_id: $project.val() || '' }));
+  if(line?.project_id && line?.project_label){
+    setS2Value($project, line.project_id, line.project_label);
+  }
+  if(line?.project_component_id && line?.component_label){
+    setS2Value($component, line.project_component_id, line.component_label);
+  }
+
+  // A line sourced from a requisition line always carries that line's own
+  // project/component forward server-side on save, ignoring whatever is
+  // picked here - disable to avoid implying this editable for that line.
+  if(line?.purchase_requisition_line_id){
+    $project.prop('disabled', true);
+    $component.prop('disabled', true);
+  }
+
   recalcTotals();
 }
+
+$(document).on('select2:select select2:clear', '.project-select', function(){
+  $(this).closest('tr').find('.component-select').val(null).trigger('change');
+});
 
 function recalcTotals(){
   let subtotal = 0;
@@ -639,7 +674,9 @@ $('#savePoBtn').on('click', function(){
       other_charges_amount: $tr.find('.ln-othercharges').val() || null,
       lead_time_days: $tr.find('.ln-leadtime').val() || null,
       expected_delivery_date: $tr.find('.ln-expdelivery').val() || null,
-      remarks: $tr.find('.ln-remarks').val() || null
+      remarks: $tr.find('.ln-remarks').val() || null,
+      project_id: $tr.find('.project-select').val() || null,
+      project_component_id: $tr.find('.component-select').val() || null
     });
   });
 

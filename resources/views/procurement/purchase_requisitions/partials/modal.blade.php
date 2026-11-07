@@ -86,6 +86,27 @@
                 </button>
               </div>
 
+              <div class="card bg-light border-0 mb-3">
+                <div class="card-body py-2">
+                  <div class="row g-2 align-items-end">
+                    <div class="col-md-4">
+                      <label class="text-muted small mb-1">If this whole requisition is for one project...</label>
+                      <select class="form-control" id="bulk_project_id" style="width:100%"></select>
+                    </div>
+                    <div class="col-md-4">
+                      <label class="text-muted small mb-1">...and one component</label>
+                      <select class="form-control" id="bulk_project_component_id" style="width:100%"></select>
+                    </div>
+                    <div class="col-md-4">
+                      <button type="button" class="btn btn-outline-secondary btn-sm" id="applyProjectToAllBtn">
+                        <i class="fas fa-arrow-down"></i> Apply to all lines
+                      </button>
+                      <span class="text-muted small ms-1">Overwrites every line below</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div class="table-responsive requisition-lines-wrap">
                 <table class="table table-bordered align-middle mb-0 requisition-lines-table">
                   <thead class="bg-light">
@@ -100,6 +121,8 @@
                       <th class="col-taxrate text-end">Tax %</th>
                       <th class="col-taxamt text-end">Tax Amt</th>
                       <th class="col-total text-end">Line Total</th>
+                      <th class="col-project">Project</th>
+                      <th class="col-component">Component</th>
                       <th class="col-action"></th>
                     </tr>
                   </thead>

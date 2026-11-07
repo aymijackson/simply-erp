@@ -7,6 +7,8 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Modules\Projects\Models\Project;
+use Modules\Projects\Models\ProjectComponent;
 
 class PurchaseRequisitionController extends Controller
 {
@@ -159,6 +161,8 @@ class PurchaseRequisitionController extends Controller
             ->leftJoin('units as u', 'u.id', '=', 'l.unit_id')
             ->leftJoin('finance_tax_codes as tc', 'tc.id', '=', 'l.tax_code_id')
             ->leftJoin('product_variants as pv', 'pv.id', '=', 'l.product_variant_id')
+            ->leftJoin('projects as proj', 'proj.id', '=', 'l.project_id')
+            ->leftJoin('project_components as pc', 'pc.id', '=', 'l.project_component_id')
             ->where('l.purchase_requisition_id', $row->id)
             ->orderBy('l.id')
             ->get([
@@ -170,6 +174,8 @@ class PurchaseRequisitionController extends Controller
                 'tc.name as tax_code_name',
                 'tc.code as tax_code_code',
                 'pv.sku as variant_sku',
+                'proj.project_name as project_name',
+                'pc.name as component_name',
             ])
             ->map(function ($x) {
                 return [
@@ -189,6 +195,10 @@ class PurchaseRequisitionController extends Controller
                     'line_total'          => (float) $x->line_total,
                     'location_id'         => $x->location_id,
                     'store_id'            => $x->store_id,
+                    'project_id'          => $x->project_id,
+                    'project_label'       => $x->project_name,
+                    'project_component_id' => $x->project_component_id,
+                    'component_label'     => $x->component_name,
                     'memo'                => $x->memo,
                     'product_variant_id'  => $x->product_variant_id,
                     'variant_label'       => $x->variant_sku,
@@ -248,6 +258,8 @@ class PurchaseRequisitionController extends Controller
             ->leftJoin('units as u', 'u.id', '=', 'l.unit_id')
             ->leftJoin('finance_tax_codes as tc', 'tc.id', '=', 'l.tax_code_id')
             ->leftJoin('product_variants as pv', 'pv.id', '=', 'l.product_variant_id')
+            ->leftJoin('projects as proj', 'proj.id', '=', 'l.project_id')
+            ->leftJoin('project_components as pc', 'pc.id', '=', 'l.project_component_id')
             ->where('l.purchase_requisition_id', $row->id)
             ->orderBy('l.id')
             ->get([
@@ -259,6 +271,8 @@ class PurchaseRequisitionController extends Controller
                 'tc.name as tax_code_name',
                 'tc.code as tax_code_code',
                 'pv.sku as variant_sku',
+                'proj.project_name as project_name',
+                'pc.name as component_name',
             ]);
 
         $this->auditLog(
@@ -933,8 +947,31 @@ class PurchaseRequisitionController extends Controller
             'lines.*.tax_rate'            => ['nullable', 'numeric', 'min:0'],
             'lines.*.location_id'         => ['nullable', 'integer', 'exists:locations,id'],
             'lines.*.store_id'            => ['nullable', 'integer', 'exists:location_stores,id'],
+            'lines.*.project_id'           => ['nullable', 'integer'],
+            'lines.*.project_component_id' => ['nullable', 'integer', 'exists:project_components,id'],
             'lines.*.memo'                => ['nullable', 'string', 'max:255'],
         ])->validate();
+
+        if (!empty($v['lines'])) {
+            $visibleProjectIds = Project::visibleToCompanies(current_company_ids())->pluck('id')->all();
+
+            foreach ($v['lines'] as $i => $ln) {
+                if (!empty($ln['project_id']) && !in_array((int) $ln['project_id'], $visibleProjectIds, true)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        "lines.{$i}.project_id" => 'Selected project is not accessible.',
+                    ]);
+                }
+
+                if (!empty($ln['project_component_id'])) {
+                    $component = ProjectComponent::find((int) $ln['project_component_id']);
+                    if (!$component || (int) $component->project_id !== (int) ($ln['project_id'] ?? 0)) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            "lines.{$i}.project_component_id" => 'Selected component does not belong to the selected project.',
+                        ]);
+                    }
+                }
+            }
+        }
 
         if ($v['fulfillment_type'] === 'from_stock') {
             if (empty($v['from_store_id'])) {
@@ -995,6 +1032,8 @@ class PurchaseRequisitionController extends Controller
                 'line_total'           => $tot,
                 'location_id'          => !empty($ln['location_id']) ? (int) $ln['location_id'] : null,
                 'store_id'             => !empty($ln['store_id']) ? (int) $ln['store_id'] : null,
+                'project_id'           => !empty($ln['project_id']) ? (int) $ln['project_id'] : null,
+                'project_component_id' => !empty($ln['project_component_id']) ? (int) $ln['project_component_id'] : null,
                 'memo'                 => $ln['memo'] ?? null,
             ];
         }

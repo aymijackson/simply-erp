@@ -146,6 +146,8 @@
                   <th class="col-leadtime text-end">Lead Time</th>
                   <th class="col-expdelivery">Expected Delivery</th>
                   <th class="col-remarks">Remarks</th>
+                  <th class="col-project">Project</th>
+                  <th class="col-component">Component</th>
                   <th class="col-action text-center">X</th>
                 </tr>
               </thead>

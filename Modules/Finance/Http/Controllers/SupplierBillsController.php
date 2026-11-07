@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Modules\Finance\Services\ThreeWayMatchService;
+use Modules\Projects\Models\ProjectCost;
+use Modules\Projects\Services\ProjectCostRollupService;
 
 class SupplierBillsController extends BaseController
 {
@@ -403,7 +405,7 @@ class SupplierBillsController extends BaseController
         return response()->json($matchService->checkBill((int) $billId));
     }
 
-    public function post($billId, ThreeWayMatchService $matchService)
+    public function post($billId, ThreeWayMatchService $matchService, ProjectCostRollupService $rollup)
     {
         $bill = DB::table('finance_supplier_bills')
             ->whereIn('company_id', current_company_ids())
@@ -438,7 +440,7 @@ class SupplierBillsController extends BaseController
 
         $companyId = (int) $bill->company_id;
 
-        return DB::transaction(function () use ($companyId, $billId, $matchService) {
+        return DB::transaction(function () use ($companyId, $billId, $matchService, $rollup) {
             if (!class_exists(\Modules\Finance\Services\Posting\SupplierBillPostingService::class)) {
                 throw new \RuntimeException('SupplierBillPostingService not found. Please create posting service.');
             }
@@ -457,10 +459,71 @@ class SupplierBillsController extends BaseController
 
             $matchService->applyBilledQty((int) $billId);
 
+            $this->rollupProjectCosts((int) $billId, $companyId, $rollup);
+
             $this->audit('finance.supplier_bills', 'posted', "Supplier bill #{$billId} posted (JE #{$jeId}).", null, ['bill_id' => (int) $billId, 'journal_entry_id' => $jeId]);
 
             return response()->json(['message' => 'Bill posted.']);
         });
+    }
+
+    /**
+     * Mirrors each bill line whose PO line carries a project tag into the
+     * project cost ledger (same shape/trigger-point pattern as Stock Issue
+     * posting and Work Order completion - see StockIssueService) so
+     * procurement spend shows up in a project's actual_cost once it's
+     * actually recognized as a cost (bill posting), not just received.
+     */
+    private function rollupProjectCosts(int $billId, int $companyId, ProjectCostRollupService $rollup): void
+    {
+        $billNo = DB::table('finance_supplier_bills')->where('id', $billId)->value('bill_no');
+
+        $lines = DB::table('finance_supplier_bill_lines as bl')
+            ->join('proc_purchase_order_lines as pol', 'pol.id', '=', 'bl.purchase_order_line_id')
+            ->whereNotNull('bl.purchase_order_line_id')
+            ->whereNotNull('pol.project_id')
+            ->where('bl.bill_id', $billId)
+            ->get([
+                'bl.id',
+                'bl.description',
+                'bl.qty',
+                'bl.unit_cost',
+                'bl.line_total',
+                'pol.project_id',
+                'pol.project_component_id',
+            ]);
+
+        if ($lines->isEmpty()) {
+            return;
+        }
+
+        foreach ($lines as $line) {
+            ProjectCost::create([
+                'company_id'            => $companyId,
+                'project_id'            => $line->project_id,
+                'project_component_id'  => $line->project_component_id,
+                'cost_date'             => now(),
+                'cost_category'         => 'materials',
+                'source_type'           => 'supplier_bill_line',
+                'source_id'             => $line->id,
+                'reference_no'          => $billNo,
+                'description'           => $line->description,
+                'quantity'              => $line->qty,
+                'unit_cost'             => $line->unit_cost,
+                'amount'                => $line->line_total,
+                'status'                => 'posted',
+                'created_by'            => auth()->id(),
+                'updated_by'            => auth()->id(),
+            ]);
+        }
+
+        foreach ($lines->pluck('project_id')->unique() as $projectId) {
+            $rollup->syncProjectActualCost((int) $projectId);
+        }
+
+        foreach ($lines->pluck('project_component_id')->filter()->unique() as $componentId) {
+            $rollup->syncComponentActualCost((int) $componentId);
+        }
     }
 
     public function void($billId)

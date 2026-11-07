@@ -23,6 +23,8 @@ class PurchaseRequisitionLine extends Model
         'line_total',
         'location_id',
         'store_id',
+        'project_id',
+        'project_component_id',
         'memo',
     ];
 
@@ -42,5 +44,15 @@ class PurchaseRequisitionLine extends Model
     public function variant()
     {
         return $this->belongsTo(\Modules\Inventory\Models\Product\ProductVariant::class, 'product_variant_id');
+    }
+
+    public function project()
+    {
+        return $this->belongsTo(\Modules\Projects\Models\Project::class, 'project_id');
+    }
+
+    public function projectComponent()
+    {
+        return $this->belongsTo(\Modules\Projects\Models\ProjectComponent::class, 'project_component_id');
     }
 }

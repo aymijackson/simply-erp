@@ -14,7 +14,7 @@
   }
 
   .requisition-lines-table {
-    min-width: 1280px;
+    min-width: 1640px;
     table-layout: fixed;
   }
 
@@ -39,6 +39,8 @@
   .requisition-lines-table .col-taxrate     { min-width: 90px;  width: 90px; }
   .requisition-lines-table .col-taxamt      { min-width: 110px; width: 110px; }
   .requisition-lines-table .col-total       { min-width: 120px; width: 120px; }
+  .requisition-lines-table .col-project     { min-width: 180px; width: 180px; }
+  .requisition-lines-table .col-component   { min-width: 180px; width: 180px; }
   .requisition-lines-table .col-action      { min-width: 60px;  width: 60px; }
 
   .requisition-lines-table .text-end {
@@ -188,6 +190,8 @@ const taxCodesUrl  = "{{ route('admin.procurement.purchase_requisitions.lookups.
 const locationsUrl = "{{ route('admin.procurement.purchase_requisitions.lookups.locations') }}";
 const storesUrl    = "{{ route('admin.procurement.purchase_requisitions.lookups.stores') }}";
 const variantsUrl  = "{{ route('admin.procurement.purchase_requisitions.lookups.product_variants') }}";
+const projectsUrl   = "{{ route('admin.project_costs.lookups.projects') }}";
+const componentsUrl = "{{ route('admin.project_costs.lookups.components') }}";
 
 let DT = null;
 
@@ -302,6 +306,24 @@ function initVariantS2($el, $productSelect){
   });
 }
 
+function initComponentS2($el, $projectSelect){
+  $el.select2({
+    theme:'bootstrap-5',
+    width:'100%',
+    placeholder:'Component...',
+    allowClear:true,
+    dropdownParent: $('#reqModal'),
+    ajax:{
+      url: componentsUrl,
+      dataType:'json',
+      delay:200,
+      data: p => ({ q:p.term||'', project_id: $projectSelect.val() || '' }),
+      processResults:d=>d,
+      cache:true
+    }
+  });
+}
+
 function isFromStock(){
   return $('#fulfillment_type').val() === 'from_stock';
 }
@@ -334,6 +356,8 @@ function resetModal(){
   $('#department_id').val('');
   $('#fulfillment_type').val('from_supplier');
   setS2Value($('#from_store_id'), null);
+  setS2Value($('#bulk_project_id'), null);
+  setS2Value($('#bulk_project_component_id'), null);
   $('#linesTbody').html('');
   toggleFulfillmentUI();
   addLine();
@@ -375,6 +399,12 @@ function addLine(line=null){
       <td class="col-total">
         <input type="number" step="0.01" class="form-control text-end ln-total" value="${line?.line_total ?? 0}" readonly>
       </td>
+      <td class="col-project">
+        <select class="form-control project-select" name="lines[${idx}][project_id]"></select>
+      </td>
+      <td class="col-component">
+        <select class="form-control component-select" name="lines[${idx}][project_component_id]"></select>
+      </td>
       <td class="col-action text-center">
         <button type="button" class="btn btn-outline-danger btn-sm btn-del-line">
           <i class="fas fa-times"></i>
@@ -414,12 +444,28 @@ function addLine(line=null){
     });
   }
 
+  const $project = tr.find('.project-select');
+  initS2($project, projectsUrl, 'Project...');
+  if(line?.project_id && line?.project_label){
+    setS2Value($project, line.project_id, line.project_label);
+  }
+
+  const $component = tr.find('.component-select');
+  initComponentS2($component, $project);
+  if(line?.project_component_id && line?.component_label){
+    setS2Value($component, line.project_component_id, line.component_label);
+  }
+
   if (isFromStock()) {
     tr.find('.col-variant').removeClass('d-none');
   }
 
   recalcTotals();
 }
+
+$(document).on('select2:select select2:clear', '.project-select', function(){
+  $(this).closest('tr').find('.component-select').val(null).trigger('change');
+});
 
 $(document).on('select2:select select2:clear', '.product-select', function(){
   $(this).closest('tr').find('.variant-select').val(null).trigger('change');
@@ -484,6 +530,27 @@ $(document).on('click', '.btn-del-line', function(){
 
 $('#addLineBtn').on('click', ()=> addLine());
 
+$(document).on('select2:select select2:clear', '#bulk_project_id', function(){
+  setS2Value($('#bulk_project_component_id'), null);
+});
+
+$('#applyProjectToAllBtn').on('click', function(){
+  const projectId = $('#bulk_project_id').val();
+  const projectText = $('#bulk_project_id').select2('data')?.[0]?.text || null;
+  const componentId = $('#bulk_project_component_id').val();
+  const componentText = $('#bulk_project_component_id').select2('data')?.[0]?.text || null;
+
+  if(!projectId){
+    return toastErr('Pick a project first.');
+  }
+
+  $('#linesTbody tr').each(function(){
+    const $tr = $(this);
+    setS2Value($tr.find('.project-select'), projectId, projectText);
+    setS2Value($tr.find('.component-select'), componentId || null, componentText);
+  });
+});
+
 $('#createBtn').on('click', function(){
   resetModal();
   $('#reqModalTitle').text('New Purchase Requisition');
@@ -518,6 +585,8 @@ $('#saveReqBtn').on('click', function(){
       estimated_unit_cost: $tr.find('.ln-unitcost').val(),
       tax_code_id: $tr.find('.taxcode-select').val() || null,
       tax_rate: $tr.find('.ln-taxrate').val() || null,
+      project_id: $tr.find('.project-select').val() || null,
+      project_component_id: $tr.find('.component-select').val() || null,
       memo: null
     });
   });
@@ -719,6 +788,8 @@ $(document).on('click', '.btn-view-req', function(){
 $(function(){
   initDT();
   initS2($('#from_store_id'), storesUrl, 'Source store...');
+  initS2($('#bulk_project_id'), projectsUrl, 'Project...');
+  initComponentS2($('#bulk_project_component_id'), $('#bulk_project_id'));
 });
 </script>
 @endpush

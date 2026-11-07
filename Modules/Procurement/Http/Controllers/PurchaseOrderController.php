@@ -8,6 +8,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Modules\Procurement\Services\BudgetService;
+use Modules\Projects\Models\Project;
+use Modules\Projects\Models\ProjectComponent;
 
 class PurchaseOrderController extends Controller
 {
@@ -240,6 +242,8 @@ class PurchaseOrderController extends Controller
             ->leftJoin('products as p', 'p.id', '=', 'l.product_id')
             ->leftJoin('units as u', 'u.id', '=', 'l.unit_id')
             ->leftJoin('finance_tax_codes as tc', 'tc.id', '=', 'l.tax_code_id')
+            ->leftJoin('projects as proj', 'proj.id', '=', 'l.project_id')
+            ->leftJoin('project_components as pc', 'pc.id', '=', 'l.project_component_id')
             ->where('l.purchase_order_id', $row->id)
             ->orderBy('l.id')
             ->get([
@@ -250,6 +254,8 @@ class PurchaseOrderController extends Controller
                 'u.symbol as unit_symbol',
                 'tc.name as tax_code_name',
                 'tc.code as tax_code_code',
+                'proj.project_name as project_name',
+                'pc.name as component_name',
             ])
             ->map(function ($x) {
                 return [
@@ -264,6 +270,10 @@ class PurchaseOrderController extends Controller
                     'unit_label' => $x->unit_id ? trim(($x->unit_name ?? '').($x->unit_symbol ? ' ('.$x->unit_symbol.')' : '')) : null,
                     'location_id' => $x->location_id,
                     'store_id' => $x->store_id,
+                    'project_id' => $x->project_id,
+                    'project_label' => $x->project_name,
+                    'project_component_id' => $x->project_component_id,
+                    'component_label' => $x->component_name,
                     'qty' => (float)$x->qty,
                     'unit_price' => (float)$x->unit_price,
                     'discount_percent' => $x->discount_percent !== null ? (float)$x->discount_percent : null,
@@ -365,6 +375,8 @@ class PurchaseOrderController extends Controller
             ->leftJoin('products as p', 'p.id', '=', 'l.product_id')
             ->leftJoin('units as u', 'u.id', '=', 'l.unit_id')
             ->leftJoin('finance_tax_codes as tc', 'tc.id', '=', 'l.tax_code_id')
+            ->leftJoin('projects as proj', 'proj.id', '=', 'l.project_id')
+            ->leftJoin('project_components as pc', 'pc.id', '=', 'l.project_component_id')
             ->where('l.purchase_order_id', $row->id)
             ->orderBy('l.id')
             ->get([
@@ -375,6 +387,8 @@ class PurchaseOrderController extends Controller
                 'u.symbol as unit_symbol',
                 'tc.name as tax_code_name',
                 'tc.code as tax_code_code',
+                'proj.project_name as project_name',
+                'pc.name as component_name',
             ]);
 
         return response()->json([
@@ -993,6 +1007,8 @@ class PurchaseOrderController extends Controller
             'lines.*.unit_id' => ['nullable', 'integer'],
             'lines.*.location_id' => ['nullable', 'integer'],
             'lines.*.store_id' => ['nullable', 'integer'],
+            'lines.*.project_id' => ['nullable', 'integer'],
+            'lines.*.project_component_id' => ['nullable', 'integer', 'exists:project_components,id'],
             'lines.*.qty' => ['required', 'numeric', 'min:0.0001'],
             'lines.*.unit_price' => ['required', 'numeric', 'min:0'],
             'lines.*.discount_percent' => ['nullable', 'numeric', 'min:0'],
@@ -1004,6 +1020,34 @@ class PurchaseOrderController extends Controller
             'lines.*.expected_delivery_date' => ['nullable', 'date'],
             'lines.*.remarks' => ['nullable', 'string', 'max:255'],
         ])->validate();
+
+        if (!empty($v['lines'])) {
+            $visibleProjectIds = Project::visibleToCompanies(current_company_ids())->pluck('id')->all();
+
+            foreach ($v['lines'] as $i => $ln) {
+                // Lines carried forward from a requisition line get their project
+                // tag looked up server-side below, so client-submitted project
+                // fields on those lines are ignored - no need to validate them here.
+                if (!empty($ln['purchase_requisition_line_id'])) {
+                    continue;
+                }
+
+                if (!empty($ln['project_id']) && !in_array((int) $ln['project_id'], $visibleProjectIds, true)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        "lines.{$i}.project_id" => 'Selected project is not accessible.',
+                    ]);
+                }
+
+                if (!empty($ln['project_component_id'])) {
+                    $component = ProjectComponent::find((int) $ln['project_component_id']);
+                    if (!$component || (int) $component->project_id !== (int) ($ln['project_id'] ?? 0)) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            "lines.{$i}.project_component_id" => 'Selected component does not belong to the selected project.',
+                        ]);
+                    }
+                }
+            }
+        }
 
         $header = [
             'purchase_requisition_id' => !empty($v['purchase_requisition_id']) ? (int)$v['purchase_requisition_id'] : null,
@@ -1047,6 +1091,21 @@ class PurchaseOrderController extends Controller
                 $taxRateId = $taxCode?->rate_id;
             }
 
+            // Project tag: lines generated from a requisition line always carry
+            // that line's own project/component forward (server-authoritative,
+            // ignoring any client-submitted value for these two fields on that
+            // line); ad-hoc lines take the manually-picked project/component.
+            if (!empty($ln['purchase_requisition_line_id'])) {
+                $reqLine = DB::table('proc_purchase_requisition_lines')
+                    ->where('id', (int) $ln['purchase_requisition_line_id'])
+                    ->first(['project_id', 'project_component_id']);
+                $projectId = $reqLine->project_id ?? null;
+                $projectComponentId = $reqLine->project_component_id ?? null;
+            } else {
+                $projectId = !empty($ln['project_id']) ? (int) $ln['project_id'] : null;
+                $projectComponentId = !empty($ln['project_component_id']) ? (int) $ln['project_component_id'] : null;
+            }
+
             $lines[] = [
                 'purchase_requisition_line_id' => !empty($ln['purchase_requisition_line_id']) ? (int)$ln['purchase_requisition_line_id'] : null,
                 'rfq_line_id' => !empty($ln['rfq_line_id']) ? (int)$ln['rfq_line_id'] : null,
@@ -1057,6 +1116,8 @@ class PurchaseOrderController extends Controller
                 'unit_id' => !empty($ln['unit_id']) ? (int)$ln['unit_id'] : null,
                 'location_id' => !empty($ln['location_id']) ? (int)$ln['location_id'] : null,
                 'store_id' => !empty($ln['store_id']) ? (int)$ln['store_id'] : null,
+                'project_id' => $projectId,
+                'project_component_id' => $projectComponentId,
                 'qty' => $qty,
                 'unit_price' => $unitPrice,
                 'discount_percent' => $discountPercent > 0 ? $discountPercent : null,

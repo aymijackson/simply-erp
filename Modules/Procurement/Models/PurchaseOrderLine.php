@@ -25,6 +25,8 @@ class PurchaseOrderLine extends Model
         'unit_id',
         'location_id',
         'store_id',
+        'project_id',
+        'project_component_id',
         'qty',
         'unit_price',
         'discount_percent',
@@ -109,6 +111,16 @@ class PurchaseOrderLine extends Model
     public function store()
     {
         return $this->belongsTo(\App\Models\LocationStore::class, 'store_id');
+    }
+
+    public function project()
+    {
+        return $this->belongsTo(\Modules\Projects\Models\Project::class, 'project_id');
+    }
+
+    public function projectComponent()
+    {
+        return $this->belongsTo(\Modules\Projects\Models\ProjectComponent::class, 'project_component_id');
     }
 
     public function taxCode()
