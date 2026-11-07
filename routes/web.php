@@ -3926,6 +3926,8 @@ Route::prefix('products')
         */
         Route::get('/details/{id}', [ProductController::class, 'details'])->name('details')
             ->middleware('permission:inventory.products.view');
+        Route::get('/qr-labels', [ProductController::class, 'qrLabels'])->name('qr_labels')
+            ->middleware('permission:inventory.products.view');
         Route::get('/{id}', [ProductController::class, 'show'])->name('show')
             ->middleware('permission:inventory.products.view');
 

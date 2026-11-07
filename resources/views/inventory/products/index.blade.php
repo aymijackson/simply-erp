@@ -106,6 +106,9 @@
             <button class="btn btn-danger d-none" id="bulkDeleteBtn">
                 <i class="fas fa-trash-alt me-1"></i> Delete Selected
             </button>
+            <button class="btn btn-outline-dark d-none" id="printQrBtn">
+                <i class="fas fa-qrcode me-1"></i> Print QR Labels
+            </button>
             <button class="btn btn-primary" id="addProductBtn">
                 <i class="fas fa-plus me-1"></i> Add Product
             </button>
@@ -380,7 +383,18 @@ $(function () {
     function updateBulkDeleteVisibility() {
         const anyChecked = $('#productTable tbody .row-checkbox:checked').length > 0;
         $('#bulkDeleteBtn').toggleClass('d-none', !anyChecked);
+        $('#printQrBtn').toggleClass('d-none', !anyChecked);
     }
+
+    $('#printQrBtn').on('click', function () {
+        const ids = $('#productTable tbody .row-checkbox:checked').map(function () {
+            return $(this).val();
+        }).get();
+
+        if (!ids.length) return;
+
+        window.open(`{{ route('admin.inventory.products.qr_labels') }}?ids=${ids.join(',')}`, '_blank');
+    });
 
     function parseError(xhr, fallback = 'Something went wrong.') {
         if (xhr.responseJSON?.errors) {

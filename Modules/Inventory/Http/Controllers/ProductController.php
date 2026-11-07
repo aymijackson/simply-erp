@@ -1724,6 +1724,27 @@ private function qrDataUri(string $url): string
     return 'data:image/svg+xml;base64,' . base64_encode($svg);
 }
 
+/**
+ * Printable sheet of QR labels for several products at once (selected via
+ * checkboxes on the Products list) - same QR/link as the single-product
+ * details page, just laid out as a grid meant for Ctrl+P rather than
+ * requiring opening each product individually.
+ */
+public function qrLabels(Request $request)
+{
+    $ids = array_filter(array_map('intval', explode(',', (string) $request->get('ids', ''))));
+    abort_if(empty($ids), 422, 'No products selected.');
+
+    $products = Product::whereIn('id', $ids)->orderBy('product_name')->get(['id', 'product_code', 'product_name']);
+
+    $labels = $products->map(fn ($p) => [
+        'product' => $p,
+        'qr' => $this->qrDataUri(route('admin.inventory.products.details', $p->id)),
+    ]);
+
+    return view('inventory.products.qr_labels', compact('labels'));
+}
+
     public function variantsByProductPage($productId)
     {
         $product = Product::with([
