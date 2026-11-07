@@ -485,20 +485,21 @@ $(document).on('select2:select select2:clear', '.product-select', function(){
 $(document).on('select2:select', '.product-select', function(e){
   const data = e.params.data || {};
   const $tr = $(this).closest('tr');
-  const $unitCost = $tr.find('.ln-unitcost');
-  const $unit = $tr.find('.unit-select');
 
-  // Only default it on a fresh/zero line - don't clobber a cost the user
-  // already typed in (e.g. re-picking a product on an existing line).
-  const current = parseFloat($unitCost.val() || '0');
-  if ((!current || current === 0) && data.average_cost) {
-    $unitCost.val(Number(data.average_cost).toFixed(2));
+  // A real pick from the AJAX dropdown always carries an average_cost/
+  // unit_id key (even when the product's value is 0/null) - the synthetic
+  // select2:select that setS2Value() fires when loading a saved line for
+  // edit does NOT carry these keys, so this only ever reacts to an actual
+  // product choice, never to the initial load. Within that, always apply
+  // the new product's defaults: changing the product should refresh the
+  // cost/unit to match it, not leave the previous product's values behind.
+  if ('average_cost' in data) {
+    $tr.find('.ln-unitcost').val(Number(data.average_cost || 0).toFixed(2));
     recalcTotals();
   }
 
-  // Same deal for the unit - only default it when nothing is picked yet.
-  if (!$unit.val() && data.unit_id) {
-    setS2Value($unit, data.unit_id, data.unit_label);
+  if ('unit_id' in data) {
+    setS2Value($tr.find('.unit-select'), data.unit_id, data.unit_label);
   }
 });
 
