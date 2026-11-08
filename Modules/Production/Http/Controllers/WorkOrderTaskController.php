@@ -18,9 +18,14 @@ use Modules\Production\Models\{
 };
 use Modules\HRM\Models\Employee;
 use Modules\Production\Services\WorkOrderLabourCostingService;
+use Modules\Production\Services\WorkOrderTaskMirrorService;
 
 class WorkOrderTaskController extends BaseController
 {
+    public function __construct(private WorkOrderTaskMirrorService $mirror)
+    {
+    }
+
     public function workOrderTasksSelect2(WorkOrder $work_order, Request $r)
     {
         abort_unless(in_array((int) $work_order->company_id, current_company_ids(), true), 404);
@@ -215,6 +220,8 @@ HTML;
                 meta: ['id' => $task->id, 'work_order_id' => $task->work_order_id],
             );
 
+            $this->mirror->sync($task);
+
             return response()->json(['success'=>true,'message'=>'Task created','id'=>$task->id]);
         });
     }
@@ -281,6 +288,8 @@ HTML;
                 meta: ['id' => $task->id],
             );
 
+            $this->mirror->sync($task);
+
             return response()->json(['success'=>true,'message'=>'Task updated']);
         });
     }
@@ -293,6 +302,7 @@ HTML;
         $id = $task->id;
         $title = $task->title;
         $task->delete();
+        $this->mirror->delete($id);
 
         $this->audit(
             module: 'production.work_order_tasks',
@@ -339,6 +349,8 @@ HTML;
             meta: ['id' => $task->id, 'employee_id' => $data['employee_id']],
         );
 
+        $this->mirror->sync($task);
+
         return response()->json(['success'=>true,'message'=>'Timer started']);
     }
 
@@ -375,6 +387,8 @@ HTML;
             meta: ['id' => $task->id, 'employee_id' => $data['employee_id'], 'minutes' => $log->minutes],
         );
 
+        $this->mirror->sync($task);
+
         return response()->json(['success'=>true,'message'=>'Timer stopped']);
     }
 
@@ -398,6 +412,8 @@ HTML;
             subject: $task,
             meta: ['id' => $task->id],
         );
+
+        $this->mirror->sync($task);
 
         return response()->json(['success'=>true,'message'=>'Task completed']);
     }
