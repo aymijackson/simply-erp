@@ -17,11 +17,11 @@ class CooDashboardController extends Controller
         $companyId = auth()->user()->company_id ?? 1;
 
         $kpis = [
-            'open_requisitions'          => $this->countByStatuses('purchase_requisitions', $companyId, ['open', 'pending']),
-            'pending_supplier_quotes'    => $this->countByStatuses('supplier_quotations', $companyId, ['pending']),
-            'open_purchase_orders'       => $this->countByStatuses('purchase_orders', $companyId, ['open', 'approved', 'partial']),
-            'goods_receipts_pending'     => $this->countByStatuses('goods_receipts', $companyId, ['pending', 'draft'], 'status'),
-            'grn_pending_billing'        => $this->countByStatuses('goods_receipts', $companyId, ['pending', 'unbilled'], 'billing_status'),
+            'open_requisitions'          => $this->countByStatuses('proc_purchase_requisitions', $companyId, ['draft', 'submitted']),
+            'pending_supplier_quotes'    => $this->countByStatuses('proc_supplier_quotations', $companyId, ['submitted', 'reviewed']),
+            'open_purchase_orders'       => $this->countByStatuses('proc_purchase_orders', $companyId, ['draft', 'approved', 'issued', 'partially_rcv']),
+            'goods_receipts_pending'     => $this->countByStatuses('proc_goods_receipts', $companyId, ['draft'], 'status'),
+            'grn_pending_billing'        => $this->countPendingBillingPurchaseOrders($companyId),
             'active_projects'            => $this->countByStatuses('projects', $companyId, ['active', 'open', 'in_progress']),
             'projects_over_budget'       => $this->getProjectsOverBudgetCount($companyId),
             'billable_hours_month'       => $this->getBillableHoursThisMonth($companyId),
@@ -47,8 +47,8 @@ class CooDashboardController extends Controller
         ];
 
         $recentActivities = [
-            'purchase_orders' => $this->getRecentRows('purchase_orders', $companyId, 5),
-            'goods_receipts'  => $this->getRecentRows('goods_receipts', $companyId, 5),
+            'purchase_orders' => $this->getRecentRows('proc_purchase_orders', $companyId, 5),
+            'goods_receipts'  => $this->getRecentRows('proc_goods_receipts', $companyId, 5),
             'project_tasks'   => $this->hasTable('tasks') ? $this->baseQuery('tasks', $companyId)->whereNotNull('project_id')->orderByDesc('id')->limit(5)->get() : collect(),
             'timesheets'      => $this->getRecentRows('project_timesheets', $companyId, 5),
             'tickets'         => $this->getRecentRows('support_tickets', $companyId, 5),
@@ -208,13 +208,42 @@ class CooDashboardController extends Controller
         return [
             'labels' => ['Requisitions', 'Quotations', 'Purchase Orders', 'Goods Receipts', 'Pending Billing'],
             'values' => [
-                $this->countByStatuses('purchase_requisitions', $companyId, ['open', 'pending']),
-                $this->countByStatuses('supplier_quotations', $companyId, ['pending']),
-                $this->countByStatuses('purchase_orders', $companyId, ['open', 'approved', 'partial']),
-                $this->countByStatuses('goods_receipts', $companyId, ['received', 'partial', 'posted']),
-                $this->countByStatuses('goods_receipts', $companyId, ['pending', 'unbilled'], 'billing_status'),
+                $this->countByStatuses('proc_purchase_requisitions', $companyId, ['draft', 'submitted']),
+                $this->countByStatuses('proc_supplier_quotations', $companyId, ['submitted', 'reviewed']),
+                $this->countByStatuses('proc_purchase_orders', $companyId, ['draft', 'approved', 'issued', 'partially_rcv']),
+                $this->countByStatuses('proc_goods_receipts', $companyId, ['posted']),
+                $this->countPendingBillingPurchaseOrders($companyId),
             ],
         ];
+    }
+
+    /**
+     * "Pending billing" lives on the PO itself (billed_amount vs
+     * received_amount), not a goods_receipts.billing_status column that
+     * never existed on the current proc_goods_receipts table - the same
+     * received-but-not-yet-billed signal the 3-way-match billing flow
+     * already tracks.
+     */
+    protected function countPendingBillingPurchaseOrders(int $companyId): int
+    {
+        if (!$this->hasTable('proc_purchase_orders')
+            || !$this->hasColumn('proc_purchase_orders', 'received_amount')
+            || !$this->hasColumn('proc_purchase_orders', 'billed_amount')) {
+            return 0;
+        }
+
+        $q = DB::table('proc_purchase_orders')
+            ->where('received_amount', '>', 0)
+            ->whereColumn('billed_amount', '<', 'received_amount');
+
+        if ($this->hasColumn('proc_purchase_orders', 'company_id')) {
+            $q->where('company_id', $companyId);
+        }
+        if ($this->hasColumn('proc_purchase_orders', 'deleted_at')) {
+            $q->whereNull('deleted_at');
+        }
+
+        return (int) $q->count();
     }
 
     protected function getProjectExecutionSummary(int $companyId): array
@@ -368,14 +397,14 @@ class CooDashboardController extends Controller
 
     protected function getPendingGoodsReceipts(int $companyId)
     {
-        if (!$this->hasTable('goods_receipts')) {
+        if (!$this->hasTable('proc_goods_receipts')) {
             return collect();
         }
 
-        $q = $this->baseQuery('goods_receipts', $companyId);
+        $q = $this->baseQuery('proc_goods_receipts', $companyId);
 
-        if ($this->hasColumn('goods_receipts', 'status')) {
-            $q->whereIn('status', ['pending', 'draft', 'partial']);
+        if ($this->hasColumn('proc_goods_receipts', 'status')) {
+            $q->whereIn('status', ['draft']);
         }
 
         return $q->limit(5)->get();

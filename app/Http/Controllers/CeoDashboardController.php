@@ -227,9 +227,14 @@ class CeoDashboardController extends Controller
         $count = 0;
 
         foreach ([
-            ['purchase_requisitions', ['open', 'pending']],
-            ['supplier_quotations', ['pending']],
-            ['purchase_orders', ['open', 'approved', 'partial']],
+            // purchase_requisitions/purchase_orders/supplier_quotations were
+            // the pre-Procurement-rebuild table names - renamed to these
+            // proc_* ones, with a different status vocabulary per module
+            // (confirmed against each controller's actual status writes),
+            // which this silently stopped counting at all until fixed.
+            ['proc_purchase_requisitions', ['draft', 'submitted']],
+            ['proc_supplier_quotations', ['submitted', 'reviewed']],
+            ['proc_purchase_orders', ['draft', 'approved', 'issued', 'partially_rcv']],
         ] as [$table, $statuses]) {
             if (!$this->hasTable($table)) continue;
 
@@ -384,35 +389,43 @@ class CeoDashboardController extends Controller
             'goods_receipts_pending_billing' => 0,
         ];
 
-        if ($this->hasTable('purchase_requisitions')) {
-            $q = DB::table('purchase_requisitions');
-            if ($this->hasColumn('purchase_requisitions', 'company_id')) $q->where('company_id', $companyId);
-            if ($this->hasColumn('purchase_requisitions', 'deleted_at')) $q->whereNull('deleted_at');
-            if ($this->hasColumn('purchase_requisitions', 'status')) $q->whereIn('status', ['open', 'pending']);
+        if ($this->hasTable('proc_purchase_requisitions')) {
+            $q = DB::table('proc_purchase_requisitions');
+            if ($this->hasColumn('proc_purchase_requisitions', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('proc_purchase_requisitions', 'deleted_at')) $q->whereNull('deleted_at');
+            if ($this->hasColumn('proc_purchase_requisitions', 'status')) $q->whereIn('status', ['draft', 'submitted']);
             $summary['rfqs'] = (int) $q->count();
         }
 
-        if ($this->hasTable('supplier_quotations')) {
-            $q = DB::table('supplier_quotations');
-            if ($this->hasColumn('supplier_quotations', 'company_id')) $q->where('company_id', $companyId);
-            if ($this->hasColumn('supplier_quotations', 'deleted_at')) $q->whereNull('deleted_at');
-            if ($this->hasColumn('supplier_quotations', 'status')) $q->whereIn('status', ['pending']);
+        if ($this->hasTable('proc_supplier_quotations')) {
+            $q = DB::table('proc_supplier_quotations');
+            if ($this->hasColumn('proc_supplier_quotations', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('proc_supplier_quotations', 'deleted_at')) $q->whereNull('deleted_at');
+            if ($this->hasColumn('proc_supplier_quotations', 'status')) $q->whereIn('status', ['submitted', 'reviewed']);
             $summary['supplier_quotes'] = (int) $q->count();
         }
 
-        if ($this->hasTable('purchase_orders')) {
-            $q = DB::table('purchase_orders');
-            if ($this->hasColumn('purchase_orders', 'company_id')) $q->where('company_id', $companyId);
-            if ($this->hasColumn('purchase_orders', 'deleted_at')) $q->whereNull('deleted_at');
-            if ($this->hasColumn('purchase_orders', 'status')) $q->whereIn('status', ['open', 'approved', 'partial']);
+        if ($this->hasTable('proc_purchase_orders')) {
+            $q = DB::table('proc_purchase_orders');
+            if ($this->hasColumn('proc_purchase_orders', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('proc_purchase_orders', 'deleted_at')) $q->whereNull('deleted_at');
+            if ($this->hasColumn('proc_purchase_orders', 'status')) $q->whereIn('status', ['draft', 'approved', 'issued', 'partially_rcv']);
             $summary['purchase_orders'] = (int) $q->count();
         }
 
-        if ($this->hasTable('goods_receipts')) {
-            $q = DB::table('goods_receipts');
-            if ($this->hasColumn('goods_receipts', 'company_id')) $q->where('company_id', $companyId);
-            if ($this->hasColumn('goods_receipts', 'deleted_at')) $q->whereNull('deleted_at');
-            if ($this->hasColumn('goods_receipts', 'billing_status')) $q->whereIn('billing_status', ['pending', 'unbilled']);
+        // "Pending billing" now lives on the PO itself (billed_amount vs
+        // received_amount), not a goods_receipts.billing_status column that
+        // never existed on the current proc_goods_receipts table - this is
+        // the same received-but-not-yet-billed signal the 3-way-match
+        // billing flow already tracks.
+        if ($this->hasTable('proc_purchase_orders')
+            && $this->hasColumn('proc_purchase_orders', 'received_amount')
+            && $this->hasColumn('proc_purchase_orders', 'billed_amount')) {
+            $q = DB::table('proc_purchase_orders')
+                ->where('received_amount', '>', 0)
+                ->whereColumn('billed_amount', '<', 'received_amount');
+            if ($this->hasColumn('proc_purchase_orders', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('proc_purchase_orders', 'deleted_at')) $q->whereNull('deleted_at');
             $summary['goods_receipts_pending_billing'] = (int) $q->count();
         }
 
