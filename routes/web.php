@@ -242,7 +242,10 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::post('/conversations/group', [ChatController::class, 'startGroup'])->name('conversations.group');
         Route::get('/conversations/{conversation}/messages', [ChatController::class, 'messages'])->name('messages.index');
         Route::post('/conversations/{conversation}/messages', [ChatController::class, 'store'])->name('messages.store');
+        Route::put('/conversations/{conversation}/messages/{message}', [ChatController::class, 'updateMessage'])->name('messages.update');
+        Route::delete('/conversations/{conversation}/messages/{message}', [ChatController::class, 'destroyMessage'])->name('messages.destroy');
         Route::post('/conversations/{conversation}/read', [ChatController::class, 'markRead'])->name('conversations.read');
+        Route::post('/conversations/{conversation}/typing', [ChatController::class, 'typing'])->name('conversations.typing');
         Route::get('/users/select2', [ChatController::class, 'usersSelect2'])->name('users.select2');
     });
 

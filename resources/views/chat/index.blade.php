@@ -11,10 +11,19 @@
   .chat-conv-item .conv-name { font-weight: 600; }
   .chat-conv-item .conv-preview { font-size: .8rem; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
   .chat-messages { overflow-y: auto; flex: 1 1 auto; background: #f8f9fc; }
-  .chat-bubble { max-width: 70%; padding: .5rem .75rem; border-radius: .75rem; margin-bottom: .5rem; }
-  .chat-bubble.mine { background: #2e5339; color: #fff; margin-left: auto; }
+  .chat-bubble-row { display:flex; align-items:flex-end; gap:.35rem; margin-bottom: .5rem; }
+  .chat-bubble-row.mine { justify-content: flex-end; }
+  .chat-bubble { max-width: 70%; padding: .5rem .75rem; border-radius: .75rem; }
+  .chat-bubble.mine { background: #2e5339; color: #fff; }
   .chat-bubble.theirs { background: #fff; border: 1px solid #e3e6f0; }
+  .chat-bubble.deleted { opacity: .6; font-style: italic; }
   .chat-bubble .meta { font-size: .7rem; opacity: .7; margin-top: .15rem; }
+  .chat-bubble-actions { opacity: 0; transition: opacity .1s; display:flex; gap:.25rem; }
+  .chat-bubble-row:hover .chat-bubble-actions { opacity: 1; }
+  .chat-bubble-actions button { border:none; background:none; color:#888; font-size:.75rem; cursor:pointer; padding:.1rem .25rem; }
+  .chat-bubble-actions button:hover { color:#333; }
+  .chat-typing-indicator { font-size: .8rem; color: #888; font-style: italic; padding: .25rem .75rem; min-height: 1.5rem; }
+  .chat-seen-label { font-size: .7rem; color: #888; text-align: right; padding: 0 .75rem .5rem; }
   .chat-empty-state { display:flex; align-items:center; justify-content:center; height:100%; color:#999; }
 </style>
 @endpush
@@ -41,6 +50,8 @@
         <div class="d-flex flex-column flex-grow-1">
           <div id="chatHeader" class="p-3 border-bottom fw-bold d-none"></div>
           <div id="chatMessages" class="chat-messages p-3 d-none"></div>
+          <div id="chatSeenLabel" class="chat-seen-label d-none"></div>
+          <div id="chatTypingIndicator" class="chat-typing-indicator d-none"></div>
           <div id="chatEmptyState" class="chat-empty-state flex-grow-1">Select a conversation, or start a new one</div>
           <div id="chatInputRow" class="p-2 border-top d-none">
             <form id="chatSendForm" class="d-flex gap-2">
@@ -109,12 +120,18 @@
     messages: id => @json(route('admin.chat.messages.index', ['conversation' => '__ID__'])).replace('__ID__', id),
     send: id => @json(route('admin.chat.messages.store', ['conversation' => '__ID__'])).replace('__ID__', id),
     read: id => @json(route('admin.chat.conversations.read', ['conversation' => '__ID__'])).replace('__ID__', id),
+    typing: id => @json(route('admin.chat.conversations.typing', ['conversation' => '__ID__'])).replace('__ID__', id),
+    updateMsg: (cid, mid) => @json(route('admin.chat.messages.update', ['conversation' => '__CID__', 'message' => '__MID__'])).replace('__CID__', cid).replace('__MID__', mid),
+    destroyMsg: (cid, mid) => @json(route('admin.chat.messages.destroy', ['conversation' => '__CID__', 'message' => '__MID__'])).replace('__CID__', cid).replace('__MID__', mid),
   };
 
   let activeConversationId = null;
+  let activeConversationType = 'direct';
   let lastMessageId = 0;
+  let lastMineId = 0;
   let convPollTimer = null;
   let msgPollTimer = null;
+  let lastTypingPingAt = 0;
 
   function escapeHtml(s) {
     return $('<div>').text(s ?? '').html();
@@ -137,7 +154,7 @@
       const unreadBadge = c.unread_count > 0 ? `<span class="badge bg-danger rounded-pill ms-1">${c.unread_count}</span>` : '';
       const icon = c.type === 'group' ? '<i class="fas fa-users me-1 text-muted"></i>' : '<i class="fas fa-user me-1 text-muted"></i>';
       $list.append(`
-        <div class="chat-conv-item p-2 px-3 ${active}" data-id="${c.id}">
+        <div class="chat-conv-item p-2 px-3 ${active}" data-id="${c.id}" data-type="${c.type}">
           <div class="d-flex justify-content-between align-items-start">
             <div class="conv-name">${icon}${escapeHtml(c.name)}</div>
             ${unreadBadge}
@@ -152,22 +169,72 @@
     $.get(URLS.conversations).done(res => renderConvList(res.conversations || []));
   }
 
+  function bubbleInnerHtml(m) {
+    const who = m.is_mine ? '' : `<div class="small fw-bold">${escapeHtml(m.sender_name)}</div>`;
+    if (m.is_deleted) {
+      return `${who}<div class="chat-bubble-body">This message was deleted</div><div class="meta">${timeLabel(m.created_at)}</div>`;
+    }
+    const editedTag = m.edited_at ? ' <span class="meta">(edited)</span>' : '';
+    return `${who}<div class="chat-bubble-body">${escapeHtml(m.body)}</div><div class="meta">${timeLabel(m.created_at)}${editedTag}</div>`;
+  }
+
   function appendMessage(m) {
     const side = m.is_mine ? 'mine' : 'theirs';
-    const who = m.is_mine ? '' : `<div class="small fw-bold">${escapeHtml(m.sender_name)}</div>`;
+    const deletedClass = m.is_deleted ? ' deleted' : '';
+    const actions = (m.is_mine && !m.is_deleted) ? `
+      <div class="chat-bubble-actions">
+        <button type="button" class="msg-edit-btn" title="Edit"><i class="fas fa-pen"></i></button>
+        <button type="button" class="msg-delete-btn" title="Delete"><i class="fas fa-trash"></i></button>
+      </div>` : '';
+
     $('#chatMessages').append(`
-      <div class="chat-bubble ${side}">
-        ${who}
-        <div>${escapeHtml(m.body)}</div>
-        <div class="meta">${timeLabel(m.created_at)}</div>
+      <div class="chat-bubble-row ${side}" data-msg-id="${m.id}" data-created-at="${m.created_at}">
+        ${m.is_mine ? actions : ''}
+        <div class="chat-bubble ${side}${deletedClass}">${bubbleInnerHtml(m)}</div>
+        ${!m.is_mine ? actions : ''}
       </div>
     `);
     lastMessageId = Math.max(lastMessageId, m.id);
+    if (m.is_mine) lastMineId = Math.max(lastMineId, m.id);
+  }
+
+  function updateMessageBubble(m) {
+    const $row = $(`.chat-bubble-row[data-msg-id="${m.id}"]`);
+    if (!$row.length) return;
+    m.created_at = m.created_at || $row.data('created-at');
+    m.sender_name = m.sender_name || 'You';
+    $row.find('.chat-bubble').toggleClass('deleted', !!m.is_deleted).html(bubbleInnerHtml(m));
+    if (m.is_deleted) $row.find('.chat-bubble-actions').remove();
+  }
+
+  function renderTyping(names) {
+    if (!names || !names.length) {
+      $('#chatTypingIndicator').addClass('d-none').text('');
+      return;
+    }
+    const label = names.length === 1 ? `${names[0]} is typing…` : `${names.join(', ')} are typing…`;
+    $('#chatTypingIndicator').removeClass('d-none').text(label);
+  }
+
+  function renderSeenLabel(readReceipts) {
+    if (!lastMineId || !readReceipts || !readReceipts.length) {
+      $('#chatSeenLabel').addClass('d-none').text('');
+      return;
+    }
+    const seenBy = readReceipts.filter(r => (r.last_read_message_id || 0) >= lastMineId).map(r => r.name).filter(Boolean);
+    if (!seenBy.length) {
+      $('#chatSeenLabel').addClass('d-none').text('');
+      return;
+    }
+    const label = activeConversationType === 'group' ? `Seen by ${seenBy.join(', ')}` : 'Seen';
+    $('#chatSeenLabel').removeClass('d-none').text(label);
   }
 
   function openConversation(id) {
     activeConversationId = id;
+    activeConversationType = $(`.chat-conv-item[data-id="${id}"]`).data('type') || 'direct';
     lastMessageId = 0;
+    lastMineId = 0;
     clearInterval(msgPollTimer);
 
     $('#chatEmptyState').addClass('d-none');
@@ -180,6 +247,8 @@
     $.get(URLS.messages(id)).done(res => {
       (res.messages || []).forEach(appendMessage);
       scrollToBottom();
+      renderTyping(res.typing_users);
+      renderSeenLabel(res.read_receipts);
       $.post(URLS.read(id), { _token: CSRF }).always(loadConversations);
     });
 
@@ -190,6 +259,8 @@
     if (id !== activeConversationId) return;
     $.get(URLS.messages(id), { after_id: lastMessageId }).done(res => {
       const msgs = res.messages || [];
+      renderTyping(res.typing_users);
+      renderSeenLabel(res.read_receipts);
       if (!msgs.length) return;
       msgs.forEach(appendMessage);
       scrollToBottom();
@@ -217,6 +288,62 @@
     $.post(URLS.send(activeConversationId), { _token: CSRF, body })
       .done(res => { appendMessage(res.message); scrollToBottom(); loadConversations(); })
       .fail(() => Swal.fire('Error', 'Message failed to send', 'error'));
+  });
+
+  // Throttled "I'm typing" ping - at most once every 3s, only while a
+  // conversation is open. The indicator on the other end expires itself
+  // (see typingUsers() server-side) so no "stopped typing" event is needed.
+  $('#chatInput').on('input', function () {
+    if (!activeConversationId) return;
+    const now = Date.now();
+    if (now - lastTypingPingAt < 3000) return;
+    lastTypingPingAt = now;
+    $.post(URLS.typing(activeConversationId), { _token: CSRF });
+  });
+
+  $(document).on('click', '.msg-edit-btn', async function () {
+    const $row = $(this).closest('.chat-bubble-row');
+    const msgId = $row.data('msg-id');
+    const currentText = $row.find('.chat-bubble-body').text();
+
+    const { value: newBody, isConfirmed } = await Swal.fire({
+      title: 'Edit message',
+      input: 'textarea',
+      inputValue: currentText,
+      showCancelButton: true,
+      confirmButtonText: 'Save',
+    });
+    if (!isConfirmed || !newBody || !newBody.trim() || newBody.trim() === currentText) return;
+
+    $.ajax({
+      url: URLS.updateMsg(activeConversationId, msgId),
+      type: 'PUT',
+      data: { _token: CSRF, body: newBody.trim() },
+    })
+      .done(res => updateMessageBubble({ id: msgId, is_mine: true, body: res.body, edited_at: res.edited_at }))
+      .fail(() => Swal.fire('Error', 'Could not edit message', 'error'));
+  });
+
+  $(document).on('click', '.msg-delete-btn', async function () {
+    const $row = $(this).closest('.chat-bubble-row');
+    const msgId = $row.data('msg-id');
+
+    const { isConfirmed } = await Swal.fire({
+      title: 'Delete this message?',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Delete',
+      confirmButtonColor: '#dc3545',
+    });
+    if (!isConfirmed) return;
+
+    $.ajax({
+      url: URLS.destroyMsg(activeConversationId, msgId),
+      type: 'DELETE',
+      data: { _token: CSRF },
+    })
+      .done(() => updateMessageBubble({ id: msgId, is_mine: true, is_deleted: true }))
+      .fail(() => Swal.fire('Error', 'Could not delete message', 'error'));
   });
 
   // ---------- New direct message ----------

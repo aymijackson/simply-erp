@@ -10,7 +10,11 @@ class ChatMessage extends Model
 {
     use SoftDeletes;
 
-    protected $fillable = ['conversation_id', 'user_id', 'body'];
+    protected $fillable = ['conversation_id', 'user_id', 'body', 'edited_at'];
+
+    protected $casts = [
+        'edited_at' => 'datetime',
+    ];
 
     public function conversation(): BelongsTo
     {

@@ -76,24 +76,93 @@ class ChatController extends BaseController
     {
         $this->authorizeParticipant($conversation);
 
-        $query = $conversation->messages()->with('sender:id,name')->orderBy('id');
+        // withTrashed() so a deleted message still renders as a "deleted"
+        // placeholder in its original position, rather than leaving a gap
+        // or shifting every later message's apparent position.
+        $base = $conversation->messages()->withTrashed()->with('sender:id,name');
 
         if ($r->filled('after_id')) {
-            $query->where('id', '>', (int) $r->input('after_id'));
+            $query = $base->where('id', '>', (int) $r->input('after_id'))->orderBy('id');
         } else {
-            $query = $conversation->messages()->with('sender:id,name')->latest('id')->limit(50);
+            $query = $conversation->messages()->withTrashed()->with('sender:id,name')->latest('id')->limit(50);
         }
 
         $messages = $query->get()->sortBy('id')->values()->map(fn (ChatMessage $m) => [
             'id' => $m->id,
-            'body' => $m->body,
+            'body' => $m->trashed() ? null : $m->body,
+            'is_deleted' => $m->trashed(),
+            'edited_at' => $m->edited_at?->toIso8601String(),
             'user_id' => $m->user_id,
             'sender_name' => $m->sender?->name ?? 'Removed user',
             'is_mine' => $m->user_id === auth()->id(),
             'created_at' => $m->created_at->toIso8601String(),
         ]);
 
-        return response()->json(['messages' => $messages]);
+        return response()->json([
+            'messages' => $messages,
+            'typing_users' => $this->typingUsers($conversation),
+            'read_receipts' => $this->readReceipts($conversation),
+        ]);
+    }
+
+    /** Edit a message's own body - only the original sender may edit it. */
+    public function updateMessage(Request $r, ChatConversation $conversation, ChatMessage $message)
+    {
+        $this->authorizeParticipant($conversation);
+        abort_unless($message->conversation_id === $conversation->id, 404);
+        abort_unless($message->user_id === auth()->id(), 403, 'You can only edit your own messages.');
+        abort_if($message->trashed(), 422, 'Cannot edit a deleted message.');
+
+        $data = $r->validate(['body' => ['required', 'string', 'max:5000']]);
+
+        $message->update(['body' => $data['body'], 'edited_at' => now()]);
+
+        $this->audit(
+            module: 'chat.messages',
+            action: 'edited',
+            description: 'Edited a chat message.',
+            subject: $message,
+            meta: ['conversation_id' => $conversation->id],
+        );
+
+        return response()->json(['success' => true, 'body' => $message->body, 'edited_at' => $message->edited_at->toIso8601String()]);
+    }
+
+    /** Soft-delete a message - only the original sender may delete it. */
+    public function destroyMessage(Request $r, ChatConversation $conversation, ChatMessage $message)
+    {
+        $this->authorizeParticipant($conversation);
+        abort_unless($message->conversation_id === $conversation->id, 404);
+        abort_unless($message->user_id === auth()->id(), 403, 'You can only delete your own messages.');
+
+        $message->delete();
+
+        $this->audit(
+            module: 'chat.messages',
+            action: 'deleted',
+            description: 'Deleted a chat message.',
+            subject: null,
+            meta: ['id' => $message->id, 'conversation_id' => $conversation->id],
+        );
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Presence ping - not audit-logged. This is ephemeral "is someone
+     * typing right now" signal, not a business mutation; auditing it would
+     * just flood the audit log with a row every few seconds per active
+     * typist for no investigative value.
+     */
+    public function typing(Request $r, ChatConversation $conversation)
+    {
+        $this->authorizeParticipant($conversation);
+
+        ChatConversationParticipant::where('conversation_id', $conversation->id)
+            ->where('user_id', auth()->id())
+            ->update(['typing_at' => now()]);
+
+        return response()->json(['success' => true]);
     }
 
     public function store(Request $r, ChatConversation $conversation)
@@ -256,6 +325,40 @@ class ChatController extends BaseController
             $conversation->participants()->where('user_id', auth()->id())->exists(),
             404
         );
+    }
+
+    /** Other participants who pinged "typing" in the last 4 seconds. */
+    private function typingUsers(ChatConversation $conversation): array
+    {
+        return $conversation->participants()
+            ->where('user_id', '!=', auth()->id())
+            ->where('typing_at', '>=', now()->subSeconds(4))
+            ->with('user:id,name')
+            ->get()
+            ->pluck('user.name')
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Other participants' read position, for a "Seen by ..." label under
+     * the sender's own last message - frontend decides who has reached it
+     * by comparing last_read_message_id against the latest message id.
+     */
+    private function readReceipts(ChatConversation $conversation): array
+    {
+        return $conversation->participants()
+            ->where('user_id', '!=', auth()->id())
+            ->with('user:id,name')
+            ->get()
+            ->map(fn ($p) => [
+                'user_id' => $p->user_id,
+                'name' => $p->user?->name,
+                'last_read_message_id' => $p->last_read_message_id,
+            ])
+            ->values()
+            ->all();
     }
 
     /**
