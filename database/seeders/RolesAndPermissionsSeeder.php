@@ -543,6 +543,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'production.work_centers.view',
             'production.work_order_materials.view',
             'production.work_order_steps.view',
+            'production.work_orders.cancel',
             'production.work_orders.close',
             'production.work_orders.complete',
             'production.work_orders.cost_types.manage',

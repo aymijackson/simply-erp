@@ -122,8 +122,8 @@ class WorkOrderController extends Controller
             ->addColumn('qty',     fn($x) => number_format($x->quantity_to_produce, 2))
             ->addColumn('status_badge', function($x){
                 $map = [
-                    'draft'=>'secondary','released'=>'info','in_progress'=>'warning',
-                    'completed'=>'success','closed'=>'dark'
+                    'draft'=>'secondary','released'=>'info','in_progress'=>'warning','paused'=>'warning',
+                    'completed'=>'success','closed'=>'dark','cancelled'=>'danger'
                 ];
                 $c = $map[$x->status] ?? 'secondary';
                 return '<span class="badge bg-'.$c.' text-white">'.ucfirst($x->status).'</span>';
@@ -315,6 +315,27 @@ class WorkOrderController extends Controller
         return response()->json(['message'=>'Work Order started.']);
     }
 
+    public function pause(Request $r, int $wo)
+    {
+        $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
+        $this->svc->pause($row);
+        $this->audit('paused', "Work order {$row->work_order_number} paused.", $row);
+        return response()->json(['message'=>'Work Order paused.']);
+    }
+
+    public function cancel(Request $r, int $wo)
+    {
+        $data = $r->validate([
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
+        $this->svc->cancel($row, $data['reason'] ?? null);
+        $this->audit('cancelled', "Work order {$row->work_order_number} cancelled.", $row, ['reason' => $data['reason'] ?? null]);
+        $this->notifyWorkOrderEvent($row, 'cancelled', "Work Order {$row->work_order_number} was cancelled." . (!empty($data['reason']) ? ' Reason: ' . $data['reason'] : ''));
+        return response()->json(['message'=>'Work Order cancelled.']);
+    }
+
     public function complete(Request $r, int $wo)
     {
         $data = $r->validate([
@@ -329,6 +350,7 @@ class WorkOrderController extends Controller
             isset($data['scrap_qty']) ? (float) $data['scrap_qty'] : null,
         );
         $this->audit('completed', "Work order {$row->work_order_number} completed.", $row, ['summary' => $res]);
+        $this->notifyWorkOrderEvent($row, 'completed', "Work Order {$row->work_order_number} was completed" . (!empty($res['project_cost_created']) ? ', and cost was recorded against your project.' : '.'));
         return response()->json(['message'=>'Work Order completed.', 'summary'=>$res]);
     }
 
@@ -338,6 +360,45 @@ class WorkOrderController extends Controller
         $this->svc->close($row);
         $this->audit('closed', "Work order {$row->work_order_number} closed.", $row);
         return response()->json(['message'=>'Work Order closed.']);
+    }
+
+    /**
+     * Only a project-tagged Work Order has a resolvable recipient (the
+     * project's manager) - a standalone WO has no owner/requester column to
+     * notify at all, so this silently no-ops for those rather than
+     * inventing a broadcast-to-everyone mechanism.
+     */
+    private function notifyWorkOrderEvent(object $row, string $eventLabel, string $message): void
+    {
+        if (empty($row->project_id)) {
+            return;
+        }
+
+        $project = DB::table('projects')->where('id', $row->project_id)->first();
+        if (!$project || empty($project->project_manager_id)) {
+            return;
+        }
+
+        $user = DB::table('users')->where('id', $project->project_manager_id)->first();
+        if (!$user) {
+            return;
+        }
+
+        \App\Services\EventNotifier::notify([[
+            'email' => $user->email,
+            'name' => $user->name,
+            'user_id' => $user->id,
+        ]], [
+            'subject' => "Work Order {$row->work_order_number} " . ucfirst($eventLabel),
+            'heading' => 'Work Order ' . ucfirst($eventLabel),
+            'title' => 'Work Order ' . ucfirst($eventLabel),
+            'message' => $message,
+            'lines' => ['Work Order' => $row->work_order_number, 'Project' => $project->project_name],
+            'type' => 'production',
+            'reference_type' => 'work_order',
+            'reference_id' => $row->id,
+            'view_url' => url('/admin/production/work-orders/' . $row->id),
+        ]);
     }
 
     public function export(Request $r)

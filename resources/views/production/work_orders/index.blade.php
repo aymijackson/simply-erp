@@ -36,8 +36,10 @@
             <option value="draft">Draft</option>
             <option value="released">Released</option>
             <option value="in_progress">In Progress</option>
+            <option value="paused">Paused</option>
             <option value="completed">Completed</option>
             <option value="closed">Closed</option>
+            <option value="cancelled">Cancelled</option>
           </select>
         </div>
         <div class="col-md-2">
@@ -211,8 +213,10 @@
               <option value="draft">Draft</option>
               <option value="released">Released</option>
               <option value="in_progress">In Progress</option>
+              <option value="paused">Paused</option>
               <option value="completed">Completed</option>
               <option value="closed">Closed</option>
+              <option value="cancelled">Cancelled</option>
             </select>
           </div>
         </div>
@@ -267,7 +271,7 @@ const URLS = {
 
 // Status badge helper (kept in JS for DT render)
 function statusBadge(s){
-  const map = {draft:'secondary', released:'info', in_progress:'warning', completed:'success', closed:'dark'};
+  const map = {draft:'secondary', released:'info', in_progress:'warning', paused:'warning', completed:'success', closed:'dark', cancelled:'danger'};
   const c   = map[s] || 'secondary';
   const t   = (s||'').replace('_',' ');
   return `<span class="badge bg-${c} text-white">${t.charAt(0).toUpperCase()+t.slice(1)}</span>`;

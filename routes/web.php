@@ -3292,6 +3292,8 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                // Lifecycle
                Route::post('/{wo}/release',  [\Modules\Production\Http\Controllers\WorkOrderController::class, 'release'])->name('release')->middleware('permission:production.work_orders.release');
                Route::post('/{wo}/start',    [\Modules\Production\Http\Controllers\WorkOrderController::class, 'start'])->name('start')->middleware('permission:production.work_orders.execute');
+               Route::post('/{wo}/pause',    [\Modules\Production\Http\Controllers\WorkOrderController::class, 'pause'])->name('pause')->middleware('permission:production.work_orders.execute');
+               Route::post('/{wo}/cancel',   [\Modules\Production\Http\Controllers\WorkOrderController::class, 'cancel'])->name('cancel')->middleware('permission:production.work_orders.cancel');
                Route::post('/{wo}/complete', [\Modules\Production\Http\Controllers\WorkOrderController::class, 'complete'])->name('complete')->middleware('permission:production.work_orders.complete');
                Route::post('/{wo}/close',    [\Modules\Production\Http\Controllers\WorkOrderController::class, 'close'])->name('close')->middleware('permission:production.work_orders.close');
 

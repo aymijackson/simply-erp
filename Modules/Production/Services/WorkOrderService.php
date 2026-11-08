@@ -29,15 +29,22 @@ class WorkOrderService
 
     public function release(object $wo): void
     {
-        if ($wo->status !== 'draft') {
-            abort(422, 'Only draft Work Orders can be released.');
-        }
-
-        if (empty($wo->store_id)) {
-            abort(422, 'Set a store on this Work Order before releasing it - it\'s where materials are issued from and finished goods are received into.');
-        }
-
         DB::transaction(function () use ($wo) {
+            // Re-fetch and lock the row inside the transaction rather than
+            // trusting the $wo the caller fetched before this call started -
+            // two near-simultaneous release requests could otherwise both
+            // pass the status check before either commits and double-insert
+            // the BOM/routing snapshot rows below.
+            $current = DB::table('work_orders')->where('id', $wo->id)->lockForUpdate()->first();
+
+            if (!$current || $current->status !== 'draft') {
+                abort(422, 'Only draft Work Orders can be released.');
+            }
+
+            if (empty($current->store_id)) {
+                abort(422, 'Set a store on this Work Order before releasing it - it\'s where materials are issued from and finished goods are received into.');
+            }
+
             // --- Snapshot BOM -> work_order_materials ---
             $items = DB::table('bom_items')
                 ->select('id as bom_item_id', 'product_variant_id', 'qty_per_parent')
@@ -92,28 +99,94 @@ class WorkOrderService
 
     public function start(object $wo): void
     {
-        if (!in_array($wo->status, ['released', 'paused'], true)) {
-            abort(422, 'Work Order must be released or paused to start.');
-        }
+        DB::transaction(function () use ($wo) {
+            $current = DB::table('work_orders')->where('id', $wo->id)->lockForUpdate()->first();
 
-        DB::table('work_orders')->where('id', $wo->id)->update([
-            'status'    => 'in_progress',
-            'start_date'=> DB::raw('COALESCE(start_date, NOW())'),
-            'updated_at'=> now(),
-        ]);
+            if (!$current || !in_array($current->status, ['released', 'paused'], true)) {
+                abort(422, 'Work Order must be released or paused to start.');
+            }
+
+            DB::table('work_orders')->where('id', $wo->id)->update([
+                'status'    => 'in_progress',
+                'start_date'=> DB::raw('COALESCE(start_date, NOW())'),
+                'updated_at'=> now(),
+            ]);
+        });
+    }
+
+    public function pause(object $wo): void
+    {
+        DB::transaction(function () use ($wo) {
+            $current = DB::table('work_orders')->where('id', $wo->id)->lockForUpdate()->first();
+
+            if (!$current || $current->status !== 'in_progress') {
+                abort(422, 'Only an in-progress Work Order can be paused.');
+            }
+
+            DB::table('work_orders')->where('id', $wo->id)->update([
+                'status'     => 'paused',
+                'paused_at'  => now(),
+                'updated_at' => now(),
+            ]);
+        });
+    }
+
+    /**
+     * Abort a Work Order before completion. Deliberately does not attempt
+     * to reverse a *completed* WO (GL postings, stock receipt, and
+     * ProjectCost rollup already landed - unwinding all three safely is a
+     * separate, larger piece of work than this). Once released, materials
+     * may already be issued into WIP, so this blocks cancellation until
+     * they're returned via the existing materials.return flow rather than
+     * silently reversing stock/GL here itself.
+     */
+    public function cancel(object $wo, ?string $reason = null): void
+    {
+        DB::transaction(function () use ($wo, $reason) {
+            $current = DB::table('work_orders')->where('id', $wo->id)->lockForUpdate()->first();
+
+            if (!$current) {
+                abort(404, 'Work Order not found.');
+            }
+
+            if (in_array($current->status, ['completed', 'closed', 'cancelled'], true)) {
+                abort(422, 'A completed, closed, or already-cancelled Work Order cannot be cancelled.');
+            }
+
+            $outstanding = DB::table('work_order_materials')
+                ->where('work_order_id', $current->id)
+                ->whereRaw('issued_qty > returned_qty')
+                ->exists();
+            if ($outstanding) {
+                abort(422, 'Return all issued materials before cancelling this Work Order.');
+            }
+
+            DB::table('work_orders')->where('id', $current->id)->update([
+                'status'        => 'cancelled',
+                'cancelled_at'  => now(),
+                'cancel_reason' => $reason,
+                'updated_at'    => now(),
+            ]);
+        });
     }
 
     public function complete(object $wo, ?float $goodQty = null, ?float $scrapQty = null): array
     {
-        if ($wo->status !== 'in_progress') {
-            abort(422, 'Work Order must be in progress to complete.');
-        }
-
-        if (empty($wo->store_id)) {
-            abort(422, 'This Work Order has no store set - cannot receive finished goods.');
-        }
-
         return DB::transaction(function () use ($wo, $goodQty, $scrapQty) {
+            // Lock + re-check status inside the transaction - without this,
+            // two near-simultaneous completion requests could both pass the
+            // status guard before either commits, double-posting GL/stock/
+            // ProjectCost for the same Work Order.
+            $current = DB::table('work_orders')->where('id', $wo->id)->lockForUpdate()->first();
+
+            if (!$current || $current->status !== 'in_progress') {
+                abort(422, 'Work Order must be in progress to complete.');
+            }
+
+            if (empty($current->store_id)) {
+                abort(422, 'This Work Order has no store set - cannot receive finished goods.');
+            }
+
             // 1) Ensure all steps done (optional strictness)
             $left = DB::table('work_order_steps')
                 ->where('work_order_id', $wo->id)
@@ -288,12 +361,17 @@ class WorkOrderService
 
     public function close(object $wo): void
     {
-        if ($wo->status !== 'completed') {
-            abort(422, 'Only completed Work Orders can be closed.');
-        }
-        DB::table('work_orders')->where('id', $wo->id)->update([
-            'status'     => 'closed',
-            'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($wo) {
+            $current = DB::table('work_orders')->where('id', $wo->id)->lockForUpdate()->first();
+
+            if (!$current || $current->status !== 'completed') {
+                abort(422, 'Only completed Work Orders can be closed.');
+            }
+
+            DB::table('work_orders')->where('id', $wo->id)->update([
+                'status'     => 'closed',
+                'updated_at' => now(),
+            ]);
+        });
     }
 }

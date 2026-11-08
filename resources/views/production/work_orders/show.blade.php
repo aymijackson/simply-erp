@@ -25,8 +25,10 @@
       @php $status = $wo->status; @endphp
       <button id="btnRelease"  class="btn btn-outline-secondary {{ $status!=='draft'?'d-none':'' }}">Release</button>
       <button id="btnStart"    class="btn btn-outline-primary   {{ !in_array($status,['released','paused'])?'d-none':'' }}">Start</button>
+      <button id="btnPause"    class="btn btn-outline-warning   {{ $status!=='in_progress'?'d-none':'' }}">Pause</button>
       <button id="btnComplete" class="btn btn-outline-success   {{ $status!=='in_progress'?'d-none':'' }}">Complete</button>
       <button id="btnClose"    class="btn btn-outline-dark      {{ $status!=='completed'?'d-none':'' }}">Close</button>
+      <button id="btnCancel"   class="btn btn-outline-danger    {{ !in_array($status,['draft','released','paused','in_progress'])?'d-none':'' }}">Cancel</button>
       <a href="{{ route('admin.production.work-orders.index') }}" class="btn btn-secondary">
         <i class="fas fa-arrow-left me-1"></i> Back
       </a>
@@ -40,7 +42,7 @@
         <div class="text-muted small">Status</div>
         <div id="woStatusBadge">
           @php
-            $map = ['draft'=>'secondary','released'=>'info','in_progress'=>'warning','completed'=>'success','closed'=>'dark'];
+            $map = ['draft'=>'secondary','released'=>'info','in_progress'=>'warning','paused'=>'warning','completed'=>'success','closed'=>'dark','cancelled'=>'danger'];
             $c   = $map[$wo->status] ?? 'secondary';
           @endphp
           <span class="badge bg-{{ $c }} text-white">{{ ucfirst($wo->status) }}</span>
@@ -542,8 +544,10 @@ const URLS = {
 
   release:     @json(route('admin.production.work-orders.release', $wo->id)),
   start:       @json(route('admin.production.work-orders.start', $wo->id)),
+  pause:       @json(route('admin.production.work-orders.pause', $wo->id)),
   complete:    @json(route('admin.production.work-orders.complete', $wo->id)),
   close:       @json(route('admin.production.work-orders.close', $wo->id)),
+  cancel:      @json(route('admin.production.work-orders.cancel', $wo->id)),
 
   // --- NEW: Tasks (adjust to your routes) ---
   tasksDT:     @json(route('admin.production.work-orders.tasks.datatable', $wo->id)),
@@ -1008,13 +1012,15 @@ $(document).on('click', '.del-cost', function(){
 
 // ---------- Lifecycle buttons ----------
 function updateStatusBadge(newStatus){
-  const map = {draft:'secondary', released:'info', in_progress:'warning', completed:'success', closed:'dark'};
+  const map = {draft:'secondary', released:'info', in_progress:'warning', paused:'warning', completed:'success', closed:'dark', cancelled:'danger'};
   $('#woStatusBadge').html(`<span class="badge bg-${map[newStatus]||'secondary'} text-white">${newStatus.charAt(0).toUpperCase()+newStatus.slice(1)}</span>`);
   // Toggle buttons
   $('#btnRelease').toggleClass('d-none', newStatus!=='draft');
   $('#btnStart').toggleClass('d-none', !(newStatus==='released' || newStatus==='paused'));
+  $('#btnPause').toggleClass('d-none', newStatus!=='in_progress');
   $('#btnComplete').toggleClass('d-none', newStatus!=='in_progress');
   $('#btnClose').toggleClass('d-none', newStatus!=='completed');
+  $('#btnCancel').toggleClass('d-none', !['draft','released','paused','in_progress'].includes(newStatus));
 }
 
 $('#btnRelease').on('click', ()=>{
@@ -1026,6 +1032,30 @@ $('#btnRelease').on('click', ()=>{
 $('#btnStart').on('click', ()=>{
   $.post(URLS.start, {_token:CSRF})
     .done(()=>{ updateStatusBadge('in_progress'); stepTbl.ajax.reload(null,false); taskTbl.ajax.reload(null,false); })
+    .fail(x=> Swal.fire('Error', x.responseJSON?.message || 'Failed', 'error'));
+});
+
+$('#btnPause').on('click', ()=>{
+  $.post(URLS.pause, {_token:CSRF})
+    .done(()=>{ updateStatusBadge('paused'); })
+    .fail(x=> Swal.fire('Error', x.responseJSON?.message || 'Failed', 'error'));
+});
+
+$('#btnCancel').on('click', async ()=>{
+  const { value: reason, isConfirmed } = await Swal.fire({
+    title: 'Cancel Work Order',
+    text: 'This cannot be undone. If materials have already been issued, return them first.',
+    input: 'text',
+    inputLabel: 'Reason (optional)',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Cancel Work Order',
+    confirmButtonColor: '#dc3545',
+  });
+  if (!isConfirmed) return;
+
+  $.post(URLS.cancel, {_token:CSRF, reason})
+    .done(()=>{ updateStatusBadge('cancelled'); })
     .fail(x=> Swal.fire('Error', x.responseJSON?.message || 'Failed', 'error'));
 });
 $('#btnComplete').on('click', async ()=>{
