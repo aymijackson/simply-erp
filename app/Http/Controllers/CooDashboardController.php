@@ -44,6 +44,7 @@ class CooDashboardController extends Controller
             'low_stock_items'      => $this->getLowStockItems($companyId),
             'overdue_tickets'      => $this->getOverdueTickets($companyId),
             'pending_goods_receipt'=> $this->getPendingGoodsReceipts($companyId),
+            'stuck_in_approval'    => $this->getStuckInApproval($companyId),
         ];
 
         $recentActivities = [
@@ -408,6 +409,67 @@ class CooDashboardController extends Controller
         }
 
         return $q->limit(5)->get();
+    }
+
+    /**
+     * Unifies the three Procurement approval gates (requisition awaiting
+     * approval, supplier quotation awaiting a decision, PO awaiting
+     * approval) into one "oldest first" list, since none of them have a
+     * real "pending my approval" queue of their own (approval is
+     * permission-based, not assigned to a named approver) - this is the
+     * closest thing to that for an exec: what's been sitting the longest.
+     */
+    protected function getStuckInApproval(int $companyId)
+    {
+        $items = collect();
+
+        if ($this->hasTable('proc_purchase_requisitions')) {
+            $this->baseQuery('proc_purchase_requisitions', $companyId)
+                ->where('status', 'submitted')
+                ->get(['id', 'requisition_no', 'updated_at'])
+                ->each(function ($r) use ($items) {
+                    $items->push((object) [
+                        'type'  => 'Requisition',
+                        'label' => $r->requisition_no ?: ('Requisition-' . $r->id),
+                        'since' => $r->updated_at,
+                        'days'  => $r->updated_at ? (int) now()->diffInDays($r->updated_at, true) : 0,
+                        'url'   => route('admin.procurement.purchase_requisitions.index'),
+                    ]);
+                });
+        }
+
+        if ($this->hasTable('proc_supplier_quotations')) {
+            $this->baseQuery('proc_supplier_quotations', $companyId)
+                ->whereIn('status', ['submitted', 'reviewed'])
+                ->get(['id', 'quotation_no', 'submitted_at', 'updated_at'])
+                ->each(function ($r) use ($items) {
+                    $since = $r->submitted_at ?? $r->updated_at;
+                    $items->push((object) [
+                        'type'  => 'Supplier Quotation',
+                        'label' => $r->quotation_no ?: ('Quotation-' . $r->id),
+                        'since' => $since,
+                        'days'  => $since ? (int) now()->diffInDays($since, true) : 0,
+                        'url'   => route('admin.procurement.supplier_quotations.index'),
+                    ]);
+                });
+        }
+
+        if ($this->hasTable('proc_purchase_orders')) {
+            $this->baseQuery('proc_purchase_orders', $companyId)
+                ->where('status', 'draft')
+                ->get(['id', 'po_no', 'updated_at'])
+                ->each(function ($r) use ($items) {
+                    $items->push((object) [
+                        'type'  => 'Purchase Order',
+                        'label' => $r->po_no ?: ('PO-' . $r->id),
+                        'since' => $r->updated_at,
+                        'days'  => $r->updated_at ? (int) now()->diffInDays($r->updated_at, true) : 0,
+                        'url'   => route('admin.procurement.purchase_orders.index'),
+                    ]);
+                });
+        }
+
+        return $items->sortByDesc('days')->values()->take(8);
     }
 
     protected function getRecentRows(string $table, int $companyId, int $limit = 5)

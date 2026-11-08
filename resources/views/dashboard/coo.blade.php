@@ -310,7 +310,7 @@
                     </ul>
 
                     <h6 class="mb-2">Pending Goods Receipts</h6>
-                    <ul class="list-group">
+                    <ul class="list-group mb-3">
                         @forelse($riskItems['pending_goods_receipt'] as $row)
                             <li class="list-group-item d-flex justify-content-between">
                                 <span>{{ $row->grn_no ?? ('GRN-'.$row->id) }}</span>
@@ -318,6 +318,23 @@
                             </li>
                         @empty
                             <li class="list-group-item text-muted">No pending goods receipts</li>
+                        @endforelse
+                    </ul>
+
+                    <h6 class="mb-2">Stuck in Approval</h6>
+                    <ul class="list-group">
+                        @forelse($riskItems['stuck_in_approval'] as $row)
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span>
+                                    <a href="{{ $row->url }}" class="text-decoration-none">{{ $row->label }}</a>
+                                    <span class="text-muted small">({{ $row->type }})</span>
+                                </span>
+                                <span class="badge {{ $row->days >= 5 ? 'bg-danger' : 'bg-warning text-dark' }}">
+                                    {{ $row->days }} day{{ $row->days === 1 ? '' : 's' }}
+                                </span>
+                            </li>
+                        @empty
+                            <li class="list-group-item text-muted">Nothing waiting on a decision</li>
                         @endforelse
                     </ul>
                 </div>
