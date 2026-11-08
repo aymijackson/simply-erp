@@ -13,6 +13,7 @@
 
     {{-- TOP KPI ROW --}}
     <div class="row g-3 mb-4">
+        @if($canFinance)
         <div class="col-xl-3 col-md-6">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-body">
@@ -22,6 +23,7 @@
                 </div>
             </div>
         </div>
+        @endif
 
         <div class="col-xl-3 col-md-6">
             <div class="card shadow-sm border-0 h-100">
@@ -33,6 +35,7 @@
             </div>
         </div>
 
+        @if($canFinance)
         <div class="col-xl-3 col-md-6">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-body">
@@ -54,10 +57,12 @@
                 </div>
             </div>
         </div>
+        @endif
     </div>
 
     {{-- SECOND KPI ROW --}}
     <div class="row g-3 mb-4">
+        @if($canFinance)
         <div class="col-xl-3 col-md-6">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-body">
@@ -77,6 +82,7 @@
                 </div>
             </div>
         </div>
+        @endif
 
         <div class="col-xl-2 col-md-6">
             <div class="card shadow-sm border-0 h-100">
@@ -115,7 +121,11 @@
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white fw-bold">Revenue vs Expenses Trend (6 Months)</div>
                 <div class="card-body">
-                    <canvas id="financeTrendChart" height="110"></canvas>
+                    @if($canFinance)
+                        <canvas id="financeTrendChart" height="110"></canvas>
+                    @else
+                        <div class="text-muted small py-4 text-center">Restricted to Finance roles</div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -136,12 +146,14 @@
                         <span>Low Stock Items</span>
                         <strong class="text-warning">{{ $kpis['low_stock_items'] }}</strong>
                     </div>
+                    @if($canFinance)
                     <div class="d-flex justify-content-between py-2">
                         <span>Receivables vs Payables Gap</span>
                         <strong class="{{ ($kpis['accounts_receivable'] - $kpis['accounts_payable']) >= 0 ? 'text-success' : 'text-danger' }}">
                             {{ number_format($kpis['accounts_receivable'] - $kpis['accounts_payable'], 2) }}
                         </strong>
                     </div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -213,12 +225,14 @@
                         <span>Low Stock Items</span>
                         <strong class="text-warning">{{ $kpis['low_stock_items'] }}</strong>
                     </div>
+                    @if($canFinance)
                     <div class="d-flex justify-content-between py-2">
                         <span>Cash vs AP Cover</span>
                         <strong class="{{ ($kpis['cash_balance'] - $kpis['accounts_payable']) >= 0 ? 'text-success' : 'text-danger' }}">
                             {{ number_format($kpis['cash_balance'] - $kpis['accounts_payable'], 2) }}
                         </strong>
                     </div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -242,6 +256,7 @@
                         @endforelse
                     </ul>
 
+                    @if($canFinance)
                     <h6 class="mb-2">Overdue Supplier Bills</h6>
                     <ul class="list-group mb-3">
                         @forelse($riskItems['overdue_bills'] as $row)
@@ -253,6 +268,7 @@
                             <li class="list-group-item text-muted">No overdue supplier bills</li>
                         @endforelse
                     </ul>
+                    @endif
 
                     <h6 class="mb-2">Over Budget Projects</h6>
                     <ul class="list-group">
@@ -282,6 +298,7 @@
                         @endforelse
                     </ul>
 
+                    @if($canFinance)
                     <h6>Recent Supplier Bills</h6>
                     <ul class="list-group mb-3">
                         @forelse($recentActivities['supplier_bills'] as $row)
@@ -290,6 +307,7 @@
                             <li class="list-group-item text-muted">No recent supplier bills</li>
                         @endforelse
                     </ul>
+                    @endif
 
                     <h6>Recent Project Invoices</h6>
                     <ul class="list-group mb-3">
@@ -300,6 +318,7 @@
                         @endforelse
                     </ul>
 
+                    @if($canFinance)
                     <h6>Recent Journal Entries</h6>
                     <ul class="list-group">
                         @forelse($recentActivities['journal_entries'] as $row)
@@ -308,6 +327,7 @@
                             <li class="list-group-item text-muted">No recent journal entries</li>
                         @endforelse
                     </ul>
+                    @endif
                 </div>
             </div>
         </div>
@@ -319,8 +339,10 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
 const financeTrend = @json($financeTrend);
+const financeTrendCanvas = document.getElementById('financeTrendChart');
 
-new Chart(document.getElementById('financeTrendChart'), {
+if (financeTrendCanvas) {
+new Chart(financeTrendCanvas, {
     type: 'bar',
     data: {
         labels: financeTrend.labels,
@@ -342,5 +364,6 @@ new Chart(document.getElementById('financeTrendChart'), {
         maintainAspectRatio: false
     }
 });
+}
 </script>
 @endpush

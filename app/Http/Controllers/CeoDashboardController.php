@@ -24,13 +24,19 @@ class CeoDashboardController extends Controller
         // alongside this).
         $companyIds = current_company_ids();
 
+        // Cash/AR/AP/expenses/P&L/GL figures are restricted to users whose
+        // role actually carries a Finance permission - not every exec with
+        // dashboard access should see the company's cash position. Mirrors
+        // canAccessModule('finance')'s existing use in ControlCenterController.
+        $canFinance = canAccessModule('finance');
+
         $kpis = [
-            'cash_balance'         => $this->getCashBalance($companyIds),
+            'cash_balance'         => $canFinance ? $this->getCashBalance($companyIds) : null,
             'revenue_month'        => $this->getRevenueThisMonth($companyIds),
-            'expenses_month'       => $this->getExpensesThisMonth($companyIds),
-            'net_profit_month'     => $this->getRevenueThisMonth($companyIds) - $this->getExpensesThisMonth($companyIds),
-            'accounts_receivable'  => $this->getAccountsReceivable($companyIds),
-            'accounts_payable'     => $this->getAccountsPayable($companyIds),
+            'expenses_month'       => $canFinance ? $this->getExpensesThisMonth($companyIds) : null,
+            'net_profit_month'     => $canFinance ? ($this->getRevenueThisMonth($companyIds) - $this->getExpensesThisMonth($companyIds)) : null,
+            'accounts_receivable'  => $canFinance ? $this->getAccountsReceivable($companyIds) : null,
+            'accounts_payable'     => $canFinance ? $this->getAccountsPayable($companyIds) : null,
             'active_projects'      => $this->getActiveProjects($companyIds),
             'projects_over_budget' => $this->getProjectsOverBudget($companyIds),
             'open_procurement'     => $this->getOpenProcurementExposure($companyIds),
@@ -39,11 +45,11 @@ class CeoDashboardController extends Controller
             'low_stock_items'      => $this->getLowStockItems($companyIds),
         ];
 
-        $financeTrend = $this->getFinanceTrend($companyIds);
+        $financeTrend = $canFinance ? $this->getFinanceTrend($companyIds) : ['labels' => [], 'revenue' => [], 'expenses' => []];
         $projectSummary = $this->getProjectSummary($companyIds);
         $procurementSummary = $this->getProcurementSummary($companyIds);
-        $riskItems = $this->getRiskItems($companyIds);
-        $recentActivities = $this->getRecentActivities($companyIds);
+        $riskItems = $this->getRiskItems($companyIds, $canFinance);
+        $recentActivities = $this->getRecentActivities($companyIds, $canFinance);
 
         return view('dashboard.ceo', compact(
             'kpis',
@@ -51,7 +57,8 @@ class CeoDashboardController extends Controller
             'projectSummary',
             'procurementSummary',
             'riskItems',
-            'recentActivities'
+            'recentActivities',
+            'canFinance'
         ));
     }
 
@@ -465,13 +472,13 @@ class CeoDashboardController extends Controller
         return $summary;
     }
 
-    protected function getRiskItems(array $companyIds): array
+    protected function getRiskItems(array $companyIds, bool $canFinance = true): array
     {
         $overdueInvoices = collect();
         $overdueBills = collect();
         $overBudgetProjects = collect();
 
-        if ($this->hasTable('sales_invoices') && $this->hasColumn('sales_invoices', 'due_date')) {
+        if ($canFinance && $this->hasTable('sales_invoices') && $this->hasColumn('sales_invoices', 'due_date')) {
             $q = DB::table('sales_invoices');
             if ($this->hasColumn('sales_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('sales_invoices', 'deleted_at')) $q->whereNull('deleted_at');
@@ -479,7 +486,7 @@ class CeoDashboardController extends Controller
             $overdueInvoices = $q->whereDate('due_date', '<', now()->toDateString())->limit(5)->get();
         }
 
-        if ($this->hasTable('finance_supplier_bills') && $this->hasColumn('finance_supplier_bills', 'due_date')) {
+        if ($canFinance && $this->hasTable('finance_supplier_bills') && $this->hasColumn('finance_supplier_bills', 'due_date')) {
             $q = DB::table('finance_supplier_bills');
             if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('finance_supplier_bills', 'deleted_at')) $q->whereNull('deleted_at');
@@ -501,7 +508,7 @@ class CeoDashboardController extends Controller
         ];
     }
 
-    protected function getRecentActivities(array $companyIds): array
+    protected function getRecentActivities(array $companyIds, bool $canFinance = true): array
     {
         $salesInvoices = collect();
         $supplierBills = collect();
@@ -515,7 +522,7 @@ class CeoDashboardController extends Controller
             $salesInvoices = $q->orderByDesc('id')->limit(5)->get();
         }
 
-        if ($this->hasTable('finance_supplier_bills')) {
+        if ($canFinance && $this->hasTable('finance_supplier_bills')) {
             $q = DB::table('finance_supplier_bills');
             if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('finance_supplier_bills', 'deleted_at')) $q->whereNull('deleted_at');
@@ -529,7 +536,7 @@ class CeoDashboardController extends Controller
             $projectInvoices = $q->orderByDesc('id')->limit(5)->get();
         }
 
-        if ($this->hasTable('finance_journal_entries')) {
+        if ($canFinance && $this->hasTable('finance_journal_entries')) {
             $q = DB::table('finance_journal_entries');
             if ($this->hasColumn('finance_journal_entries', 'company_id')) $q->whereIn('company_id', $companyIds);
             $journalEntries = $q->orderByDesc('id')->limit(5)->get();
