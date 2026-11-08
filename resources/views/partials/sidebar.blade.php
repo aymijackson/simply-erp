@@ -147,6 +147,12 @@
   </li>
 
   <li class="nav-item">
+    <a class="nav-link" href="{{ route('admin.chat.index') }}">
+      <i class="fas fa-comments"></i><span>Chat</span>
+    </a>
+  </li>
+
+  <li class="nav-item">
     <a class="nav-link collapsed" href="#" data-bs-toggle="collapse" data-bs-target="#collapseDashboardVariants"
        aria-expanded="false" aria-controls="collapseDashboardVariants">
       <i class="fas fa-th-large"></i><span>Dashboards</span>

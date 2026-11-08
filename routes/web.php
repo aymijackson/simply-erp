@@ -5,6 +5,7 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\CeoDashboardController;
 use App\Http\Controllers\CfoDashboardController;
 use App\Http\Controllers\ControlCenterController;
+use App\Http\Controllers\ChatController;
 use App\Http\Controllers\CooDashboardController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\DashboardController;
@@ -233,7 +234,18 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
     
     Route::get('/control-center', [ControlCenterController::class,'index'])
     ->name('control_center');
-    
+
+    Route::prefix('chat')->name('chat.')->group(function () {
+        Route::get('/', [ChatController::class, 'index'])->name('index');
+        Route::get('/conversations', [ChatController::class, 'conversations'])->name('conversations.index');
+        Route::post('/conversations/direct', [ChatController::class, 'startDirect'])->name('conversations.direct');
+        Route::post('/conversations/group', [ChatController::class, 'startGroup'])->name('conversations.group');
+        Route::get('/conversations/{conversation}/messages', [ChatController::class, 'messages'])->name('messages.index');
+        Route::post('/conversations/{conversation}/messages', [ChatController::class, 'store'])->name('messages.store');
+        Route::post('/conversations/{conversation}/read', [ChatController::class, 'markRead'])->name('conversations.read');
+        Route::get('/users/select2', [ChatController::class, 'usersSelect2'])->name('users.select2');
+    });
+
     
     Route::prefix('documents')->name('documents.')->group(function () {
         Route::get('/', [DocumentController::class, 'index'])->name('index');
