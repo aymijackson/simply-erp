@@ -14,45 +14,48 @@ class CooDashboardController extends Controller
 
     public function index()
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        // current_company_ids() respects the "Viewing data for X" company
+        // switcher and multi-company membership - see CeoDashboardController
+        // for the full explanation (same fix applied there).
+        $companyIds = current_company_ids();
 
         $kpis = [
-            'open_requisitions'          => $this->countByStatuses('proc_purchase_requisitions', $companyId, ['draft', 'submitted']),
-            'pending_supplier_quotes'    => $this->countByStatuses('proc_supplier_quotations', $companyId, ['submitted', 'reviewed']),
-            'open_purchase_orders'       => $this->countByStatuses('proc_purchase_orders', $companyId, ['draft', 'approved', 'issued', 'partially_rcv']),
-            'goods_receipts_pending'     => $this->countByStatuses('proc_goods_receipts', $companyId, ['draft'], 'status'),
-            'grn_pending_billing'        => $this->countPendingBillingPurchaseOrders($companyId),
-            'active_projects'            => $this->countByStatuses('projects', $companyId, ['active', 'open', 'in_progress']),
-            'projects_over_budget'       => $this->getProjectsOverBudgetCount($companyId),
-            'billable_hours_month'       => $this->getBillableHoursThisMonth($companyId),
-            'open_tickets'               => $this->countOpenTickets($companyId),
-            'overdue_tickets'            => $this->countOverdueTickets($companyId),
-            'low_stock_items'            => $this->countLowStockItems($companyId),
-            'open_work_orders'           => $this->countByStatuses('work_orders', $companyId, ['open', 'released', 'in_progress']),
-            'late_milestones'            => $this->countLateMilestones($companyId),
+            'open_requisitions'          => $this->countByStatuses('proc_purchase_requisitions', $companyIds, ['draft', 'submitted']),
+            'pending_supplier_quotes'    => $this->countByStatuses('proc_supplier_quotations', $companyIds, ['submitted', 'reviewed']),
+            'open_purchase_orders'       => $this->countByStatuses('proc_purchase_orders', $companyIds, ['draft', 'approved', 'issued', 'partially_rcv']),
+            'goods_receipts_pending'     => $this->countByStatuses('proc_goods_receipts', $companyIds, ['draft'], 'status'),
+            'grn_pending_billing'        => $this->countPendingBillingPurchaseOrders($companyIds),
+            'active_projects'            => $this->countByStatuses('projects', $companyIds, ['active', 'open', 'in_progress']),
+            'projects_over_budget'       => $this->getProjectsOverBudgetCount($companyIds),
+            'billable_hours_month'       => $this->getBillableHoursThisMonth($companyIds),
+            'open_tickets'               => $this->countOpenTickets($companyIds),
+            'overdue_tickets'            => $this->countOverdueTickets($companyIds),
+            'low_stock_items'            => $this->countLowStockItems($companyIds),
+            'open_work_orders'           => $this->countByStatuses('work_orders', $companyIds, ['open', 'released', 'in_progress']),
+            'late_milestones'            => $this->countLateMilestones($companyIds),
         ];
 
-        $procurementPipeline = $this->getProcurementPipeline($companyId);
-        $projectExecution = $this->getProjectExecutionSummary($companyId);
-        $supportSummary = $this->getSupportSummary($companyId);
-        $inventorySummary = $this->getInventorySummary($companyId);
-        $productionSummary = $this->getProductionSummary($companyId);
+        $procurementPipeline = $this->getProcurementPipeline($companyIds);
+        $projectExecution = $this->getProjectExecutionSummary($companyIds);
+        $supportSummary = $this->getSupportSummary($companyIds);
+        $inventorySummary = $this->getInventorySummary($companyIds);
+        $productionSummary = $this->getProductionSummary($companyIds);
 
         $riskItems = [
-            'late_projects'        => $this->getLateProjects($companyId),
-            'late_milestones'      => $this->getLateMilestones($companyId),
-            'low_stock_items'      => $this->getLowStockItems($companyId),
-            'overdue_tickets'      => $this->getOverdueTickets($companyId),
-            'pending_goods_receipt'=> $this->getPendingGoodsReceipts($companyId),
-            'stuck_in_approval'    => $this->getStuckInApproval($companyId),
+            'late_projects'        => $this->getLateProjects($companyIds),
+            'late_milestones'      => $this->getLateMilestones($companyIds),
+            'low_stock_items'      => $this->getLowStockItems($companyIds),
+            'overdue_tickets'      => $this->getOverdueTickets($companyIds),
+            'pending_goods_receipt'=> $this->getPendingGoodsReceipts($companyIds),
+            'stuck_in_approval'    => $this->getStuckInApproval($companyIds),
         ];
 
         $recentActivities = [
-            'purchase_orders' => $this->getRecentRows('proc_purchase_orders', $companyId, 5),
-            'goods_receipts'  => $this->getRecentRows('proc_goods_receipts', $companyId, 5),
-            'project_tasks'   => $this->hasTable('tasks') ? $this->baseQuery('tasks', $companyId)->whereNotNull('project_id')->orderByDesc('id')->limit(5)->get() : collect(),
-            'timesheets'      => $this->getRecentRows('project_timesheets', $companyId, 5),
-            'tickets'         => $this->getRecentRows('support_tickets', $companyId, 5),
+            'purchase_orders' => $this->getRecentRows('proc_purchase_orders', $companyIds, 5),
+            'goods_receipts'  => $this->getRecentRows('proc_goods_receipts', $companyIds, 5),
+            'project_tasks'   => $this->hasTable('tasks') ? $this->baseQuery('tasks', $companyIds)->whereNotNull('project_id')->orderByDesc('id')->limit(5)->get() : collect(),
+            'timesheets'      => $this->getRecentRows('project_timesheets', $companyIds, 5),
+            'tickets'         => $this->getRecentRows('support_tickets', $companyIds, 5),
         ];
 
         return view('dashboard.coo', compact(
@@ -85,12 +88,12 @@ class CooDashboardController extends Controller
         }
     }
 
-    protected function baseQuery(string $table, int $companyId)
+    protected function baseQuery(string $table, array $companyIds)
     {
         $q = DB::table($table);
 
         if ($this->hasColumn($table, 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
 
         if ($this->hasColumn($table, 'deleted_at')) {
@@ -100,35 +103,35 @@ class CooDashboardController extends Controller
         return $q;
     }
 
-    protected function countByStatuses(string $table, int $companyId, array $statuses, string $statusColumn = 'status'): int
+    protected function countByStatuses(string $table, array $companyIds, array $statuses, string $statusColumn = 'status'): int
     {
         if (!$this->hasTable($table) || !$this->hasColumn($table, $statusColumn)) {
             return 0;
         }
 
-        return (int) $this->baseQuery($table, $companyId)
+        return (int) $this->baseQuery($table, $companyIds)
             ->whereIn($statusColumn, $statuses)
             ->count();
     }
 
-    protected function countOpenTickets(int $companyId): int
+    protected function countOpenTickets(array $companyIds): int
     {
         if (!$this->hasTable('support_tickets') || !$this->hasColumn('support_tickets', 'status')) {
             return 0;
         }
 
-        return (int) $this->baseQuery('support_tickets', $companyId)
+        return (int) $this->baseQuery('support_tickets', $companyIds)
             ->whereNotIn('status', ['closed', 'resolved'])
             ->count();
     }
 
-    protected function countOverdueTickets(int $companyId): int
+    protected function countOverdueTickets(array $companyIds): int
     {
         if (!$this->hasTable('support_tickets') || !$this->hasColumn('support_tickets', 'due_date')) {
             return 0;
         }
 
-        $q = $this->baseQuery('support_tickets', $companyId)
+        $q = $this->baseQuery('support_tickets', $companyIds)
             ->whereDate('due_date', '<', now()->toDateString());
 
         if ($this->hasColumn('support_tickets', 'status')) {
@@ -138,7 +141,7 @@ class CooDashboardController extends Controller
         return (int) $q->count();
     }
 
-    protected function countLowStockItems(int $companyId): int
+    protected function countLowStockItems(array $companyIds): int
     {
         if (
             !$this->hasTable('products') ||
@@ -148,12 +151,12 @@ class CooDashboardController extends Controller
             return 0;
         }
 
-        return (int) $this->baseQuery('products', $companyId)
+        return (int) $this->baseQuery('products', $companyIds)
             ->whereColumn('product_stock_quantity', '<=', 'reorder_level')
             ->count();
     }
 
-    protected function getProjectsOverBudgetCount(int $companyId): int
+    protected function getProjectsOverBudgetCount(array $companyIds): int
     {
         if (
             !$this->hasTable('projects') ||
@@ -163,18 +166,18 @@ class CooDashboardController extends Controller
             return 0;
         }
 
-        return (int) $this->baseQuery('projects', $companyId)
+        return (int) $this->baseQuery('projects', $companyIds)
             ->where('actual_cost', '>', DB::raw('budget_amount'))
             ->count();
     }
 
-    protected function getBillableHoursThisMonth(int $companyId): float
+    protected function getBillableHoursThisMonth(array $companyIds): float
     {
         if (!$this->hasTable('project_timesheets')) {
             return 0;
         }
 
-        $q = $this->baseQuery('project_timesheets', $companyId);
+        $q = $this->baseQuery('project_timesheets', $companyIds);
 
         if ($this->hasColumn('project_timesheets', 'entry_date')) {
             $q->whereMonth('entry_date', now()->month)
@@ -188,13 +191,13 @@ class CooDashboardController extends Controller
         return 0;
     }
 
-    protected function countLateMilestones(int $companyId): int
+    protected function countLateMilestones(array $companyIds): int
     {
         if (!$this->hasTable('project_milestones') || !$this->hasColumn('project_milestones', 'due_date')) {
             return 0;
         }
 
-        $q = $this->baseQuery('project_milestones', $companyId)
+        $q = $this->baseQuery('project_milestones', $companyIds)
             ->whereDate('due_date', '<', now()->toDateString());
 
         if ($this->hasColumn('project_milestones', 'status')) {
@@ -204,16 +207,16 @@ class CooDashboardController extends Controller
         return (int) $q->count();
     }
 
-    protected function getProcurementPipeline(int $companyId): array
+    protected function getProcurementPipeline(array $companyIds): array
     {
         return [
             'labels' => ['Requisitions', 'Quotations', 'Purchase Orders', 'Goods Receipts', 'Pending Billing'],
             'values' => [
-                $this->countByStatuses('proc_purchase_requisitions', $companyId, ['draft', 'submitted']),
-                $this->countByStatuses('proc_supplier_quotations', $companyId, ['submitted', 'reviewed']),
-                $this->countByStatuses('proc_purchase_orders', $companyId, ['draft', 'approved', 'issued', 'partially_rcv']),
-                $this->countByStatuses('proc_goods_receipts', $companyId, ['posted']),
-                $this->countPendingBillingPurchaseOrders($companyId),
+                $this->countByStatuses('proc_purchase_requisitions', $companyIds, ['draft', 'submitted']),
+                $this->countByStatuses('proc_supplier_quotations', $companyIds, ['submitted', 'reviewed']),
+                $this->countByStatuses('proc_purchase_orders', $companyIds, ['draft', 'approved', 'issued', 'partially_rcv']),
+                $this->countByStatuses('proc_goods_receipts', $companyIds, ['posted']),
+                $this->countPendingBillingPurchaseOrders($companyIds),
             ],
         ];
     }
@@ -225,7 +228,7 @@ class CooDashboardController extends Controller
      * received-but-not-yet-billed signal the 3-way-match billing flow
      * already tracks.
      */
-    protected function countPendingBillingPurchaseOrders(int $companyId): int
+    protected function countPendingBillingPurchaseOrders(array $companyIds): int
     {
         if (!$this->hasTable('proc_purchase_orders')
             || !$this->hasColumn('proc_purchase_orders', 'received_amount')
@@ -238,7 +241,7 @@ class CooDashboardController extends Controller
             ->whereColumn('billed_amount', '<', 'received_amount');
 
         if ($this->hasColumn('proc_purchase_orders', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('proc_purchase_orders', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -247,26 +250,26 @@ class CooDashboardController extends Controller
         return (int) $q->count();
     }
 
-    protected function getProjectExecutionSummary(int $companyId): array
+    protected function getProjectExecutionSummary(array $companyIds): array
     {
-        $active = $this->countByStatuses('projects', $companyId, ['active', 'open', 'in_progress']);
+        $active = $this->countByStatuses('projects', $companyIds, ['active', 'open', 'in_progress']);
 
         $openTasks = 0;
         $completedTasks = 0;
 
         if ($this->hasTable('tasks') && $this->hasColumn('tasks', 'status')) {
-            $openTasks = (int) $this->baseQuery('tasks', $companyId)
+            $openTasks = (int) $this->baseQuery('tasks', $companyIds)
                 ->whereNotNull('project_id')
                 ->whereNotIn('status', ['completed', 'closed'])
                 ->count();
 
-            $completedTasks = (int) $this->baseQuery('tasks', $companyId)
+            $completedTasks = (int) $this->baseQuery('tasks', $companyIds)
                 ->whereNotNull('project_id')
                 ->whereIn('status', ['completed', 'closed'])
                 ->count();
         }
 
-        $lateMilestones = $this->countLateMilestones($companyId);
+        $lateMilestones = $this->countLateMilestones($companyIds);
 
         return [
             'active_projects' => $active,
@@ -276,14 +279,14 @@ class CooDashboardController extends Controller
         ];
     }
 
-    protected function getSupportSummary(int $companyId): array
+    protected function getSupportSummary(array $companyIds): array
     {
-        $open = $this->countOpenTickets($companyId);
-        $overdue = $this->countOverdueTickets($companyId);
+        $open = $this->countOpenTickets($companyIds);
+        $overdue = $this->countOverdueTickets($companyIds);
 
         $resolved = 0;
         if ($this->hasTable('support_tickets') && $this->hasColumn('support_tickets', 'status')) {
-            $resolved = (int) $this->baseQuery('support_tickets', $companyId)
+            $resolved = (int) $this->baseQuery('support_tickets', $companyIds)
                 ->whereIn('status', ['resolved', 'closed'])
                 ->count();
         }
@@ -295,15 +298,15 @@ class CooDashboardController extends Controller
         ];
     }
 
-    protected function getInventorySummary(int $companyId): array
+    protected function getInventorySummary(array $companyIds): array
     {
-        $lowStock = $this->countLowStockItems($companyId);
+        $lowStock = $this->countLowStockItems($companyIds);
 
         $totalProducts = 0;
         $stockQty = 0;
 
         if ($this->hasTable('products')) {
-            $q = $this->baseQuery('products', $companyId);
+            $q = $this->baseQuery('products', $companyIds);
 
             $totalProducts = (int) (clone $q)->count();
 
@@ -319,11 +322,11 @@ class CooDashboardController extends Controller
         ];
     }
 
-    protected function getProductionSummary(int $companyId): array
+    protected function getProductionSummary(array $companyIds): array
     {
-        $open = $this->countByStatuses('work_orders', $companyId, ['open', 'released', 'in_progress']);
-        $completed = $this->countByStatuses('work_orders', $companyId, ['completed', 'closed']);
-        $draft = $this->countByStatuses('work_orders', $companyId, ['draft']);
+        $open = $this->countByStatuses('work_orders', $companyIds, ['open', 'released', 'in_progress']);
+        $completed = $this->countByStatuses('work_orders', $companyIds, ['completed', 'closed']);
+        $draft = $this->countByStatuses('work_orders', $companyIds, ['draft']);
 
         return [
             'open_work_orders' => $open,
@@ -332,13 +335,13 @@ class CooDashboardController extends Controller
         ];
     }
 
-    protected function getLateProjects(int $companyId)
+    protected function getLateProjects(array $companyIds)
     {
         if (!$this->hasTable('projects') || !$this->hasColumn('projects', 'end_date')) {
             return collect();
         }
 
-        $q = $this->baseQuery('projects', $companyId)
+        $q = $this->baseQuery('projects', $companyIds)
             ->whereDate('end_date', '<', now()->toDateString());
 
         if ($this->hasColumn('projects', 'status')) {
@@ -348,13 +351,13 @@ class CooDashboardController extends Controller
         return $q->limit(5)->get();
     }
 
-    protected function getLateMilestones(int $companyId)
+    protected function getLateMilestones(array $companyIds)
     {
         if (!$this->hasTable('project_milestones') || !$this->hasColumn('project_milestones', 'due_date')) {
             return collect();
         }
 
-        $q = $this->baseQuery('project_milestones', $companyId)
+        $q = $this->baseQuery('project_milestones', $companyIds)
             ->whereDate('due_date', '<', now()->toDateString());
 
         if ($this->hasColumn('project_milestones', 'status')) {
@@ -364,7 +367,7 @@ class CooDashboardController extends Controller
         return $q->limit(5)->get();
     }
 
-    protected function getLowStockItems(int $companyId)
+    protected function getLowStockItems(array $companyIds)
     {
         if (
             !$this->hasTable('products') ||
@@ -374,19 +377,19 @@ class CooDashboardController extends Controller
             return collect();
         }
 
-        return $this->baseQuery('products', $companyId)
+        return $this->baseQuery('products', $companyIds)
             ->whereColumn('product_stock_quantity', '<=', 'reorder_level')
             ->limit(5)
             ->get();
     }
 
-    protected function getOverdueTickets(int $companyId)
+    protected function getOverdueTickets(array $companyIds)
     {
         if (!$this->hasTable('support_tickets') || !$this->hasColumn('support_tickets', 'due_date')) {
             return collect();
         }
 
-        $q = $this->baseQuery('support_tickets', $companyId)
+        $q = $this->baseQuery('support_tickets', $companyIds)
             ->whereDate('due_date', '<', now()->toDateString());
 
         if ($this->hasColumn('support_tickets', 'status')) {
@@ -396,13 +399,13 @@ class CooDashboardController extends Controller
         return $q->limit(5)->get();
     }
 
-    protected function getPendingGoodsReceipts(int $companyId)
+    protected function getPendingGoodsReceipts(array $companyIds)
     {
         if (!$this->hasTable('proc_goods_receipts')) {
             return collect();
         }
 
-        $q = $this->baseQuery('proc_goods_receipts', $companyId);
+        $q = $this->baseQuery('proc_goods_receipts', $companyIds);
 
         if ($this->hasColumn('proc_goods_receipts', 'status')) {
             $q->whereIn('status', ['draft']);
@@ -419,12 +422,12 @@ class CooDashboardController extends Controller
      * permission-based, not assigned to a named approver) - this is the
      * closest thing to that for an exec: what's been sitting the longest.
      */
-    protected function getStuckInApproval(int $companyId)
+    protected function getStuckInApproval(array $companyIds)
     {
         $items = collect();
 
         if ($this->hasTable('proc_purchase_requisitions')) {
-            $this->baseQuery('proc_purchase_requisitions', $companyId)
+            $this->baseQuery('proc_purchase_requisitions', $companyIds)
                 ->where('status', 'submitted')
                 ->get(['id', 'requisition_no', 'updated_at'])
                 ->each(function ($r) use ($items) {
@@ -439,7 +442,7 @@ class CooDashboardController extends Controller
         }
 
         if ($this->hasTable('proc_supplier_quotations')) {
-            $this->baseQuery('proc_supplier_quotations', $companyId)
+            $this->baseQuery('proc_supplier_quotations', $companyIds)
                 ->whereIn('status', ['submitted', 'reviewed'])
                 ->get(['id', 'quotation_no', 'submitted_at', 'updated_at'])
                 ->each(function ($r) use ($items) {
@@ -455,7 +458,7 @@ class CooDashboardController extends Controller
         }
 
         if ($this->hasTable('proc_purchase_orders')) {
-            $this->baseQuery('proc_purchase_orders', $companyId)
+            $this->baseQuery('proc_purchase_orders', $companyIds)
                 ->where('status', 'draft')
                 ->get(['id', 'po_no', 'updated_at'])
                 ->each(function ($r) use ($items) {
@@ -472,13 +475,13 @@ class CooDashboardController extends Controller
         return $items->sortByDesc('days')->values()->take(8);
     }
 
-    protected function getRecentRows(string $table, int $companyId, int $limit = 5)
+    protected function getRecentRows(string $table, array $companyIds, int $limit = 5)
     {
         if (!$this->hasTable($table)) {
             return collect();
         }
 
-        return $this->baseQuery($table, $companyId)
+        return $this->baseQuery($table, $companyIds)
             ->orderByDesc('id')
             ->limit($limit)
             ->get();

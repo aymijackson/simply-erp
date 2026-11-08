@@ -14,28 +14,36 @@ class CeoDashboardController extends Controller
 
     public function index()
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        // current_company_ids() respects the "Viewing data for X" company
+        // switcher and multi-company membership (falls back to every
+        // company the user belongs to when none is selected) - the old
+        // auth()->user()->company_id ?? 1 ignored both, silently showing
+        // only the user's single primary company regardless of what they'd
+        // actually selected, and ControlCenterController's version of this
+        // same line was never even applied to its queries at all (fixed
+        // alongside this).
+        $companyIds = current_company_ids();
 
         $kpis = [
-            'cash_balance'         => $this->getCashBalance($companyId),
-            'revenue_month'        => $this->getRevenueThisMonth($companyId),
-            'expenses_month'       => $this->getExpensesThisMonth($companyId),
-            'net_profit_month'     => $this->getRevenueThisMonth($companyId) - $this->getExpensesThisMonth($companyId),
-            'accounts_receivable'  => $this->getAccountsReceivable($companyId),
-            'accounts_payable'     => $this->getAccountsPayable($companyId),
-            'active_projects'      => $this->getActiveProjects($companyId),
-            'projects_over_budget' => $this->getProjectsOverBudget($companyId),
-            'open_procurement'     => $this->getOpenProcurementExposure($companyId),
-            'open_opportunities'   => $this->getOpenOpportunities($companyId),
-            'open_tickets'         => $this->getOpenTickets($companyId),
-            'low_stock_items'      => $this->getLowStockItems($companyId),
+            'cash_balance'         => $this->getCashBalance($companyIds),
+            'revenue_month'        => $this->getRevenueThisMonth($companyIds),
+            'expenses_month'       => $this->getExpensesThisMonth($companyIds),
+            'net_profit_month'     => $this->getRevenueThisMonth($companyIds) - $this->getExpensesThisMonth($companyIds),
+            'accounts_receivable'  => $this->getAccountsReceivable($companyIds),
+            'accounts_payable'     => $this->getAccountsPayable($companyIds),
+            'active_projects'      => $this->getActiveProjects($companyIds),
+            'projects_over_budget' => $this->getProjectsOverBudget($companyIds),
+            'open_procurement'     => $this->getOpenProcurementExposure($companyIds),
+            'open_opportunities'   => $this->getOpenOpportunities($companyIds),
+            'open_tickets'         => $this->getOpenTickets($companyIds),
+            'low_stock_items'      => $this->getLowStockItems($companyIds),
         ];
 
-        $financeTrend = $this->getFinanceTrend($companyId);
-        $projectSummary = $this->getProjectSummary($companyId);
-        $procurementSummary = $this->getProcurementSummary($companyId);
-        $riskItems = $this->getRiskItems($companyId);
-        $recentActivities = $this->getRecentActivities($companyId);
+        $financeTrend = $this->getFinanceTrend($companyIds);
+        $projectSummary = $this->getProjectSummary($companyIds);
+        $procurementSummary = $this->getProcurementSummary($companyIds);
+        $riskItems = $this->getRiskItems($companyIds);
+        $recentActivities = $this->getRecentActivities($companyIds);
 
         return view('dashboard.ceo', compact(
             'kpis',
@@ -73,7 +81,7 @@ class CeoDashboardController extends Controller
      * account (finance_bank_accounts.gl_account_id), confirmed against real
      * posted journal entries - not a guess.
      */
-    protected function getCashBalance(int $companyId): float
+    protected function getCashBalance(array $companyIds): float
     {
         if (!$this->hasTable('finance_bank_accounts')
             || !$this->hasTable('finance_journal_entry_lines')
@@ -82,7 +90,7 @@ class CeoDashboardController extends Controller
         }
 
         $accounts = DB::table('finance_bank_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', $companyIds)
             ->whereNull('deleted_at')
             ->get(['id', 'gl_account_id', 'opening_balance']);
 
@@ -113,7 +121,7 @@ class CeoDashboardController extends Controller
      * expenses", since the expenses table this used to read from no longer
      * exists.
      */
-    protected function expensesForMonth(int $companyId, int $month, int $year): float
+    protected function expensesForMonth(array $companyIds, int $month, int $year): float
     {
         if (!$this->hasTable('finance_journal_entry_lines')
             || !$this->hasTable('finance_accounts')
@@ -127,7 +135,7 @@ class CeoDashboardController extends Controller
             ->join('finance_account_types as t', 't.id', '=', 'a.account_type_id')
             ->where('t.category', 'expense')
             ->where('je.status', 'posted')
-            ->where('je.company_id', $companyId)
+            ->whereIn('je.company_id', $companyIds)
             ->whereMonth('je.entry_date', $month)
             ->whereYear('je.entry_date', $year)
             ->selectRaw('COALESCE(SUM(l.debit),0) - COALESCE(SUM(l.credit),0) as net')
@@ -136,14 +144,14 @@ class CeoDashboardController extends Controller
         return round((float) $net, 2);
     }
 
-    protected function getRevenueThisMonth(int $companyId): float
+    protected function getRevenueThisMonth(array $companyIds): float
     {
         if (!$this->hasTable('sales_invoices')) return 0;
 
         $q = DB::table('sales_invoices');
 
         if ($this->hasColumn('sales_invoices', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('sales_invoices', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -167,19 +175,19 @@ class CeoDashboardController extends Controller
         return 0;
     }
 
-    protected function getExpensesThisMonth(int $companyId): float
+    protected function getExpensesThisMonth(array $companyIds): float
     {
-        return $this->expensesForMonth($companyId, now()->month, now()->year);
+        return $this->expensesForMonth($companyIds, now()->month, now()->year);
     }
 
-    protected function getAccountsReceivable(int $companyId): float
+    protected function getAccountsReceivable(array $companyIds): float
     {
         if (!$this->hasTable('sales_invoices')) return 0;
 
         $q = DB::table('sales_invoices');
 
         if ($this->hasColumn('sales_invoices', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('sales_invoices', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -195,14 +203,14 @@ class CeoDashboardController extends Controller
         return 0;
     }
 
-    protected function getAccountsPayable(int $companyId): float
+    protected function getAccountsPayable(array $companyIds): float
     {
         if (!$this->hasTable('finance_supplier_bills')) return 0;
 
         $q = DB::table('finance_supplier_bills');
 
         if ($this->hasColumn('finance_supplier_bills', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('finance_supplier_bills', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -217,14 +225,14 @@ class CeoDashboardController extends Controller
         return 0;
     }
 
-    protected function getActiveProjects(int $companyId): int
+    protected function getActiveProjects(array $companyIds): int
     {
         if (!$this->hasTable('projects')) return 0;
 
         $q = DB::table('projects');
 
         if ($this->hasColumn('projects', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('projects', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -236,7 +244,7 @@ class CeoDashboardController extends Controller
         return (int) $q->count();
     }
 
-    protected function getProjectsOverBudget(int $companyId): int
+    protected function getProjectsOverBudget(array $companyIds): int
     {
         if (!$this->hasTable('projects')) return 0;
         if (!$this->hasColumn('projects', 'budget_amount') || !$this->hasColumn('projects', 'actual_cost')) return 0;
@@ -245,7 +253,7 @@ class CeoDashboardController extends Controller
             ->where('actual_cost', '>', DB::raw('budget_amount'));
 
         if ($this->hasColumn('projects', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('projects', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -254,7 +262,7 @@ class CeoDashboardController extends Controller
         return (int) $q->count();
     }
 
-    protected function getOpenProcurementExposure(int $companyId): int
+    protected function getOpenProcurementExposure(array $companyIds): int
     {
         $count = 0;
 
@@ -273,7 +281,7 @@ class CeoDashboardController extends Controller
             $q = DB::table($table);
 
             if ($this->hasColumn($table, 'company_id')) {
-                $q->where('company_id', $companyId);
+                $q->whereIn('company_id', $companyIds);
             }
             if ($this->hasColumn($table, 'deleted_at')) {
                 $q->whereNull('deleted_at');
@@ -288,14 +296,14 @@ class CeoDashboardController extends Controller
         return $count;
     }
 
-    protected function getOpenOpportunities(int $companyId): int
+    protected function getOpenOpportunities(array $companyIds): int
     {
         if (!$this->hasTable('opportunities')) return 0;
 
         $q = DB::table('opportunities');
 
         if ($this->hasColumn('opportunities', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('opportunities', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -307,14 +315,14 @@ class CeoDashboardController extends Controller
         return (int) $q->count();
     }
 
-    protected function getOpenTickets(int $companyId): int
+    protected function getOpenTickets(array $companyIds): int
     {
         if (!$this->hasTable('support_tickets')) return 0;
 
         $q = DB::table('support_tickets');
 
         if ($this->hasColumn('support_tickets', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('support_tickets', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -326,7 +334,7 @@ class CeoDashboardController extends Controller
         return (int) $q->count();
     }
 
-    protected function getLowStockItems(int $companyId): int
+    protected function getLowStockItems(array $companyIds): int
     {
         if (!$this->hasTable('products')) return 0;
         if (!$this->hasColumn('products', 'product_stock_quantity') || !$this->hasColumn('products', 'reorder_level')) return 0;
@@ -335,7 +343,7 @@ class CeoDashboardController extends Controller
             ->whereColumn('product_stock_quantity', '<=', 'reorder_level');
 
         if ($this->hasColumn('products', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('products', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -344,7 +352,7 @@ class CeoDashboardController extends Controller
         return (int) $q->count();
     }
 
-    protected function getFinanceTrend(int $companyId): array
+    protected function getFinanceTrend(array $companyIds): array
     {
         $labels = [];
         $revenue = [];
@@ -357,7 +365,7 @@ class CeoDashboardController extends Controller
             $rev = 0;
             if ($this->hasTable('sales_invoices')) {
                 $q = DB::table('sales_invoices');
-                if ($this->hasColumn('sales_invoices', 'company_id')) $q->where('company_id', $companyId);
+                if ($this->hasColumn('sales_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
                 if ($this->hasColumn('sales_invoices', 'deleted_at')) $q->whereNull('deleted_at');
                 if ($this->hasColumn('sales_invoices', 'status')) $q->whereIn('status', ['posted', 'part_paid', 'paid']);
                 if ($this->hasColumn('sales_invoices', 'invoice_date')) $q->whereMonth('invoice_date', $d->month)->whereYear('invoice_date', $d->year);
@@ -365,7 +373,7 @@ class CeoDashboardController extends Controller
                 elseif ($this->hasColumn('sales_invoices', 'total')) $rev = (float) $q->sum('total');
             }
 
-            $exp = $this->expensesForMonth($companyId, $d->month, $d->year);
+            $exp = $this->expensesForMonth($companyIds, $d->month, $d->year);
 
             $revenue[] = round($rev, 2);
             $expenses[] = round($exp, 2);
@@ -374,15 +382,15 @@ class CeoDashboardController extends Controller
         return compact('labels', 'revenue', 'expenses');
     }
 
-    protected function getProjectSummary(int $companyId): array
+    protected function getProjectSummary(array $companyIds): array
     {
-        $active = $this->getActiveProjects($companyId);
-        $overBudget = $this->getProjectsOverBudget($companyId);
+        $active = $this->getActiveProjects($companyIds);
+        $overBudget = $this->getProjectsOverBudget($companyIds);
 
         $projectRevenue = 0;
         if ($this->hasTable('project_invoices')) {
             $q = DB::table('project_invoices');
-            if ($this->hasColumn('project_invoices', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('project_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('project_invoices', 'deleted_at')) $q->whereNull('deleted_at');
             if ($this->hasColumn('project_invoices', 'status')) $q->whereIn('status', ['posted', 'part_paid', 'paid']);
             if ($this->hasColumn('project_invoices', 'total_amount')) $projectRevenue = (float) $q->sum('total_amount');
@@ -391,7 +399,7 @@ class CeoDashboardController extends Controller
         $projectCost = 0;
         if ($this->hasTable('project_costs')) {
             $q = DB::table('project_costs');
-            if ($this->hasColumn('project_costs', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('project_costs', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('project_costs', 'deleted_at')) $q->whereNull('deleted_at');
             if ($this->hasColumn('project_costs', 'status')) $q->where('status', 'posted');
             if ($this->hasColumn('project_costs', 'amount')) $projectCost = (float) $q->sum('amount');
@@ -405,7 +413,7 @@ class CeoDashboardController extends Controller
         ];
     }
 
-    protected function getProcurementSummary(int $companyId): array
+    protected function getProcurementSummary(array $companyIds): array
     {
         $summary = [
             'rfqs' => 0,
@@ -416,7 +424,7 @@ class CeoDashboardController extends Controller
 
         if ($this->hasTable('proc_purchase_requisitions')) {
             $q = DB::table('proc_purchase_requisitions');
-            if ($this->hasColumn('proc_purchase_requisitions', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('proc_purchase_requisitions', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('proc_purchase_requisitions', 'deleted_at')) $q->whereNull('deleted_at');
             if ($this->hasColumn('proc_purchase_requisitions', 'status')) $q->whereIn('status', ['draft', 'submitted']);
             $summary['rfqs'] = (int) $q->count();
@@ -424,7 +432,7 @@ class CeoDashboardController extends Controller
 
         if ($this->hasTable('proc_supplier_quotations')) {
             $q = DB::table('proc_supplier_quotations');
-            if ($this->hasColumn('proc_supplier_quotations', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('proc_supplier_quotations', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('proc_supplier_quotations', 'deleted_at')) $q->whereNull('deleted_at');
             if ($this->hasColumn('proc_supplier_quotations', 'status')) $q->whereIn('status', ['submitted', 'reviewed']);
             $summary['supplier_quotes'] = (int) $q->count();
@@ -432,7 +440,7 @@ class CeoDashboardController extends Controller
 
         if ($this->hasTable('proc_purchase_orders')) {
             $q = DB::table('proc_purchase_orders');
-            if ($this->hasColumn('proc_purchase_orders', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('proc_purchase_orders', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('proc_purchase_orders', 'deleted_at')) $q->whereNull('deleted_at');
             if ($this->hasColumn('proc_purchase_orders', 'status')) $q->whereIn('status', ['draft', 'approved', 'issued', 'partially_rcv']);
             $summary['purchase_orders'] = (int) $q->count();
@@ -449,7 +457,7 @@ class CeoDashboardController extends Controller
             $q = DB::table('proc_purchase_orders')
                 ->where('received_amount', '>', 0)
                 ->whereColumn('billed_amount', '<', 'received_amount');
-            if ($this->hasColumn('proc_purchase_orders', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('proc_purchase_orders', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('proc_purchase_orders', 'deleted_at')) $q->whereNull('deleted_at');
             $summary['goods_receipts_pending_billing'] = (int) $q->count();
         }
@@ -457,7 +465,7 @@ class CeoDashboardController extends Controller
         return $summary;
     }
 
-    protected function getRiskItems(int $companyId): array
+    protected function getRiskItems(array $companyIds): array
     {
         $overdueInvoices = collect();
         $overdueBills = collect();
@@ -465,7 +473,7 @@ class CeoDashboardController extends Controller
 
         if ($this->hasTable('sales_invoices') && $this->hasColumn('sales_invoices', 'due_date')) {
             $q = DB::table('sales_invoices');
-            if ($this->hasColumn('sales_invoices', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('sales_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('sales_invoices', 'deleted_at')) $q->whereNull('deleted_at');
             if ($this->hasColumn('sales_invoices', 'status')) $q->whereIn('status', ['posted', 'part_paid']);
             $overdueInvoices = $q->whereDate('due_date', '<', now()->toDateString())->limit(5)->get();
@@ -473,7 +481,7 @@ class CeoDashboardController extends Controller
 
         if ($this->hasTable('finance_supplier_bills') && $this->hasColumn('finance_supplier_bills', 'due_date')) {
             $q = DB::table('finance_supplier_bills');
-            if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('finance_supplier_bills', 'deleted_at')) $q->whereNull('deleted_at');
             if ($this->hasColumn('finance_supplier_bills', 'status')) $q->whereIn('status', ['posted', 'part_paid']);
             $overdueBills = $q->whereDate('due_date', '<', now()->toDateString())->limit(5)->get();
@@ -481,7 +489,7 @@ class CeoDashboardController extends Controller
 
         if ($this->hasTable('projects') && $this->hasColumn('projects', 'budget_amount') && $this->hasColumn('projects', 'actual_cost')) {
             $q = DB::table('projects')->where('actual_cost', '>', DB::raw('budget_amount'));
-            if ($this->hasColumn('projects', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('projects', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('projects', 'deleted_at')) $q->whereNull('deleted_at');
             $overBudgetProjects = $q->limit(5)->get();
         }
@@ -493,7 +501,7 @@ class CeoDashboardController extends Controller
         ];
     }
 
-    protected function getRecentActivities(int $companyId): array
+    protected function getRecentActivities(array $companyIds): array
     {
         $salesInvoices = collect();
         $supplierBills = collect();
@@ -502,28 +510,28 @@ class CeoDashboardController extends Controller
 
         if ($this->hasTable('sales_invoices')) {
             $q = DB::table('sales_invoices');
-            if ($this->hasColumn('sales_invoices', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('sales_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('sales_invoices', 'deleted_at')) $q->whereNull('deleted_at');
             $salesInvoices = $q->orderByDesc('id')->limit(5)->get();
         }
 
         if ($this->hasTable('finance_supplier_bills')) {
             $q = DB::table('finance_supplier_bills');
-            if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('finance_supplier_bills', 'deleted_at')) $q->whereNull('deleted_at');
             $supplierBills = $q->orderByDesc('id')->limit(5)->get();
         }
 
         if ($this->hasTable('project_invoices')) {
             $q = DB::table('project_invoices');
-            if ($this->hasColumn('project_invoices', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('project_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
             if ($this->hasColumn('project_invoices', 'deleted_at')) $q->whereNull('deleted_at');
             $projectInvoices = $q->orderByDesc('id')->limit(5)->get();
         }
 
         if ($this->hasTable('finance_journal_entries')) {
             $q = DB::table('finance_journal_entries');
-            if ($this->hasColumn('finance_journal_entries', 'company_id')) $q->where('company_id', $companyId);
+            if ($this->hasColumn('finance_journal_entries', 'company_id')) $q->whereIn('company_id', $companyIds);
             $journalEntries = $q->orderByDesc('id')->limit(5)->get();
         }
 

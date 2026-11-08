@@ -14,40 +14,43 @@ class CfoDashboardController extends Controller
 
     public function index()
     {
-        $companyId = auth()->user()->company_id ?? 1;
+        // current_company_ids() respects the "Viewing data for X" company
+        // switcher and multi-company membership - see CeoDashboardController
+        // for the full explanation (same fix applied there).
+        $companyIds = current_company_ids();
 
         $kpis = [
-            'cash_balance'             => $this->getCashBalance($companyId),
-            'accounts_receivable'      => $this->getAccountsReceivable($companyId),
-            'accounts_payable'         => $this->getAccountsPayable($companyId),
-            'revenue_month'            => $this->getRevenueThisMonth($companyId),
-            'expenses_month'           => $this->getExpensesThisMonth($companyId),
-            'net_profit_month'         => $this->getRevenueThisMonth($companyId) - $this->getExpensesThisMonth($companyId),
-            'overdue_receivables'      => $this->getOverdueReceivablesAmount($companyId),
-            'overdue_payables'         => $this->getOverduePayablesAmount($companyId),
-            'posted_supplier_bills'    => $this->getPostedSupplierBillsCount($companyId),
-            'posted_sales_invoices'    => $this->getPostedSalesInvoicesCount($companyId),
-            'project_invoice_total'    => $this->getProjectInvoiceTotalThisMonth($companyId),
-            'supplier_credit_total'    => $this->getSupplierCreditTotal($companyId),
+            'cash_balance'             => $this->getCashBalance($companyIds),
+            'accounts_receivable'      => $this->getAccountsReceivable($companyIds),
+            'accounts_payable'         => $this->getAccountsPayable($companyIds),
+            'revenue_month'            => $this->getRevenueThisMonth($companyIds),
+            'expenses_month'           => $this->getExpensesThisMonth($companyIds),
+            'net_profit_month'         => $this->getRevenueThisMonth($companyIds) - $this->getExpensesThisMonth($companyIds),
+            'overdue_receivables'      => $this->getOverdueReceivablesAmount($companyIds),
+            'overdue_payables'         => $this->getOverduePayablesAmount($companyIds),
+            'posted_supplier_bills'    => $this->getPostedSupplierBillsCount($companyIds),
+            'posted_sales_invoices'    => $this->getPostedSalesInvoicesCount($companyIds),
+            'project_invoice_total'    => $this->getProjectInvoiceTotalThisMonth($companyIds),
+            'supplier_credit_total'    => $this->getSupplierCreditTotal($companyIds),
         ];
 
-        $profitTrend = $this->getProfitTrend($companyId);
-        $bankBreakdown = $this->getBankBreakdown($companyId);
-        $arApTrend = $this->getArApTrend($companyId);
+        $profitTrend = $this->getProfitTrend($companyIds);
+        $bankBreakdown = $this->getBankBreakdown($companyIds);
+        $arApTrend = $this->getArApTrend($companyIds);
 
         $riskItems = [
-            'overdue_customer_invoices' => $this->getOverdueCustomerInvoices($companyId),
-            'overdue_supplier_bills'    => $this->getOverdueSupplierBills($companyId),
-            'largest_unpaid_invoices'   => $this->getLargestUnpaidInvoices($companyId),
-            'largest_unpaid_bills'      => $this->getLargestUnpaidBills($companyId),
+            'overdue_customer_invoices' => $this->getOverdueCustomerInvoices($companyIds),
+            'overdue_supplier_bills'    => $this->getOverdueSupplierBills($companyIds),
+            'largest_unpaid_invoices'   => $this->getLargestUnpaidInvoices($companyIds),
+            'largest_unpaid_bills'      => $this->getLargestUnpaidBills($companyIds),
         ];
 
         $recentActivities = [
-            'sales_invoices'   => $this->getRecentSalesInvoices($companyId),
-            'supplier_bills'   => $this->getRecentSupplierBills($companyId),
-            'supplier_credits' => $this->getRecentSupplierCredits($companyId),
-            'journal_entries'  => $this->getRecentJournalEntries($companyId),
-            'project_invoices' => $this->getRecentProjectInvoices($companyId),
+            'sales_invoices'   => $this->getRecentSalesInvoices($companyIds),
+            'supplier_bills'   => $this->getRecentSupplierBills($companyIds),
+            'supplier_credits' => $this->getRecentSupplierCredits($companyIds),
+            'journal_entries'  => $this->getRecentJournalEntries($companyIds),
+            'project_invoices' => $this->getRecentProjectInvoices($companyIds),
         ];
 
         return view('dashboard.cfo', compact(
@@ -86,7 +89,7 @@ class CfoDashboardController extends Controller
      * account (finance_bank_accounts.gl_account_id), confirmed against real
      * posted journal entries - not a guess.
      */
-    protected function getCashBalance(int $companyId): float
+    protected function getCashBalance(array $companyIds): float
     {
         if (!$this->hasTable('finance_bank_accounts')
             || !$this->hasTable('finance_journal_entry_lines')
@@ -95,7 +98,7 @@ class CfoDashboardController extends Controller
         }
 
         $accounts = DB::table('finance_bank_accounts')
-            ->where('company_id', $companyId)
+            ->whereIn('company_id', $companyIds)
             ->whereNull('deleted_at')
             ->get(['id', 'gl_account_id', 'opening_balance']);
 
@@ -150,7 +153,7 @@ class CfoDashboardController extends Controller
      * expenses", since the expenses table this used to read from no longer
      * exists.
      */
-    protected function expensesForMonth(int $companyId, int $month, int $year): float
+    protected function expensesForMonth(array $companyIds, int $month, int $year): float
     {
         if (!$this->hasTable('finance_journal_entry_lines')
             || !$this->hasTable('finance_accounts')
@@ -164,7 +167,7 @@ class CfoDashboardController extends Controller
             ->join('finance_account_types as t', 't.id', '=', 'a.account_type_id')
             ->where('t.category', 'expense')
             ->where('je.status', 'posted')
-            ->where('je.company_id', $companyId)
+            ->whereIn('je.company_id', $companyIds)
             ->whereMonth('je.entry_date', $month)
             ->whereYear('je.entry_date', $year)
             ->selectRaw('COALESCE(SUM(l.debit),0) - COALESCE(SUM(l.credit),0) as net')
@@ -173,14 +176,14 @@ class CfoDashboardController extends Controller
         return round((float) $net, 2);
     }
 
-    protected function getAccountsReceivable(int $companyId): float
+    protected function getAccountsReceivable(array $companyIds): float
     {
         if (!$this->hasTable('sales_invoices')) return 0;
 
         $q = DB::table('sales_invoices');
 
         if ($this->hasColumn('sales_invoices', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('sales_invoices', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -198,14 +201,14 @@ class CfoDashboardController extends Controller
         return 0;
     }
 
-    protected function getAccountsPayable(int $companyId): float
+    protected function getAccountsPayable(array $companyIds): float
     {
         if (!$this->hasTable('finance_supplier_bills')) return 0;
 
         $q = DB::table('finance_supplier_bills');
 
         if ($this->hasColumn('finance_supplier_bills', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('finance_supplier_bills', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -220,14 +223,14 @@ class CfoDashboardController extends Controller
         return 0;
     }
 
-    protected function getRevenueThisMonth(int $companyId): float
+    protected function getRevenueThisMonth(array $companyIds): float
     {
         if (!$this->hasTable('sales_invoices')) return 0;
 
         $q = DB::table('sales_invoices');
 
         if ($this->hasColumn('sales_invoices', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('sales_invoices', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -250,19 +253,19 @@ class CfoDashboardController extends Controller
         return 0;
     }
 
-    protected function getExpensesThisMonth(int $companyId): float
+    protected function getExpensesThisMonth(array $companyIds): float
     {
-        return $this->expensesForMonth($companyId, now()->month, now()->year);
+        return $this->expensesForMonth($companyIds, now()->month, now()->year);
     }
 
-    protected function getOverdueReceivablesAmount(int $companyId): float
+    protected function getOverdueReceivablesAmount(array $companyIds): float
     {
         if (!$this->hasTable('sales_invoices') || !$this->hasColumn('sales_invoices', 'due_date')) return 0;
 
         $q = DB::table('sales_invoices');
 
         if ($this->hasColumn('sales_invoices', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('sales_invoices', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -283,14 +286,14 @@ class CfoDashboardController extends Controller
         return 0;
     }
 
-    protected function getOverduePayablesAmount(int $companyId): float
+    protected function getOverduePayablesAmount(array $companyIds): float
     {
         if (!$this->hasTable('finance_supplier_bills') || !$this->hasColumn('finance_supplier_bills', 'due_date')) return 0;
 
         $q = DB::table('finance_supplier_bills');
 
         if ($this->hasColumn('finance_supplier_bills', 'company_id')) {
-            $q->where('company_id', $companyId);
+            $q->whereIn('company_id', $companyIds);
         }
         if ($this->hasColumn('finance_supplier_bills', 'deleted_at')) {
             $q->whereNull('deleted_at');
@@ -308,36 +311,36 @@ class CfoDashboardController extends Controller
         return 0;
     }
 
-    protected function getPostedSupplierBillsCount(int $companyId): int
+    protected function getPostedSupplierBillsCount(array $companyIds): int
     {
         if (!$this->hasTable('finance_supplier_bills')) return 0;
 
         $q = DB::table('finance_supplier_bills');
-        if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->whereIn('company_id', $companyIds);
         if ($this->hasColumn('finance_supplier_bills', 'deleted_at')) $q->whereNull('deleted_at');
         if ($this->hasColumn('finance_supplier_bills', 'status')) $q->whereIn('status', ['posted', 'part_paid', 'paid']);
 
         return (int) $q->count();
     }
 
-    protected function getPostedSalesInvoicesCount(int $companyId): int
+    protected function getPostedSalesInvoicesCount(array $companyIds): int
     {
         if (!$this->hasTable('sales_invoices')) return 0;
 
         $q = DB::table('sales_invoices');
-        if ($this->hasColumn('sales_invoices', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('sales_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
         if ($this->hasColumn('sales_invoices', 'deleted_at')) $q->whereNull('deleted_at');
         if ($this->hasColumn('sales_invoices', 'status')) $q->whereIn('status', ['posted', 'part_paid', 'paid']);
 
         return (int) $q->count();
     }
 
-    protected function getProjectInvoiceTotalThisMonth(int $companyId): float
+    protected function getProjectInvoiceTotalThisMonth(array $companyIds): float
     {
         if (!$this->hasTable('project_invoices')) return 0;
 
         $q = DB::table('project_invoices');
-        if ($this->hasColumn('project_invoices', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('project_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
         if ($this->hasColumn('project_invoices', 'deleted_at')) $q->whereNull('deleted_at');
         if ($this->hasColumn('project_invoices', 'status')) $q->whereIn('status', ['posted', 'part_paid', 'paid']);
         if ($this->hasColumn('project_invoices', 'invoice_date')) {
@@ -350,12 +353,12 @@ class CfoDashboardController extends Controller
         return 0;
     }
 
-    protected function getSupplierCreditTotal(int $companyId): float
+    protected function getSupplierCreditTotal(array $companyIds): float
     {
         if (!$this->hasTable('finance_supplier_credits')) return 0;
 
         $q = DB::table('finance_supplier_credits');
-        if ($this->hasColumn('finance_supplier_credits', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('finance_supplier_credits', 'company_id')) $q->whereIn('company_id', $companyIds);
         if ($this->hasColumn('finance_supplier_credits', 'deleted_at')) $q->whereNull('deleted_at');
         if ($this->hasColumn('finance_supplier_credits', 'status')) $q->whereIn('status', ['posted']);
         if ($this->hasColumn('finance_supplier_credits', 'unapplied_amount')) {
@@ -368,7 +371,7 @@ class CfoDashboardController extends Controller
         return 0;
     }
 
-    protected function getProfitTrend(int $companyId): array
+    protected function getProfitTrend(array $companyIds): array
     {
         $labels = [];
         $revenue = [];
@@ -384,7 +387,7 @@ class CfoDashboardController extends Controller
 
             if ($this->hasTable('sales_invoices')) {
                 $q = DB::table('sales_invoices');
-                if ($this->hasColumn('sales_invoices', 'company_id')) $q->where('company_id', $companyId);
+                if ($this->hasColumn('sales_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
                 if ($this->hasColumn('sales_invoices', 'deleted_at')) $q->whereNull('deleted_at');
                 if ($this->hasColumn('sales_invoices', 'status')) $q->whereIn('status', ['posted', 'part_paid', 'paid']);
                 if ($this->hasColumn('sales_invoices', 'invoice_date')) $q->whereMonth('invoice_date', $d->month)->whereYear('invoice_date', $d->year);
@@ -392,7 +395,7 @@ class CfoDashboardController extends Controller
                 elseif ($this->hasColumn('sales_invoices', 'total')) $rev = (float) $q->sum('total');
             }
 
-            $exp = $this->expensesForMonth($companyId, $d->month, $d->year);
+            $exp = $this->expensesForMonth($companyIds, $d->month, $d->year);
 
             $revenue[] = round($rev, 2);
             $expenses[] = round($exp, 2);
@@ -402,12 +405,12 @@ class CfoDashboardController extends Controller
         return compact('labels', 'revenue', 'expenses', 'profit');
     }
 
-    protected function getBankBreakdown(int $companyId): array
+    protected function getBankBreakdown(array $companyIds): array
     {
         if (!$this->hasTable('finance_bank_accounts')) return [];
 
         $q = DB::table('finance_bank_accounts');
-        if ($this->hasColumn('finance_bank_accounts', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('finance_bank_accounts', 'company_id')) $q->whereIn('company_id', $companyIds);
 
         $rows = $q->limit(10)->get();
 
@@ -419,7 +422,7 @@ class CfoDashboardController extends Controller
         })->toArray();
     }
 
-    protected function getArApTrend(int $companyId): array
+    protected function getArApTrend(array $companyIds): array
     {
         $labels = [];
         $ar = [];
@@ -432,7 +435,7 @@ class CfoDashboardController extends Controller
             $arVal = 0;
             if ($this->hasTable('sales_invoices')) {
                 $q = DB::table('sales_invoices');
-                if ($this->hasColumn('sales_invoices', 'company_id')) $q->where('company_id', $companyId);
+                if ($this->hasColumn('sales_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
                 if ($this->hasColumn('sales_invoices', 'deleted_at')) $q->whereNull('deleted_at');
                 if ($this->hasColumn('sales_invoices', 'status')) $q->whereIn('status', ['posted', 'part_paid']);
                 if ($this->hasColumn('sales_invoices', 'invoice_date')) $q->whereMonth('invoice_date', $d->month)->whereYear('invoice_date', $d->year);
@@ -443,7 +446,7 @@ class CfoDashboardController extends Controller
             $apVal = 0;
             if ($this->hasTable('finance_supplier_bills')) {
                 $q = DB::table('finance_supplier_bills');
-                if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->where('company_id', $companyId);
+                if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->whereIn('company_id', $companyIds);
                 if ($this->hasColumn('finance_supplier_bills', 'deleted_at')) $q->whereNull('deleted_at');
                 if ($this->hasColumn('finance_supplier_bills', 'status')) $q->whereIn('status', ['posted', 'part_paid']);
                 if ($this->hasColumn('finance_supplier_bills', 'bill_date')) $q->whereMonth('bill_date', $d->month)->whereYear('bill_date', $d->year);
@@ -457,12 +460,12 @@ class CfoDashboardController extends Controller
         return compact('labels', 'ar', 'ap');
     }
 
-    protected function getOverdueCustomerInvoices(int $companyId)
+    protected function getOverdueCustomerInvoices(array $companyIds)
     {
         if (!$this->hasTable('sales_invoices') || !$this->hasColumn('sales_invoices', 'due_date')) return collect();
 
         $q = DB::table('sales_invoices');
-        if ($this->hasColumn('sales_invoices', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('sales_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
         if ($this->hasColumn('sales_invoices', 'deleted_at')) $q->whereNull('deleted_at');
         if ($this->hasColumn('sales_invoices', 'status')) $q->whereIn('status', ['posted', 'part_paid']);
 
@@ -472,12 +475,12 @@ class CfoDashboardController extends Controller
             ->get();
     }
 
-    protected function getOverdueSupplierBills(int $companyId)
+    protected function getOverdueSupplierBills(array $companyIds)
     {
         if (!$this->hasTable('finance_supplier_bills') || !$this->hasColumn('finance_supplier_bills', 'due_date')) return collect();
 
         $q = DB::table('finance_supplier_bills');
-        if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->whereIn('company_id', $companyIds);
         if ($this->hasColumn('finance_supplier_bills', 'deleted_at')) $q->whereNull('deleted_at');
         if ($this->hasColumn('finance_supplier_bills', 'status')) $q->whereIn('status', ['posted', 'part_paid']);
 
@@ -487,12 +490,12 @@ class CfoDashboardController extends Controller
             ->get();
     }
 
-    protected function getLargestUnpaidInvoices(int $companyId)
+    protected function getLargestUnpaidInvoices(array $companyIds)
     {
         if (!$this->hasTable('sales_invoices')) return collect();
 
         $q = DB::table('sales_invoices');
-        if ($this->hasColumn('sales_invoices', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('sales_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
         if ($this->hasColumn('sales_invoices', 'deleted_at')) $q->whereNull('deleted_at');
         if ($this->hasColumn('sales_invoices', 'status')) $q->whereIn('status', ['posted', 'part_paid']);
 
@@ -503,12 +506,12 @@ class CfoDashboardController extends Controller
         return collect();
     }
 
-    protected function getLargestUnpaidBills(int $companyId)
+    protected function getLargestUnpaidBills(array $companyIds)
     {
         if (!$this->hasTable('finance_supplier_bills')) return collect();
 
         $q = DB::table('finance_supplier_bills');
-        if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->whereIn('company_id', $companyIds);
         if ($this->hasColumn('finance_supplier_bills', 'deleted_at')) $q->whereNull('deleted_at');
         if ($this->hasColumn('finance_supplier_bills', 'status')) $q->whereIn('status', ['posted', 'part_paid']);
 
@@ -519,55 +522,55 @@ class CfoDashboardController extends Controller
         return collect();
     }
 
-    protected function getRecentSalesInvoices(int $companyId)
+    protected function getRecentSalesInvoices(array $companyIds)
     {
         if (!$this->hasTable('sales_invoices')) return collect();
 
         $q = DB::table('sales_invoices');
-        if ($this->hasColumn('sales_invoices', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('sales_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
         if ($this->hasColumn('sales_invoices', 'deleted_at')) $q->whereNull('deleted_at');
 
         return $q->orderByDesc('id')->limit(5)->get();
     }
 
-    protected function getRecentSupplierBills(int $companyId)
+    protected function getRecentSupplierBills(array $companyIds)
     {
         if (!$this->hasTable('finance_supplier_bills')) return collect();
 
         $q = DB::table('finance_supplier_bills');
-        if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('finance_supplier_bills', 'company_id')) $q->whereIn('company_id', $companyIds);
         if ($this->hasColumn('finance_supplier_bills', 'deleted_at')) $q->whereNull('deleted_at');
 
         return $q->orderByDesc('id')->limit(5)->get();
     }
 
-    protected function getRecentSupplierCredits(int $companyId)
+    protected function getRecentSupplierCredits(array $companyIds)
     {
         if (!$this->hasTable('finance_supplier_credits')) return collect();
 
         $q = DB::table('finance_supplier_credits');
-        if ($this->hasColumn('finance_supplier_credits', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('finance_supplier_credits', 'company_id')) $q->whereIn('company_id', $companyIds);
         if ($this->hasColumn('finance_supplier_credits', 'deleted_at')) $q->whereNull('deleted_at');
 
         return $q->orderByDesc('id')->limit(5)->get();
     }
 
-    protected function getRecentJournalEntries(int $companyId)
+    protected function getRecentJournalEntries(array $companyIds)
     {
         if (!$this->hasTable('finance_journal_entries')) return collect();
 
         $q = DB::table('finance_journal_entries');
-        if ($this->hasColumn('finance_journal_entries', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('finance_journal_entries', 'company_id')) $q->whereIn('company_id', $companyIds);
 
         return $q->orderByDesc('id')->limit(5)->get();
     }
 
-    protected function getRecentProjectInvoices(int $companyId)
+    protected function getRecentProjectInvoices(array $companyIds)
     {
         if (!$this->hasTable('project_invoices')) return collect();
 
         $q = DB::table('project_invoices');
-        if ($this->hasColumn('project_invoices', 'company_id')) $q->where('company_id', $companyId);
+        if ($this->hasColumn('project_invoices', 'company_id')) $q->whereIn('company_id', $companyIds);
         if ($this->hasColumn('project_invoices', 'deleted_at')) $q->whereNull('deleted_at');
 
         return $q->orderByDesc('id')->limit(5)->get();
