@@ -20,11 +20,11 @@ use Modules\Inventory\Models\Product\ProductVariant;
  * CeoDashboardController/CooDashboardController's dead-legacy-table fix
  * earlier), not a wall of numbers nobody reads.
  *
- * Does NOT include a cash/bank balance figure - CfoDashboardController's
- * getCashBalance() only ever returns 0 (it looks for a current_balance or
- * balance column on finance_bank_accounts; neither exists, only
- * opening_balance) - shipping a confidently-wrong number in an executive
- * email is worse than leaving it out until that's fixed separately.
+ * Cash Position uses the same opening_balance + net posted GL movement
+ * formula as CeoDashboardController/CfoDashboardController::getCashBalance()
+ * (fixed alongside this - see that commit for why finance_bank_accounts'
+ * own current_balance/balance columns don't exist and can't be summed
+ * directly).
  *
  * php artisan digest:executive
  * php artisan digest:executive --dry-run
@@ -98,10 +98,11 @@ class SendExecutiveDigest extends Command
         return self::SUCCESS;
     }
 
-    /** @return array<string, int> */
+    /** @return array<string, string|int> */
     private function buildLines(array $companyIds): array
     {
         return [
+            'Cash Position' => number_format($this->getCashBalance($companyIds), 2),
             'Open Purchase Requisitions' => $this->countByStatus('proc_purchase_requisitions', $companyIds, ['draft', 'submitted']),
             'Open Purchase Orders' => $this->countByStatus('proc_purchase_orders', $companyIds, ['draft', 'approved', 'issued', 'partially_rcv']),
             'Items Stuck in Approval (3+ days)' => $this->countStuckInApproval($companyIds),
@@ -109,6 +110,48 @@ class SendExecutiveDigest extends Command
             'Low Stock Items' => $this->countLowStockItems($companyIds),
             'Open Support Tickets' => $this->countOpenTickets($companyIds),
         ];
+    }
+
+    /**
+     * Sum of opening_balance + net posted GL movement (debit - credit)
+     * through each bank account's linked GL account, across every company
+     * this recipient can see - same formula as CeoDashboardController/
+     * CfoDashboardController::getCashBalance(), just company-list-scoped
+     * instead of single-company.
+     */
+    private function getCashBalance(array $companyIds): float
+    {
+        if (empty($companyIds)
+            || !$this->hasTable('finance_bank_accounts')
+            || !$this->hasTable('finance_journal_entry_lines')
+            || !$this->hasTable('finance_journal_entries')) {
+            return 0;
+        }
+
+        $accounts = DB::table('finance_bank_accounts')
+            ->whereIn('company_id', $companyIds)
+            ->whereNull('deleted_at')
+            ->get(['id', 'gl_account_id', 'opening_balance']);
+
+        if ($accounts->isEmpty()) {
+            return 0;
+        }
+
+        $total = (float) $accounts->sum('opening_balance');
+
+        $glAccountIds = $accounts->pluck('gl_account_id')->filter()->all();
+        if (!empty($glAccountIds)) {
+            $net = DB::table('finance_journal_entry_lines as l')
+                ->join('finance_journal_entries as je', 'je.id', '=', 'l.journal_entry_id')
+                ->whereIn('l.account_id', $glAccountIds)
+                ->where('je.status', 'posted')
+                ->selectRaw('COALESCE(SUM(l.debit),0) - COALESCE(SUM(l.credit),0) as net')
+                ->value('net');
+
+            $total += (float) $net;
+        }
+
+        return round($total, 2);
     }
 
     private function hasTable(string $table): bool

@@ -78,25 +78,99 @@ class CfoDashboardController extends Controller
         }
     }
 
+    /**
+     * finance_bank_accounts has no running current_balance/balance column -
+     * only opening_balance. The real balance is opening_balance plus net
+     * posted movement (debit - credit, matching the Asset normal-balance
+     * convention from finance_account_types) through the bank's linked GL
+     * account (finance_bank_accounts.gl_account_id), confirmed against real
+     * posted journal entries - not a guess.
+     */
     protected function getCashBalance(int $companyId): float
     {
-        if (!$this->hasTable('finance_bank_accounts')) return 0;
-
-        $q = DB::table('finance_bank_accounts');
-
-        if ($this->hasColumn('finance_bank_accounts', 'company_id')) {
-            $q->where('company_id', $companyId);
+        if (!$this->hasTable('finance_bank_accounts')
+            || !$this->hasTable('finance_journal_entry_lines')
+            || !$this->hasTable('finance_journal_entries')) {
+            return 0;
         }
 
-        if ($this->hasColumn('finance_bank_accounts', 'current_balance')) {
-            return round((float) $q->sum('current_balance'), 2);
+        $accounts = DB::table('finance_bank_accounts')
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->get(['id', 'gl_account_id', 'opening_balance']);
+
+        if ($accounts->isEmpty()) {
+            return 0;
         }
 
-        if ($this->hasColumn('finance_bank_accounts', 'balance')) {
-            return round((float) $q->sum('balance'), 2);
+        $total = (float) $accounts->sum('opening_balance');
+
+        $glAccountIds = $accounts->pluck('gl_account_id')->filter()->all();
+        if (!empty($glAccountIds)) {
+            $net = DB::table('finance_journal_entry_lines as l')
+                ->join('finance_journal_entries as je', 'je.id', '=', 'l.journal_entry_id')
+                ->whereIn('l.account_id', $glAccountIds)
+                ->where('je.status', 'posted')
+                ->selectRaw('COALESCE(SUM(l.debit),0) - COALESCE(SUM(l.credit),0) as net')
+                ->value('net');
+
+            $total += (float) $net;
         }
 
-        return 0;
+        return round($total, 2);
+    }
+
+    /**
+     * Per-bank-account balance as of now, same formula as getCashBalance()
+     * but kept per-account for getBankBreakdown() below.
+     */
+    protected function bankAccountBalance(object $account): float
+    {
+        $total = (float) $account->opening_balance;
+
+        if (!empty($account->gl_account_id)
+            && $this->hasTable('finance_journal_entry_lines')
+            && $this->hasTable('finance_journal_entries')) {
+            $net = DB::table('finance_journal_entry_lines as l')
+                ->join('finance_journal_entries as je', 'je.id', '=', 'l.journal_entry_id')
+                ->where('l.account_id', $account->gl_account_id)
+                ->where('je.status', 'posted')
+                ->selectRaw('COALESCE(SUM(l.debit),0) - COALESCE(SUM(l.credit),0) as net')
+                ->value('net');
+
+            $total += (float) $net;
+        }
+
+        return round($total, 2);
+    }
+
+    /**
+     * Expense-category journal activity (finance_account_types.category =
+     * 'expense') for one calendar month - the real source for "monthly
+     * expenses", since the expenses table this used to read from no longer
+     * exists.
+     */
+    protected function expensesForMonth(int $companyId, int $month, int $year): float
+    {
+        if (!$this->hasTable('finance_journal_entry_lines')
+            || !$this->hasTable('finance_accounts')
+            || !$this->hasTable('finance_account_types')) {
+            return 0;
+        }
+
+        $net = DB::table('finance_journal_entry_lines as l')
+            ->join('finance_journal_entries as je', 'je.id', '=', 'l.journal_entry_id')
+            ->join('finance_accounts as a', 'a.id', '=', 'l.account_id')
+            ->join('finance_account_types as t', 't.id', '=', 'a.account_type_id')
+            ->where('t.category', 'expense')
+            ->where('je.status', 'posted')
+            ->where('je.company_id', $companyId)
+            ->whereMonth('je.entry_date', $month)
+            ->whereYear('je.entry_date', $year)
+            ->selectRaw('COALESCE(SUM(l.debit),0) - COALESCE(SUM(l.credit),0) as net')
+            ->value('net');
+
+        return round((float) $net, 2);
     }
 
     protected function getAccountsReceivable(int $companyId): float
@@ -178,25 +252,7 @@ class CfoDashboardController extends Controller
 
     protected function getExpensesThisMonth(int $companyId): float
     {
-        if ($this->hasTable('expenses')) {
-            $q = DB::table('expenses');
-
-            if ($this->hasColumn('expenses', 'company_id')) {
-                $q->where('company_id', $companyId);
-            }
-            if ($this->hasColumn('expenses', 'deleted_at')) {
-                $q->whereNull('deleted_at');
-            }
-            if ($this->hasColumn('expenses', 'expense_date')) {
-                $q->whereMonth('expense_date', now()->month)
-                  ->whereYear('expense_date', now()->year);
-            }
-            if ($this->hasColumn('expenses', 'amount')) {
-                return round((float) $q->sum('amount'), 2);
-            }
-        }
-
-        return 0;
+        return $this->expensesForMonth($companyId, now()->month, now()->year);
     }
 
     protected function getOverdueReceivablesAmount(int $companyId): float
@@ -336,13 +392,7 @@ class CfoDashboardController extends Controller
                 elseif ($this->hasColumn('sales_invoices', 'total')) $rev = (float) $q->sum('total');
             }
 
-            if ($this->hasTable('expenses')) {
-                $q = DB::table('expenses');
-                if ($this->hasColumn('expenses', 'company_id')) $q->where('company_id', $companyId);
-                if ($this->hasColumn('expenses', 'deleted_at')) $q->whereNull('deleted_at');
-                if ($this->hasColumn('expenses', 'expense_date')) $q->whereMonth('expense_date', $d->month)->whereYear('expense_date', $d->year);
-                if ($this->hasColumn('expenses', 'amount')) $exp = (float) $q->sum('amount');
-            }
+            $exp = $this->expensesForMonth($companyId, $d->month, $d->year);
 
             $revenue[] = round($rev, 2);
             $expenses[] = round($exp, 2);
@@ -364,7 +414,7 @@ class CfoDashboardController extends Controller
         return $rows->map(function ($row) {
             return [
                 'name' => $row->name ?? $row->account_name ?? ('Bank-'.$row->id),
-                'balance' => (float) ($row->current_balance ?? $row->balance ?? 0),
+                'balance' => $this->bankAccountBalance($row),
             ];
         })->toArray();
     }
