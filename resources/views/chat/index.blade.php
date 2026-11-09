@@ -179,6 +179,16 @@
   }
 
   function appendMessage(m) {
+    // Idempotency guard: a slow initial load racing the first poll tick (or
+    // an in-flight poll racing an optimistic send-append) can otherwise
+    // hand the same message to appendMessage twice, duplicating it in the
+    // DOM even though lastMessageId bookkeeping is correct.
+    if ($(`.chat-bubble-row[data-msg-id="${m.id}"]`).length) {
+      lastMessageId = Math.max(lastMessageId, m.id);
+      if (m.is_mine) lastMineId = Math.max(lastMineId, m.id);
+      return;
+    }
+
     const side = m.is_mine ? 'mine' : 'theirs';
     const deletedClass = m.is_deleted ? ' deleted' : '';
     const actions = (m.is_mine && !m.is_deleted) ? `
@@ -245,14 +255,22 @@
     $('#chatHeader').text($(`.chat-conv-item[data-id="${id}"] .conv-name`).text().trim());
 
     $.get(URLS.messages(id)).done(res => {
+      if (id !== activeConversationId) return; // switched away before this resolved
+
       (res.messages || []).forEach(appendMessage);
       scrollToBottom();
       renderTyping(res.typing_users);
       renderSeenLabel(res.read_receipts);
       $.post(URLS.read(id), { _token: CSRF }).always(loadConversations);
-    });
 
-    msgPollTimer = setInterval(() => pollMessages(id), 3000);
+      // Only start polling once the initial load has set lastMessageId -
+      // starting the interval immediately let a slow initial load lose the
+      // race to the first poll tick, which would then run with
+      // lastMessageId still at 0 and re-fetch (and re-append) the entire
+      // history on top of what the initial load had just rendered.
+      clearInterval(msgPollTimer);
+      msgPollTimer = setInterval(() => pollMessages(id), 3000);
+    });
   }
 
   function pollMessages(id) {
