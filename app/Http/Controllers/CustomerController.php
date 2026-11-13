@@ -523,20 +523,55 @@ class CustomerController extends Controller
     {
         $this->authorizeCompany($customer);
 
-        $query = CustomerSite::where('customer_id', $customer->id);
+        $query = CustomerSite::where('customer_id', $customer->id)->with('siteLocation.city');
 
         return DataTables::of($query)
+            ->editColumn('location', fn ($r) => $r->siteLocation
+                ? $r->siteLocation->name.($r->siteLocation->city ? " ({$r->siteLocation->city->name})" : '')
+                : ($r->getAttribute('location') ?? '-'))
             ->addColumn('default_badge', fn ($r) => $r->is_default
                 ? '<span class="badge bg-primary">Default</span>'
                 : '')
-            ->addColumn('actions', fn ($r) =>
-                '<button class="btn btn-xs btn-warning btn-edit-site"
+            ->addColumn('actions', function ($r) {
+                $locationText = $r->siteLocation
+                    ? $r->siteLocation->name.($r->siteLocation->city ? " ({$r->siteLocation->city->name})" : '')
+                    : ($r->getAttribute('location') ?? '');
+
+                return '<button class="btn btn-xs btn-warning btn-edit-site"
                     data-id="'.$r->id.'"
+                    data-location_id="'.$r->location_id.'"
+                    data-location_text="'.e($locationText).'"
                     data-record="'.e(json_encode($r->toArray())).'">
                     <i class="fas fa-pencil-alt"></i></button>
                  <button class="btn btn-xs btn-danger btn-delete-site" data-id="'.$r->id.'">
-                    <i class="fas fa-trash"></i></button>')
+                    <i class="fas fa-trash"></i></button>';
+            })
             ->rawColumns(['default_badge', 'actions'])
+            ->make(true);
+    }
+
+    public function projectsDatatable(Customer $customer)
+    {
+        $this->authorizeCompany($customer);
+
+        $query = \Modules\Projects\Models\Project::where('client_id', $customer->id)
+            ->select(['id', 'project_code', 'project_name', 'status', 'priority', 'start_date', 'end_date', 'budget', 'actual_cost']);
+
+        return DataTables::of($query)
+            ->addColumn('status_badge', fn ($r) => match ($r->status) {
+                'completed' => '<span class="badge bg-success">Completed</span>',
+                'in_progress', 'ongoing' => '<span class="badge bg-primary">'.ucfirst(str_replace('_', ' ', $r->status)).'</span>',
+                'on_hold' => '<span class="badge bg-warning text-dark">On Hold</span>',
+                'cancelled' => '<span class="badge bg-danger">Cancelled</span>',
+                default => '<span class="badge bg-secondary">'.ucfirst(str_replace('_', ' ', $r->status ?? '-')).'</span>',
+            })
+            ->editColumn('budget', fn ($r) => number_format((float) $r->budget, 2))
+            ->editColumn('actual_cost', fn ($r) => number_format((float) $r->actual_cost, 2))
+            ->editColumn('start_date', fn ($r) => optional($r->start_date)->format('Y-m-d') ?? '-')
+            ->editColumn('end_date', fn ($r) => optional($r->end_date)->format('Y-m-d') ?? '-')
+            ->addColumn('action', fn ($r) =>
+                '<a href="'.route('admin.projects.show', $r->id).'" class="btn btn-sm btn-outline-primary">View</a>')
+            ->rawColumns(['status_badge', 'action'])
             ->make(true);
     }
 
@@ -545,15 +580,19 @@ class CustomerController extends Controller
         $this->authorizeCompany($customer);
 
         $sites = CustomerSite::where('customer_id', $customer->id)
+            ->with('siteLocation.city.state')
             ->orderByDesc('is_default')
             ->orderBy('name')
             ->get();
 
+        // Sales Quotes snapshot these two as free text (site_location/site_state)
+        // onto the quote itself, so resolve from the linked Location when present,
+        // falling back to the legacy free-text columns for un-migrated sites.
         return response()->json($sites->map(fn ($s) => [
             'id' => $s->id,
             'text' => $s->label,
-            'location' => $s->location,
-            'state' => $s->state,
+            'location' => $s->siteLocation->name ?? $s->getAttribute('location'),
+            'state' => $s->siteLocation?->city?->state?->name ?? $s->state,
         ]));
     }
 
@@ -562,10 +601,9 @@ class CustomerController extends Controller
         $this->authorizeCompany($customer);
 
         $validated = $request->validate([
-            'name'       => ['nullable', 'string', 'max:255'],
-            'location'   => ['required', 'string', 'max:255'],
-            'state'      => ['nullable', 'string', 'max:255'],
-            'is_default' => ['boolean'],
+            'name'        => ['nullable', 'string', 'max:255'],
+            'location_id' => ['required', 'exists:locations,id'],
+            'is_default'  => ['boolean'],
         ]);
 
         if (! empty($validated['is_default'])) {
@@ -578,7 +616,7 @@ class CustomerController extends Controller
             'updated_by' => auth()->id(),
         ]);
 
-        $this->audit('site.created', "Added site '{$site->location}' to customer {$customer->name}.", $customer, ['site_id' => $site->id]);
+        $this->audit('site.created', "Added site '{$site->label}' to customer {$customer->name}.", $customer, ['site_id' => $site->id]);
 
         return response()->json(['message' => 'Site saved.', 'site' => $site]);
     }
@@ -589,10 +627,9 @@ class CustomerController extends Controller
         abort_unless($site->customer_id == $customer->id, 403);
 
         $validated = $request->validate([
-            'name'       => ['nullable', 'string', 'max:255'],
-            'location'   => ['required', 'string', 'max:255'],
-            'state'      => ['nullable', 'string', 'max:255'],
-            'is_default' => ['boolean'],
+            'name'        => ['nullable', 'string', 'max:255'],
+            'location_id' => ['required', 'exists:locations,id'],
+            'is_default'  => ['boolean'],
         ]);
 
         if (! empty($validated['is_default'])) {
@@ -603,7 +640,7 @@ class CustomerController extends Controller
 
         $site->update([...$validated, 'updated_by' => auth()->id()]);
 
-        $this->audit('site.updated', "Updated site '{$site->location}' on customer {$customer->name}.", $customer, ['site_id' => $site->id]);
+        $this->audit('site.updated', "Updated site '{$site->label}' on customer {$customer->name}.", $customer, ['site_id' => $site->id]);
 
         return response()->json(['message' => 'Site updated.']);
     }
@@ -613,11 +650,34 @@ class CustomerController extends Controller
         $this->authorizeCompany($customer);
         abort_unless($site->customer_id === $customer->id, 403);
 
-        $this->audit('site.deleted', "Deleted site '{$site->location}' from customer {$customer->name}.", $customer, ['site_id' => $site->id]);
+        $this->audit('site.deleted', "Deleted site '{$site->label}' from customer {$customer->name}.", $customer, ['site_id' => $site->id]);
 
         $site->delete();
 
         return response()->json(['message' => 'Site deleted.']);
+    }
+
+    public function sitesLocationsSelect2(Customer $customer, Request $request)
+    {
+        $this->authorizeCompany($customer);
+
+        $q = trim((string) $request->get('q', ''));
+        $customerSiteTypeId = \App\Models\LocationType::where('name', 'Customer Site')->value('id');
+
+        $rows = \App\Models\Location::query()
+            ->whereIn('company_id', current_company_ids())
+            ->when($customerSiteTypeId, fn ($query) => $query->where('location_type_id', $customerSiteTypeId))
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
+            ->with('city')
+            ->orderBy('name')
+            ->limit(30)
+            ->get()
+            ->map(fn ($l) => [
+                'id'   => $l->id,
+                'text' => trim($l->name.($l->city ? " ({$l->city->name})" : '')),
+            ]);
+
+        return response()->json(['results' => $rows]);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

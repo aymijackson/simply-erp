@@ -10,6 +10,7 @@ class CustomerSite extends Model
 
     protected $fillable = [
         'customer_id',
+        'location_id',
         'name',
         'location',
         'state',
@@ -27,9 +28,21 @@ class CustomerSite extends Model
         return $this->belongsTo(Customer::class);
     }
 
+    // named siteLocation (not "location") - that name is already the legacy
+    // free-text column, and Eloquent would always resolve $site->location to
+    // that raw string, never to this relation, if they shared a name
+    public function siteLocation()
+    {
+        return $this->belongsTo(\App\Models\Location::class, 'location_id');
+    }
+
     public function getLabelAttribute(): string
     {
-        $place = trim(collect([$this->location, $this->state])->filter()->implode(', '));
+        // prefer the linked Location (current path); fall back to the legacy
+        // free-text columns for sites created before this link existed
+        $place = $this->siteLocation
+            ? trim(collect([$this->siteLocation->name, $this->siteLocation->city?->name])->filter()->implode(', '))
+            : trim(collect([$this->getAttribute('location'), $this->state])->filter()->implode(', '));
 
         return $this->name ? "{$this->name} — {$place}" : $place;
     }

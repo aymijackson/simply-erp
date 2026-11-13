@@ -70,6 +70,11 @@ class Customer extends Model
         return $this->hasMany(CustomerSite::class);
     }
 
+    public function projects()
+    {
+        return $this->hasMany(\Modules\Projects\Models\Project::class, 'client_id');
+    }
+
     public function defaultAddress()
     {
         return $this->hasOne(CustomerAddress::class)->where('is_default', true);

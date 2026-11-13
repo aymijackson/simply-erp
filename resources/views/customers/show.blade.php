@@ -87,6 +87,11 @@
                     </button>
                 </li>
                 <li class="nav-item">
+                    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabProjects">
+                        <i class="fas fa-diagram-project me-1"></i> Projects
+                    </button>
+                </li>
+                <li class="nav-item">
                     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabOpportunities">
                         <i class="fas fa-bullseye me-1"></i> Opportunities
                     </button>
@@ -188,7 +193,11 @@
 
                 {{-- ── SITES ─────────────────────────────────────────────── --}}
                 <div class="tab-pane fade" id="tabSites">
-                    <p class="text-muted small">Project/job locations for this customer - picked or added when building a Sales Quote.</p>
+                    <p class="text-muted small">
+                        Project/job locations for this customer - picked or added when building a Sales Quote.
+                        Each site links to an entry in <a href="{{ route('admin.locations.index') }}" target="_blank">Locations</a>
+                        (type "Customer Site") - no matching location yet? Add it there first, then pick it here.
+                    </p>
                     <div class="d-flex justify-content-end mb-2">
                         <button class="btn btn-primary btn-sm" id="btnAddSite">
                             <i class="fas fa-plus me-1"></i> Add Site
@@ -197,7 +206,19 @@
                     <table class="table table-bordered table-sm w-100" id="sitesTable">
                         <thead class="table-light">
                             <tr>
-                                <th>Name</th><th>Location</th><th>State</th><th>Default</th><th>Actions</th>
+                                <th>Name</th><th>Location</th><th>Default</th><th>Actions</th>
+                            </tr>
+                        </thead>
+                    </table>
+                </div>
+
+                {{-- ── PROJECTS ──────────────────────────────────────────── --}}
+                <div class="tab-pane fade" id="tabProjects">
+                    <table id="projectsTable" class="table table-bordered table-sm w-100">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Code</th><th>Name</th><th>Status</th>
+                                <th>Start</th><th>End</th><th>Budget</th><th>Actual Cost</th><th>Action</th>
                             </tr>
                         </thead>
                     </table>
@@ -405,13 +426,9 @@
                             <label class="form-label fw-semibold">Name</label>
                             <input type="text" class="form-control" id="s_name" name="name" placeholder="e.g. Head Office, Warehouse 2">
                         </div>
-                        <div class="col-7">
+                        <div class="col-12">
                             <label class="form-label fw-semibold">Location <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="s_location" name="location" required>
-                        </div>
-                        <div class="col-5">
-                            <label class="form-label fw-semibold">State</label>
-                            <input type="text" class="form-control" id="s_state" name="state">
+                            <select class="form-select" id="s_location_id" name="location_id" required style="width: 100%;"></select>
                         </div>
                         <div class="col-12 d-flex align-items-end">
                             <div class="form-check form-switch">
@@ -459,12 +476,14 @@ $(function () {
         addressDelete:  (id) => '{{ route('admin.crm.customers.addresses.destroy', [$customer->id, '__ID__']) }}'.replace('__ID__', id),
 
         // ── Sites ───────────────────────────────────────────────────────
-        sitesDT:    '{{ route('admin.crm.customers.sites.datatable', $customer) }}',
-        sitesStore: '{{ route('admin.crm.customers.sites.store', $customer) }}',
-        siteUpdate: (id) => '{{ route('admin.crm.customers.sites.update',  [$customer->id, '__ID__']) }}'.replace('__ID__', id),
-        siteDelete: (id) => '{{ route('admin.crm.customers.sites.destroy', [$customer->id, '__ID__']) }}'.replace('__ID__', id),
+        sitesDT:         '{{ route('admin.crm.customers.sites.datatable', $customer) }}',
+        sitesStore:      '{{ route('admin.crm.customers.sites.store', $customer) }}',
+        siteUpdate:      (id) => '{{ route('admin.crm.customers.sites.update',  [$customer->id, '__ID__']) }}'.replace('__ID__', id),
+        siteDelete:      (id) => '{{ route('admin.crm.customers.sites.destroy', [$customer->id, '__ID__']) }}'.replace('__ID__', id),
+        siteLocationsSelect2: '{{ route('admin.crm.customers.sites.locations.select2', $customer) }}',
 
         // ── Existing sub-datatables ──────────────────────────────────────
+        projects:      '{{ route('admin.crm.customers.projects.datatable', $customer) }}',
         opportunities: '{{ route('admin.customers.show.opportunities.datatable', $customer) }}',
         invoices:      '{{ route('admin.customers.show.invoices.datatable', $customer) }}',
         interactions:  '{{ route('admin.customers.show.interactions.datatable', $customer) }}',
@@ -496,7 +515,7 @@ $(function () {
     }
 
     // ── Lazy-init DataTables on tab show ───────────────────────────────────
-    let contactsDT, addressesDT, sitesDT, oppDT, invDT, interDT, ticketDT;
+    let contactsDT, addressesDT, sitesDT, projectsDT, oppDT, invDT, interDT, ticketDT;
 
     document.getElementById('customerTabs').addEventListener('shown.bs.tab', function (e) {
         const target = e.target.getAttribute('data-bs-target');
@@ -542,9 +561,26 @@ $(function () {
                 columns: [
                     { data: 'name',          defaultContent: '-' },
                     { data: 'location' },
-                    { data: 'state',         defaultContent: '-' },
                     { data: 'default_badge', orderable: false },
                     { data: 'actions',       orderable: false, searchable: false },
+                ],
+            });
+        }
+
+        if (target === '#tabProjects' && !projectsDT) {
+            projectsDT = $('#projectsTable').DataTable({
+                processing: true, serverSide: true,
+                ajax: { url: URLS.projects, dataSrc: 'data' },
+                responsive: true,
+                columns: [
+                    { data: 'project_code', defaultContent: '-' },
+                    { data: 'project_name' },
+                    { data: 'status_badge', orderable: false },
+                    { data: 'start_date' },
+                    { data: 'end_date' },
+                    { data: 'budget' },
+                    { data: 'actual_cost' },
+                    { data: 'action', orderable: false, searchable: false },
                 ],
             });
         }
@@ -700,20 +736,43 @@ $(function () {
 
     // ── SITES ──────────────────────────────────────────────────────────────
 
+    $('#s_location_id').select2({
+        dropdownParent: $('#siteModal'),
+        placeholder: 'Search locations...',
+        minimumInputLength: 0,
+        ajax: {
+            url: URLS.siteLocationsSelect2,
+            dataType: 'json',
+            delay: 250,
+            data: params => ({ q: params.term || '' }),
+            processResults: data => ({ results: data.results }),
+        },
+    });
+
     $('#btnAddSite').on('click', function () {
         $('#siteForm')[0].reset();
         $('#siteId').val('');
+        $('#s_location_id').val(null).trigger('change');
         $('#siteModalLabel').text('Add Site');
         siteModal.show();
     });
 
     $('#sitesTable').on('click', '.btn-edit-site', function () {
         const r = $(this).data('record');
+        const locationId = $(this).data('location_id');
+        const locationText = $(this).data('location_text');
+
         $('#siteId').val(r.id);
         $('#s_name').val(r.name);
-        $('#s_location').val(r.location);
-        $('#s_state').val(r.state);
         $('#s_is_default').prop('checked', !!r.is_default);
+
+        if (locationId) {
+            const opt = new Option(locationText, locationId, true, true);
+            $('#s_location_id').append(opt).trigger('change');
+        } else {
+            $('#s_location_id').val(null).trigger('change');
+        }
+
         $('#siteModalLabel').text('Edit Site');
         siteModal.show();
     });

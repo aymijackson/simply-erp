@@ -2493,6 +2493,10 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                     [CustomerController::class, 'sitesSelect2'])
                     ->name('sites.select2');
 
+                Route::get('/{customer}/sites/locations/select2',
+                    [CustomerController::class, 'sitesLocationsSelect2'])
+                    ->name('sites.locations.select2');
+
                 Route::post('/{customer}/sites',
                     [CustomerController::class, 'storeSite'])
                     ->name('sites.store');
@@ -2504,6 +2508,11 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                 Route::delete('/{customer}/sites/{site}',
                     [CustomerController::class, 'destroySite'])
                     ->name('sites.destroy');
+
+                // ── Projects (read-only; projects are created/linked from the Projects module) ──
+                Route::get('/{customer}/projects/datatable',
+                    [CustomerController::class, 'projectsDatatable'])
+                    ->name('projects.datatable');
 
                 // ── Edit page (was referenced in show.blade but was missing) ──────────────
                 Route::get('/{id}/edit',

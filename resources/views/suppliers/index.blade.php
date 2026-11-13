@@ -139,7 +139,7 @@
 <!-- Add/Edit Modal -->
 <div class="modal fade" id="supplierModal" tabindex="-1" aria-labelledby="supplierModalLabel" aria-hidden="true">
     <div class="modal-dialog">
-        <form id="supplierForm" class="modal-content">
+        <form id="supplierForm" class="modal-content" novalidate>
             @csrf
             <input type="hidden" id="supplierId">
             <div class="modal-header bg-primary text-white">
@@ -332,7 +332,10 @@ $(function () {
                 Swal.fire('Success', response.message, 'success');
             },
             error: function (xhr) {
-                const msg = xhr.responseJSON?.message || 'Failed to save supplier.';
+                const errors = xhr.responseJSON?.errors;
+                const msg = errors
+                    ? Object.values(errors).flat().join('\n')
+                    : (xhr.responseJSON?.message || 'Failed to save supplier.');
                 Swal.fire('Error', msg, 'error');
             }
         });
