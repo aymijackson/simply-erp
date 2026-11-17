@@ -15,6 +15,15 @@
         </a>
     </div>
 
+    @if ($errors->any())
+        <div class="alert alert-danger shadow-sm">
+            <strong>Please fix the following before this can save:</strong>
+            <ul class="mb-0 mt-2">
+                @foreach ($errors->all() as $error) <li>{{ $error }}</li> @endforeach
+            </ul>
+        </div>
+    @endif
+
     @include('sales.quotes.partials.company-preview')
 
     <form method="POST" action="{{ route('admin.sales.boqs.store') }}" id="boqForm">
@@ -103,6 +112,20 @@
 
 @push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script>
+{{--
+    If this page reloaded after a failed submit (e.g. one line missing a
+    qty/unit price), old('sections')/old('lines') hold exactly what was
+    POSTed - restore them the same way the Edit page prefills from a saved
+    BoQ, instead of silently discarding everything the user entered.
+--}}
+@if (old('sections') || old('lines'))
+window.BOQ_PREFILL = {
+    sections: @json(old('sections', [])),
+    lines: @json(old('lines', [])),
+};
+@endif
+</script>
 @include('sales.boqs.partials.line-builder-js')
 <script>
 $('#customer_id').select2({
@@ -122,6 +145,13 @@ $('#customer_id').select2({
         }
     }
 });
+
+@if($oldCustomer)
+(function(){
+    const opt = new Option(@json($oldCustomer->name), {{ $oldCustomer->id }}, true, true);
+    $('#customer_id').append(opt).trigger('change');
+})();
+@endif
 
 $('#project_id').select2({
     theme: 'bootstrap-5',

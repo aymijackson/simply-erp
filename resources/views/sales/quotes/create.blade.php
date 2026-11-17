@@ -16,6 +16,15 @@
         </a>
     </div>
 
+    @if ($errors->any())
+        <div class="alert alert-danger shadow-sm">
+            <strong>Please fix the following before this can save:</strong>
+            <ul class="mb-0 mt-2">
+                @foreach ($errors->all() as $error) <li>{{ $error }}</li> @endforeach
+            </ul>
+        </div>
+    @endif
+
     @include('sales.quotes.partials.company-preview')
 
     <form method="POST" action="{{ route('admin.sales.quotes.store') }}" id="quoteForm" enctype="multipart/form-data">
@@ -192,6 +201,25 @@
 
 @push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script>
+{{--
+    If this page reloaded after a failed submit (e.g. one line missing a
+    qty/unit price), old(...) holds exactly what was POSTed - restore it
+    via the exact same QUOTE_PREFILL path the Edit page uses (customer,
+    project, site, every section/line), instead of silently discarding it.
+--}}
+@if (old('sections') || old('lines'))
+window.QUOTE_PREFILL = {
+    customer_id: @json(old('customer_id')),
+    customer_label: @json($oldCustomer->name ?? null),
+    customer_site_id: @json(old('customer_site_id')),
+    project_id: @json(old('project_id')),
+    project_label: @json($oldProject->project_name ?? (ctype_digit((string) old('project_id', '')) ? null : old('project_id'))),
+    sections: @json(old('sections', [])),
+    lines: @json(old('lines', [])),
+};
+@endif
+</script>
 @include('sales.quotes.partials.line-builder-js')
 <script>
 $(function(){
@@ -243,9 +271,8 @@ $(function(){
 
 });
 </script>
-@if(old('project_id'))
-<script>window.QUOTE_PRESET_PROJECT = { id: @json(old('project_id')), label: @json(old('project_id')) };</script>
-@elseif($presetProject)
+{{-- old('project_id') after a failed submit is already restored via QUOTE_PREFILL above --}}
+@if($presetProject && !old('lines'))
 <script>window.QUOTE_PRESET_PROJECT = { id: {{ $presetProject->id }}, label: @json($presetProject->project_name) };</script>
 @endif
 @endpush

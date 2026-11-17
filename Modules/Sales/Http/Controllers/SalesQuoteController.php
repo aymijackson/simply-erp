@@ -69,7 +69,25 @@ class SalesQuoteController extends Controller
             $presetProject = Project::visibleToCompanies(current_company_ids())->find($request->project_id);
         }
 
-        return view('sales.quotes.create', ['company' => pdf_company_branding(), 'presetProject' => $presetProject]);
+        // After a failed submit, old('customer_id')/old('project_id') only have
+        // raw ids - resolve their names here so the select2s can restore a
+        // readable label instead of just the id (same pattern as $presetProject).
+        $oldCustomer = null;
+        if (old('customer_id')) {
+            $oldCustomer = \Modules\CRM\Models\Customer::whereIn('company_id', current_company_ids())->find(old('customer_id'));
+        }
+
+        $oldProject = null;
+        if (old('project_id') && ctype_digit((string) old('project_id'))) {
+            $oldProject = Project::visibleToCompanies(current_company_ids())->find(old('project_id'));
+        }
+
+        return view('sales.quotes.create', [
+            'company' => pdf_company_branding(),
+            'presetProject' => $presetProject,
+            'oldCustomer' => $oldCustomer,
+            'oldProject' => $oldProject,
+        ]);
     }
 
     public function projectSelect2(Request $request)

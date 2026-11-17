@@ -48,7 +48,18 @@ class BoqController extends Controller
             $presetProject = Project::whereIn('company_id', current_company_ids())->find($request->project_id);
         }
 
-        return view('sales.boqs.create', ['company' => pdf_company_branding(), 'presetProject' => $presetProject]);
+        // after a failed submit, old('customer_id') only has the raw id - resolve
+        // its name here so the select2 can restore a readable label, not just the id
+        $oldCustomer = null;
+        if (old('customer_id')) {
+            $oldCustomer = \Modules\CRM\Models\Customer::whereIn('company_id', current_company_ids())->find(old('customer_id'));
+        }
+
+        return view('sales.boqs.create', [
+            'company' => pdf_company_branding(),
+            'presetProject' => $presetProject,
+            'oldCustomer' => $oldCustomer,
+        ]);
     }
 
     public function store(Request $request)
