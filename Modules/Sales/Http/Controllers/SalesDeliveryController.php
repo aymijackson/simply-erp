@@ -13,11 +13,15 @@ use Modules\Sales\Models\SalesOrderLine;
 
 use Modules\CRM\Models\Customer;
 use Modules\Inventory\Models\Product\ProductVariant;
+use Modules\Inventory\Models\StockTransaction;
+use Modules\Inventory\Services\StockIssueService;
+use Modules\Inventory\Services\StockService;
+use App\Models\AuditLog;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class SalesDeliveryController extends Controller
 {
-    public function __construct()
+    public function __construct(protected StockIssueService $stock)
     {
         $this->middleware('can:sales.deliveries.view')->only(['index','datatable','show','select2ConfirmedOrders','orderPayload','storeAvailable']);
         $this->middleware('can:sales.deliveries.create')->only(['create','store']);
@@ -26,13 +30,26 @@ class SalesDeliveryController extends Controller
         $this->middleware('can:sales.deliveries.cancel')->only(['cancel']);
         $this->middleware('can:sales.deliveries.delete')->only(['destroy']);
     }
-    
-    // If you have a base controller/trait providing audit(), keep it.
-    // Otherwise add your own audit logger here.
+
+    // Same AuditLog shape as the other Sales controllers (BoqController,
+    // SalesQuoteController) - this used to be an empty stub that silently
+    // logged nothing at all despite every call site looking wired up.
     private function audit(string $action, string $description, $subject = null, array $meta = []): void
     {
-        // Example: adjust to your audit system
-        // audit()->log($action, $description, $subject, $meta);
+        AuditLog::create([
+            'user_id'      => auth()->id(),
+            'module'       => 'sales.deliveries',
+            'action'       => $action,
+            'description'  => $description,
+            'subject_type' => $subject ? get_class($subject) : null,
+            'subject_id'   => $subject?->id,
+            'route'        => request()->route()?->getName(),
+            'url'          => request()->fullUrl(),
+            'method'       => request()->method(),
+            'ip'           => request()->ip(),
+            'user_agent'   => request()->userAgent(),
+            'meta'         => $meta,
+        ]);
     }
 
     public function index()
@@ -198,22 +215,86 @@ class SalesDeliveryController extends Controller
             return response()->json(['message' => 'Only draft deliveries can be posted.'], 422);
         }
 
-        $delivery->load(['lines']);
+        $delivery->load(['lines.variant']);
 
         if ($delivery->lines->isEmpty()) {
             return response()->json(['message' => 'Add at least one line before posting.'], 422);
         }
 
-        // You can add stock deduction + sales_order delivery updates here (transaction).
-        // For now: mark as posted + set delivered_at if all qty_delivered_actual present.
-        $delivery->update([
-            'status'      => 'posted',
-            'delivered_at'=> now(),
+        // Every line needs a real qty and a store to deduct that qty from -
+        // falling back to the delivery's own header store when a line wasn't
+        // given its own (the common case: one store for the whole delivery).
+        $resolved = [];
+        foreach ($delivery->lines as $line) {
+            $storeId = (int) ($line->location_store_id ?: $delivery->location_store_id);
+            $qty = (float) $line->qty_to_deliver;
+
+            if ($qty <= 0) {
+                return response()->json(['message' => "Line for {$line->variant?->sku} has no quantity to deliver."], 422);
+            }
+            if (! $storeId) {
+                return response()->json(['message' => "Line for {$line->variant?->sku} has no store to deduct stock from."], 422);
+            }
+
+            $resolved[] = ['line' => $line, 'store_id' => $storeId, 'qty' => $qty];
+        }
+
+        // Availability guard, grouped by variant+store - the same variant can
+        // appear on more than one line (e.g. split across two stores).
+        $shortages = collect($resolved)
+            ->groupBy(fn ($r) => $r['store_id'].'-'.$r['line']->product_variant_id)
+            ->map(function ($group) {
+                $first = $group->first();
+                $need = $group->sum('qty');
+                $have = $this->stock->onHand((int) $first['line']->product_variant_id, $first['store_id']);
+
+                return $have < $need
+                    ? "{$first['line']->variant?->sku} (need {$need}, have {$have})"
+                    : null;
+            })
+            ->filter();
+
+        if ($shortages->isNotEmpty()) {
+            return response()->json(['message' => 'Insufficient stock: '.$shortages->implode(', ')], 422);
+        }
+
+        DB::transaction(function () use ($delivery, $resolved) {
+            foreach ($resolved as $r) {
+                $line = $r['line'];
+                $cost = $this->stock->currentUnitCost((int) $line->product_variant_id, $r['store_id']);
+                $line->update(['location_store_id' => $r['store_id'], 'unit_cost' => $cost]);
+
+                StockTransaction::create([
+                    'product_variant_id' => $line->product_variant_id,
+                    'location_store_id'  => $r['store_id'],
+                    'tx_type'            => 'ISSUE',
+                    'qty'                => $r['qty'],
+                    'unit_cost'          => $cost,
+                    'txable_type'        => SalesDelivery::class,
+                    'txable_id'          => $delivery->id,
+                    'tx_date'            => now(),
+                    'customer_id'        => $delivery->customer_id,
+                ]);
+
+                StockService::recalculateVariantOnHand((int) $line->product_variant_id);
+            }
+
+            $delivery->update([
+                'status'       => 'posted',
+                'delivered_at' => now(),
+            ]);
+        });
+
+        $this->audit('post', 'Posted sales delivery (stock deducted)', $delivery, [
+            'delivery_id' => $delivery->id,
+            'lines' => collect($resolved)->map(fn ($r) => [
+                'product_variant_id' => $r['line']->product_variant_id,
+                'location_store_id'  => $r['store_id'],
+                'qty'                => $r['qty'],
+            ])->all(),
         ]);
 
-        $this->audit('post', 'Posted sales delivery', $delivery, ['delivery_id' => $delivery->id]);
-
-        return response()->json(['message' => 'Delivery posted.']);
+        return response()->json(['message' => 'Delivery posted and stock deducted.']);
     }
 
     public function cancel(SalesDelivery $delivery)

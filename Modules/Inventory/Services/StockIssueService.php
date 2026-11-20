@@ -311,8 +311,12 @@ class StockIssueService
      * using it forever, even after that layer was fully consumed - see the
      * stock management audit for details. Weighted-average self-corrects on
      * every entry instead of drifting.)
+     *
+     * Public (not just used internally) so any other "post" action that
+     * deducts stock - e.g. SalesDeliveryController::post() - reuses this one
+     * authoritative costing formula instead of a second, drifting copy of it.
      */
-    protected function currentUnitCost(int $variantId, int $storeId): float
+    public function currentUnitCost(int $variantId, int $storeId): float
     {
         $level = DB::table('v_stock_levels')
             ->where('product_variant_id', $variantId)
@@ -331,7 +335,7 @@ class StockIssueService
             ->value('unit_cost') ?? 0;
     }
 
-    protected function onHand(int $variantId, int $storeId): float
+    public function onHand(int $variantId, int $storeId): float
     {
         return DB::table('v_stock_levels')
             ->where('product_variant_id', $variantId)
