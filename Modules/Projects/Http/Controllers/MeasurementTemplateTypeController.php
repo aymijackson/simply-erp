@@ -23,10 +23,12 @@ class MeasurementTemplateTypeController extends BaseController
     public function datatable(Request $request)
     {
         $q = MeasurementTemplateType::whereIn('company_id', current_company_ids())
+            ->with('company:id,name')
             ->withCount('schedules')
             ->orderBy('name');
 
         return DataTables::of($q)
+            ->addColumn('company_name', fn ($t) => e($t->company->name ?? 'Not Available'))
             ->addColumn('columns_count', fn ($t) => count($t->columns ?? []))
             ->addColumn('schedules_count', fn ($t) => $t->schedules_count)
             ->addColumn('status_badge', fn ($t) => $t->is_active

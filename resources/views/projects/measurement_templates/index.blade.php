@@ -20,6 +20,7 @@
                 <thead class="table-light">
                     <tr>
                         <th>Name</th>
+                        <th>Company</th>
                         <th>Description</th>
                         <th class="text-end">Columns</th>
                         <th class="text-end">Schedules</th>
@@ -174,6 +175,7 @@ $(document).ready(function(){
         ajax: '{{ route("admin.measurement_templates.datatable") }}',
         columns: [
             { data: 'name' },
+            { data: 'company_name' },
             { data: 'description', render: v => v || '—' },
             { data: 'columns_count', className: 'text-end' },
             { data: 'schedules_count', className: 'text-end' },
