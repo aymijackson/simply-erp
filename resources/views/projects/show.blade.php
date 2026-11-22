@@ -77,6 +77,9 @@
         @can('projects.projects.milestones.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabMilestones">Milestones</button></li>
         @endcan
+        @can('projects.projects.requirements.view')
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabRequirements">Requirements</button></li>
+        @endcan
         @can('projects.projects.invoices.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabInvoices">Invoices</button></li>
         @endcan
@@ -332,6 +335,31 @@
         </div>
         @endcan
 
+        @can('projects.projects.requirements.view')
+        {{-- Requirements --}}
+        <div class="tab-pane fade" id="tabRequirements">
+            <div class="card shadow-sm">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <strong>Requirements</strong>
+                    @can('projects.projects.requirements.create')
+                    <button class="btn btn-sm btn-primary" id="createRequirementBtn"><i class="fas fa-plus"></i> Add Requirement</button>
+                    @endcan
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small">Cumulative design/spec notes for this project - e.g. "cream coloured leather furniture" or "glass for wardrobe doors". Each one moves through draft &rarr; approved &rarr; confirmed &rarr; implemented; editing one after it's left draft automatically flags it "changed" for re-review.</p>
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover align-middle" id="requirementsTable" style="width:100%">
+                            <thead class="bg-light">
+                                <tr><th>Title</th><th>Component</th><th>Category</th><th>V</th><th>Priority</th><th>Status</th><th></th></tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        @endcan
+
         @can('projects.projects.invoices.view')
         {{-- Invoices --}}
         <div class="tab-pane fade" id="tabInvoices">
@@ -486,6 +514,7 @@
 </div>
 
 @include('projects.components.partials.modal')
+@include('projects.requirements.partials.modal')
 @endsection
 
 @push('styles')
@@ -516,6 +545,9 @@ const componentsDtUrl = "{{ route('admin.project_components.datatable') }}";
 const componentsBaseUrl = "{{ url('admin/project-components') }}";
 const componentsSelect2Url = "{{ route('admin.project_components.select2') }}";
 const costsStoreUrl = "{{ route('admin.project_costs.store') }}";
+const requirementsDtUrl = "{{ route('admin.project_requirements.datatable') }}";
+const requirementsBaseUrl = "{{ url('admin/project-requirements') }}";
+const requirementComponentsUrl = "{{ route('admin.project_requirements.lookups.components') }}";
 const ganttDataUrl = "{{ route('admin.projects.gantt', $project->id) }}";
 const taskRescheduleBaseUrl = "{{ url('admin/project-tasks') }}";
 const milestoneRescheduleBaseUrl = "{{ url('admin/project-milestones') }}";
@@ -786,9 +818,111 @@ $('#tabTimelineBtn').on('shown.bs.tab', function(){
 
 $(function(){
     s2($('#cost_component_id'), componentsSelect2Url, 'No component', () => ({ project_id: projectId }));
+    s2($('#requirement_component_id'), requirementComponentsUrl, '-- none --', () => ({ project_id: projectId }));
 
     loadAnalytics();
     initComponentsDT();
+    initRequirementsDT();
+});
+
+// ---------------------------------------------------------------------
+// Requirements tab: cumulative design/spec notes with a status lifecycle.
+// Same inline DataTable + modal pattern as the Components tab above.
+// ---------------------------------------------------------------------
+let requirementsDT;
+
+function resetRequirementModal(){
+    $('#requirementForm')[0].reset();
+    $('#requirement_id').val('');
+    $('#requirement_priority').val('medium');
+    $('#requirement_component_id').val(null).trigger('change');
+}
+
+function initRequirementsDT(){
+    requirementsDT = $('#requirementsTable').DataTable({
+        processing: true, serverSide: true, responsive: true, pageLength: 25,
+        ajax: { url: requirementsDtUrl, data: d => { d.project_id = projectId; } },
+        columns: [
+            {data:'title'}, {data:'component'}, {data:'category'}, {data:'version'},
+            {data:'priority', orderable:false}, {data:'status', orderable:false},
+            {data:'actions', orderable:false, searchable:false},
+        ],
+        order: [[0,'asc']]
+    });
+}
+
+function refreshRequirementsDT(){ if (requirementsDT) requirementsDT.ajax.reload(null, false); }
+
+$('#createRequirementBtn').on('click', function(){
+    resetRequirementModal();
+    $('#requirementModalTitle').text('New Requirement');
+    $('#requirementModal').modal('show');
+});
+
+$(document).on('click', '.btn-edit-requirement', function(){
+    resetRequirementModal();
+    const r = $(this).data('json');
+    $('#requirementModalTitle').text('Edit Requirement');
+    $('#requirement_id').val(r.id);
+    $('#requirement_title').val(r.title || '');
+    $('#requirement_category').val(r.category || '');
+    $('#requirement_priority').val(r.priority || 'medium');
+    $('#requirement_requested_by').val(r.requested_by || '');
+    $('#requirement_description').val(r.description || '');
+    if (r.project_component_id) {
+        $.get(requirementComponentsUrl, { project_id: projectId }).done(res => {
+            const match = (res.results || []).find(c => c.id == r.project_component_id);
+            if (match) {
+                const opt = new Option(match.text, match.id, true, true);
+                $('#requirement_component_id').append(opt).trigger('change');
+            }
+        });
+    }
+    $('#requirementModal').modal('show');
+});
+
+$('#saveRequirementBtn').on('click', function(){
+    const id = $('#requirement_id').val();
+    const method = id ? 'PUT' : 'POST';
+    const url = id ? `${requirementsBaseUrl}/${id}` : requirementsBaseUrl;
+    const payload = $('#requirementForm').serializeArray();
+    payload.push({name:'project_id', value: projectId});
+
+    $.ajax({ url, method, data: $.param(payload) })
+        .done(res => { $('#requirementModal').modal('hide'); swalOk(res.message); refreshRequirementsDT(); })
+        .fail(xhr => swalErr(xhr?.responseJSON?.message || 'Save failed.'));
+});
+
+$(document).on('click', '.btn-del-requirement', async function(){
+    const id = $(this).data('id');
+    const r = await swalAsk({icon:'warning', title:'Delete requirement?', showCancelButton:true, confirmButtonText:'Yes, delete'});
+    if (!r.isConfirmed) return;
+    $.ajax({ url: `${requirementsBaseUrl}/${id}`, method: 'DELETE' })
+        .done(res => { swalOk(res.message); refreshRequirementsDT(); })
+        .fail(xhr => swalErr(xhr?.responseJSON?.message || 'Delete failed.'));
+});
+
+$(document).on('click', '.btn-req-action', async function(){
+    const id = $(this).data('id');
+    const action = $(this).data('action');
+    let payload = {};
+
+    if ($(this).data('needs-reason')) {
+        const r = await swalAsk({
+            title: action === 'reject' ? 'Reject requirement' : 'Cancel requirement',
+            input: 'text',
+            inputLabel: 'Reason',
+            inputPlaceholder: 'Why?',
+            showCancelButton: true,
+            inputValidator: v => !v ? 'A reason is required.' : undefined,
+        });
+        if (!r.isConfirmed) return;
+        payload.reason = r.value;
+    }
+
+    $.ajax({ url: `${requirementsBaseUrl}/${id}/${action}`, method: 'POST', data: payload })
+        .done(res => { swalOk(res.message); refreshRequirementsDT(); })
+        .fail(xhr => swalErr(xhr?.responseJSON?.message || 'Action failed.'));
 });
 
 // ---------------------------------------------------------------------

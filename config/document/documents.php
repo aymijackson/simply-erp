@@ -25,6 +25,7 @@ $models = [
     \Modules\Production\Models\BillOfMaterial::class,
 
     \Modules\Projects\Models\Project::class,
+    \Modules\Projects\Models\ProjectRequirement::class,
     \App\Models\Task::class,
 ];
 

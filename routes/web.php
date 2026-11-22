@@ -176,6 +176,7 @@ use Modules\Projects\Http\Controllers\ProjectCostController;
 
 use Modules\Projects\Http\Controllers\ProjectInvoiceController;
 use Modules\Projects\Http\Controllers\ProjectMilestoneController;
+use Modules\Projects\Http\Controllers\ProjectRequirementController;
 use Modules\Projects\Http\Controllers\ProjectProfitabilityDashboardController;
 use Modules\Projects\Http\Controllers\ProjectTaskController;
 use Modules\Projects\Http\Controllers\ProjectTaskAssignmentController;
@@ -3437,7 +3438,23 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::get('/lookups/projects', [ProjectMilestoneController::class, 'lookupProjects'])->name('project_milestones.lookups.projects');
         Route::get('/lookups/owners', [ProjectMilestoneController::class, 'lookupOwners'])->name('project_milestones.lookups.owners');
     });
-    
+
+    Route::prefix('project-requirements')->middleware(['auth'])->group(function () {
+        Route::get('/datatable', [ProjectRequirementController::class, 'datatable'])->name('project_requirements.datatable');
+
+        Route::post('/', [ProjectRequirementController::class, 'store'])->name('project_requirements.store');
+        Route::put('/{requirement}', [ProjectRequirementController::class, 'update'])->name('project_requirements.update');
+        Route::delete('/{requirement}', [ProjectRequirementController::class, 'destroy'])->name('project_requirements.destroy');
+
+        Route::post('/{requirement}/approve', [ProjectRequirementController::class, 'approve'])->name('project_requirements.approve');
+        Route::post('/{requirement}/reject', [ProjectRequirementController::class, 'reject'])->name('project_requirements.reject');
+        Route::post('/{requirement}/confirm', [ProjectRequirementController::class, 'confirm'])->name('project_requirements.confirm');
+        Route::post('/{requirement}/implement', [ProjectRequirementController::class, 'implement'])->name('project_requirements.implement');
+        Route::post('/{requirement}/cancel', [ProjectRequirementController::class, 'cancel'])->name('project_requirements.cancel');
+
+        Route::get('/lookups/components', [ProjectRequirementController::class, 'lookupComponents'])->name('project_requirements.lookups.components');
+    });
+
 
     Route::prefix('project-profitability')->middleware(['auth'])->group(function () {
         Route::get('/', [ProjectProfitabilityDashboardController::class, 'index'])->name('project_profitability.index');
