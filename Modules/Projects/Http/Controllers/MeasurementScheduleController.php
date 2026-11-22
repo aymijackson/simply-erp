@@ -3,9 +3,12 @@
 namespace Modules\Projects\Http\Controllers;
 
 use App\Http\Controllers\BaseController;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Maatwebsite\Excel\Facades\Excel;
+use Modules\Projects\Exports\MeasurementScheduleExport;
 use Modules\Projects\Models\MeasurementSchedule;
 use Modules\Projects\Models\MeasurementTemplateType;
 use Modules\Projects\Models\Project;
@@ -14,7 +17,7 @@ class MeasurementScheduleController extends BaseController
 {
     public function __construct()
     {
-        $this->middleware('permission:projects.projects.measurement_schedules.view')->only(['index', 'datatable']);
+        $this->middleware('permission:projects.projects.measurement_schedules.view')->only(['index', 'datatable', 'pdf', 'excel']);
         $this->middleware('permission:projects.projects.measurement_schedules.create')->only(['create', 'store']);
         $this->middleware('permission:projects.projects.measurement_schedules.edit')->only(['edit', 'update', 'newVersion']);
         $this->middleware('permission:projects.projects.measurement_schedules.issue')->only(['issue']);
@@ -59,6 +62,8 @@ class MeasurementScheduleController extends BaseController
                 : '<span class="badge bg-secondary">DRAFT</span>',
             'actions'    => '
                 <a href="'.route('admin.measurement_schedules.edit', $row->id).'" class="btn btn-sm btn-outline-primary"><i class="fas fa-edit"></i></a>
+                <a href="'.route('admin.measurement_schedules.pdf', $row->id).'" class="btn btn-sm btn-outline-secondary"><i class="fas fa-file-pdf"></i></a>
+                <a href="'.route('admin.measurement_schedules.excel', $row->id).'" class="btn btn-sm btn-outline-success"><i class="fas fa-file-excel"></i></a>
             ',
         ])->values();
 
@@ -228,6 +233,44 @@ class MeasurementScheduleController extends BaseController
         $schedule->delete();
 
         return response()->json(['message' => 'Schedule deleted.']);
+    }
+
+    public function pdf(MeasurementSchedule $schedule)
+    {
+        $this->authorizedProject($schedule->project_id);
+
+        $pdf = Pdf::loadView('projects.measurement_schedules.pdf', $this->buildViewModel($schedule))->setPaper('a4', 'portrait');
+
+        $this->audit('projects.measurement_schedules', 'download_pdf', "Schedule '{$schedule->title}' PDF downloaded.", $schedule);
+
+        return $pdf->download(($schedule->title ?: 'schedule-'.$schedule->id).' v'.$schedule->version.'.pdf');
+    }
+
+    public function excel(MeasurementSchedule $schedule)
+    {
+        $this->authorizedProject($schedule->project_id);
+
+        $this->audit('projects.measurement_schedules', 'download_excel', "Schedule '{$schedule->title}' Excel downloaded.", $schedule);
+
+        return Excel::download(new MeasurementScheduleExport($this->buildViewModel($schedule)), ($schedule->title ?: 'schedule-'.$schedule->id).' v'.$schedule->version.'.xlsx');
+    }
+
+    /**
+     * One view-model, two renderers (pdf.blade.php for dompdf,
+     * export.blade.php for the Excel FromView export) - same technique as
+     * BoqController::buildBoqViewModel(), kept as two separate Blade views
+     * (not one shared template) since PhpSpreadsheet's HTML-to-cells reader
+     * can't render the PDF's CSS watermark/signature-box layout.
+     */
+    private function buildViewModel(MeasurementSchedule $schedule): array
+    {
+        $schedule->load(['templateType', 'rows', 'project:id,project_name', 'component:id,name']);
+
+        return [
+            'schedule' => $schedule,
+            'company'  => pdf_company_branding(),
+            'columns'  => $schedule->templateType->columns ?? [],
+        ];
     }
 
     /** ---------------- Helpers ---------------- */

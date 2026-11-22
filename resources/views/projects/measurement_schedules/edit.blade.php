@@ -10,6 +10,8 @@
             <p class="text-muted mb-0">Projects / Measurement Schedules &middot; {{ $schedule->project->project_name ?? '' }}</p>
         </div>
         <div class="d-flex gap-2">
+            <a href="{{ route('admin.measurement_schedules.pdf', $schedule->id) }}" class="btn btn-outline-secondary"><i class="fas fa-file-pdf mr-1"></i> PDF</a>
+            <a href="{{ route('admin.measurement_schedules.excel', $schedule->id) }}" class="btn btn-outline-success"><i class="fas fa-file-excel mr-1"></i> Excel</a>
             @if($schedule->status === 'draft')
                 @can('projects.projects.measurement_schedules.issue')
                 <button type="button" class="btn btn-outline-success" id="issueBtn"><i class="fas fa-stamp mr-1"></i> Issue</button>

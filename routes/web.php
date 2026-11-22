@@ -3486,6 +3486,8 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::post('/{schedule}/new-version', [MeasurementScheduleController::class, 'newVersion'])->name('new_version');
         Route::post('/{schedule}/issue', [MeasurementScheduleController::class, 'issue'])->name('issue');
         Route::delete('/{schedule}', [MeasurementScheduleController::class, 'destroy'])->name('destroy');
+        Route::get('/{schedule}/pdf', [MeasurementScheduleController::class, 'pdf'])->name('pdf');
+        Route::get('/{schedule}/excel', [MeasurementScheduleController::class, 'excel'])->name('excel');
     });
 
 
