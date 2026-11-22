@@ -117,7 +117,7 @@ class CustomerController extends Controller
             ->when($r->filled('q'), fn($qq) => $qq->where('name', 'like', "%{$term}%"))
             ->orderBy('name')
             ->limit(15)
-            ->get(['id', 'name as text']);
+            ->get(['id', 'name as text', 'company_id']);
 
         return response()->json($q);
     }

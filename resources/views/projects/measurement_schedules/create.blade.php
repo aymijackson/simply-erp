@@ -62,9 +62,10 @@
                         <select class="form-control" id="template_type_id" name="template_type_id" required>
                             <option value="">-- select --</option>
                             @foreach($templateTypes as $t)
-                                <option value="{{ $t->id }}">{{ $t->name }}</option>
+                                <option value="{{ $t->id }}" data-company-id="{{ $t->company_id }}">{{ $t->name }} &mdash; {{ $t->company->name ?? 'Unknown Company' }}</option>
                             @endforeach
                         </select>
+                        <small class="text-muted template-company-hint" style="display:none;"></small>
                     </div>
                     <div class="col-md-5">
                         <label class="form-label mb-1">Title *</label>
@@ -139,6 +140,28 @@ $.ajaxSetup({ headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('conte
 window.TEMPLATE_COLUMNS = @json($templateTypes->mapWithKeys(fn($t) => [$t->id => $t->columns]));
 window.MS_COLUMNS = [];
 window.MS_ROWS_PREFILL = [];
+window.CURRENT_COMPANY_ID = @json(current_company_id());
+
+// Every company gets its own same-named templates (e.g. "Door Schedule"),
+// so with access to several companies the list is full of identical-looking
+// entries - narrow it to the subject's own company the moment a
+// project/customer is picked (falls back to the active company context
+// otherwise, e.g. before anything is picked or in "Not assigned yet" mode).
+function filterTemplatesByCompany(companyId){
+    const $select = $('#template_type_id');
+    const current = $select.val();
+    let currentStillValid = false;
+
+    $select.find('option[data-company-id]').each(function(){
+        const matches = !companyId || String($(this).data('company-id')) === String(companyId);
+        $(this).toggle(matches);
+        if (matches && $(this).val() === current) currentStillValid = true;
+    });
+
+    if (current && !currentStillValid) {
+        $select.val('').trigger('change');
+    }
+}
 
 $('#project_id').select2({
     theme: 'bootstrap-5', placeholder: 'Search projects...', width: '100%',
@@ -173,18 +196,25 @@ $('#customer_id').select2({
     }
 });
 
+$('#project_id').on('select2:select', e => filterTemplatesByCompany(e.params.data.company_id));
+$('#project_id').on('select2:clear', () => filterTemplatesByCompany(window.CURRENT_COMPANY_ID));
+$('#customer_id').on('select2:select', e => filterTemplatesByCompany(e.params.data.company_id));
+$('#customer_id').on('select2:clear', () => filterTemplatesByCompany(window.CURRENT_COMPANY_ID));
+
 @if($presetProject)
 (function(){
     const opt = new Option(@json($presetProject->project_name), {{ $presetProject->id }}, true, true);
     $('#project_id').append(opt).trigger('change');
+    filterTemplatesByCompany({{ $presetProject->company_id }});
 })();
-@endif
-
-@if($presetCustomer)
+@elseif($presetCustomer)
 (function(){
     const opt = new Option(@json($presetCustomer->name), {{ $presetCustomer->id }}, true, true);
     $('#customer_id').append(opt).trigger('change');
+    filterTemplatesByCompany({{ $presetCustomer->company_id }});
 })();
+@else
+filterTemplatesByCompany(window.CURRENT_COMPANY_ID);
 @endif
 
 function toggleSubjectMode(){
@@ -197,12 +227,15 @@ function toggleSubjectMode(){
     if (isCustomer) {
         $('#project_id').val(null).trigger('change');
         $('#project_component_id').val(null).trigger('change');
+        if (!$('#customer_id').val()) filterTemplatesByCompany(window.CURRENT_COMPANY_ID);
     } else if (isNone) {
         $('#project_id').val(null).trigger('change');
         $('#project_component_id').val(null).trigger('change');
         $('#customer_id').val(null).trigger('change');
+        filterTemplatesByCompany(window.CURRENT_COMPANY_ID);
     } else {
         $('#customer_id').val(null).trigger('change');
+        if (!$('#project_id').val()) filterTemplatesByCompany(window.CURRENT_COMPANY_ID);
     }
 }
 $('input[name="subject_mode"]').on('change', toggleSubjectMode);

@@ -283,8 +283,9 @@ class ProjectMilestoneController extends BaseController
             ->limit(30)
             ->get()
             ->map(fn($p) => [
-                'id'   => $p->id,
-                'text' => trim(($p->project_code ?? '') . ' - ' . ($p->project_name ?? '')),
+                'id'         => $p->id,
+                'text'       => trim(($p->project_code ?? '') . ' - ' . ($p->project_name ?? '')),
+                'company_id' => $p->company_id,
             ]);
 
         return response()->json(['results' => $rows]);

@@ -103,7 +103,7 @@ class MeasurementScheduleController extends BaseController
         return view('projects.measurement_schedules.create', [
             'presetProject'  => $presetProject,
             'presetCustomer' => $presetCustomer,
-            'templateTypes'  => MeasurementTemplateType::whereIn('company_id', current_company_ids())->where('is_active', true)->orderBy('name')->get(),
+            'templateTypes'  => MeasurementTemplateType::whereIn('company_id', current_company_ids())->where('is_active', true)->with('company:id,name')->orderBy('name')->get(),
         ]);
     }
 
