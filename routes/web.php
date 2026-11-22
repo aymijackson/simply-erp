@@ -178,6 +178,7 @@ use Modules\Projects\Http\Controllers\ProjectInvoiceController;
 use Modules\Projects\Http\Controllers\ProjectMilestoneController;
 use Modules\Projects\Http\Controllers\ProjectRequirementController;
 use Modules\Projects\Http\Controllers\ProjectSiteVisitController;
+use Modules\Projects\Http\Controllers\MeasurementTemplateTypeController;
 use Modules\Projects\Http\Controllers\ProjectProfitabilityDashboardController;
 use Modules\Projects\Http\Controllers\ProjectTaskController;
 use Modules\Projects\Http\Controllers\ProjectTaskAssignmentController;
@@ -3464,6 +3465,14 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::delete('/{visit}', [ProjectSiteVisitController::class, 'destroy'])->name('project_site_visits.destroy');
         Route::post('/{visit}/post', [ProjectSiteVisitController::class, 'post'])->name('project_site_visits.post');
         Route::post('/{visit}/cancel', [ProjectSiteVisitController::class, 'cancel'])->name('project_site_visits.cancel');
+    });
+
+    Route::prefix('measurement-templates')->name('measurement_templates.')->middleware(['auth'])->group(function () {
+        Route::get('/', [MeasurementTemplateTypeController::class, 'index'])->name('index');
+        Route::get('/datatable', [MeasurementTemplateTypeController::class, 'datatable'])->name('datatable');
+        Route::post('/', [MeasurementTemplateTypeController::class, 'store'])->name('store');
+        Route::put('/{type}', [MeasurementTemplateTypeController::class, 'update'])->name('update');
+        Route::delete('/{type}', [MeasurementTemplateTypeController::class, 'destroy'])->name('destroy');
     });
 
 
