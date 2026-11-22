@@ -80,6 +80,9 @@
         @can('projects.projects.requirements.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabRequirements">Requirements</button></li>
         @endcan
+        @can('projects.projects.site_visits.view')
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabSiteVisits">Site Visits</button></li>
+        @endcan
         @can('projects.projects.invoices.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabInvoices">Invoices</button></li>
         @endcan
@@ -360,6 +363,31 @@
         </div>
         @endcan
 
+        @can('projects.projects.site_visits.view')
+        {{-- Site Visits --}}
+        <div class="tab-pane fade" id="tabSiteVisits">
+            <div class="card shadow-sm">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <strong>Site Visits</strong>
+                    @can('projects.projects.site_visits.create')
+                    <button class="btn btn-sm btn-primary" id="createSiteVisitBtn"><i class="fas fa-plus"></i> Log Visit</button>
+                    @endcan
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small">Who visited the site, how they got there, and what it cost. Posting a visit adds its cost into this project's (or component's) actual cost, and its assignees are tracked as a Task so it shows up alongside other project work.</p>
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover align-middle" id="siteVisitsTable" style="width:100%">
+                            <thead class="bg-light">
+                                <tr><th>Date</th><th>Component</th><th>Purpose</th><th>Transport</th><th class="text-end">Cost</th><th>Tasks</th><th>Status</th><th></th></tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        @endcan
+
         @can('projects.projects.invoices.view')
         {{-- Invoices --}}
         <div class="tab-pane fade" id="tabInvoices">
@@ -515,6 +543,7 @@
 
 @include('projects.components.partials.modal')
 @include('projects.requirements.partials.modal')
+@include('projects.site_visits.partials.modal')
 @endsection
 
 @push('styles')
@@ -548,6 +577,10 @@ const costsStoreUrl = "{{ route('admin.project_costs.store') }}";
 const requirementsDtUrl = "{{ route('admin.project_requirements.datatable') }}";
 const requirementsBaseUrl = "{{ url('admin/project-requirements') }}";
 const requirementComponentsUrl = "{{ route('admin.project_requirements.lookups.components') }}";
+const siteVisitsDtUrl = "{{ route('admin.project_site_visits.datatable') }}";
+const siteVisitsBaseUrl = "{{ url('admin/project-site-visits') }}";
+const vehiclesSelect2Url = "{{ route('admin.vehicles.select2') }}";
+const driversSelect2Url = "{{ route('admin.drivers.select2') }}";
 const ganttDataUrl = "{{ route('admin.projects.gantt', $project->id) }}";
 const taskRescheduleBaseUrl = "{{ url('admin/project-tasks') }}";
 const milestoneRescheduleBaseUrl = "{{ url('admin/project-milestones') }}";
@@ -819,10 +852,15 @@ $('#tabTimelineBtn').on('shown.bs.tab', function(){
 $(function(){
     s2($('#cost_component_id'), componentsSelect2Url, 'No component', () => ({ project_id: projectId }));
     s2($('#requirement_component_id'), requirementComponentsUrl, '-- none --', () => ({ project_id: projectId }));
+    s2($('#visit_component_id'), requirementComponentsUrl, '-- none --', () => ({ project_id: projectId }));
+    s2($('#visit_vehicle_id'), vehiclesSelect2Url, '-- none --');
+    s2($('#visit_driver_id'), driversSelect2Url, '-- none --');
+    $('#visit_assignee_ids').select2({ theme:'bootstrap-5', width:'100%', placeholder:'Who visited?', ajax: { url: usersUrl, dataType:'json', delay:200, data: p => ({ q: p.term || '' }), processResults: d => d } });
 
     loadAnalytics();
     initComponentsDT();
     initRequirementsDT();
+    initSiteVisitsDT();
 });
 
 // ---------------------------------------------------------------------
@@ -923,6 +961,105 @@ $(document).on('click', '.btn-req-action', async function(){
     $.ajax({ url: `${requirementsBaseUrl}/${id}/${action}`, method: 'POST', data: payload })
         .done(res => { swalOk(res.message); refreshRequirementsDT(); })
         .fail(xhr => swalErr(xhr?.responseJSON?.message || 'Action failed.'));
+});
+
+// ---------------------------------------------------------------------
+// Site Visits tab: who visited, by what transport, at what cost.
+// ---------------------------------------------------------------------
+let siteVisitsDT;
+
+function toggleVisitTransportFields(){
+    const isVehicle = $('#visit_transport_mode').val() === 'company_vehicle';
+    $('#visit_vehicle_wrap, #visit_driver_wrap').toggle(isVehicle);
+}
+$('#visit_transport_mode').on('change', toggleVisitTransportFields);
+
+function resetSiteVisitModal(){
+    $('#siteVisitForm')[0].reset();
+    $('#visit_id').val('');
+    $('#visit_component_id').val(null).trigger('change');
+    $('#visit_vehicle_id').val(null).trigger('change');
+    $('#visit_driver_id').val(null).trigger('change');
+    $('#visit_assignee_ids').val(null).trigger('change');
+    $('#visit_transport_mode').val('other');
+    toggleVisitTransportFields();
+}
+
+function initSiteVisitsDT(){
+    siteVisitsDT = $('#siteVisitsTable').DataTable({
+        processing: true, serverSide: true, responsive: true, pageLength: 25,
+        ajax: { url: siteVisitsDtUrl, data: d => { d.project_id = projectId; } },
+        columns: [
+            {data:'visit_date'}, {data:'component'}, {data:'purpose'}, {data:'transport'},
+            {data:'cost_amount', className:'text-end'}, {data:'tasks', orderable:false},
+            {data:'status', orderable:false}, {data:'actions', orderable:false, searchable:false},
+        ],
+        order: [[0,'desc']]
+    });
+}
+
+function refreshSiteVisitsDT(){ if (siteVisitsDT) siteVisitsDT.ajax.reload(null, false); }
+
+$('#createSiteVisitBtn').on('click', function(){
+    resetSiteVisitModal();
+    $('#siteVisitModalTitle').text('Log Site Visit');
+    $('#siteVisitModal').modal('show');
+});
+
+$(document).on('click', '.btn-edit-visit', function(){
+    resetSiteVisitModal();
+    const v = $(this).data('json');
+    $('#siteVisitModalTitle').text('Edit Site Visit');
+    $('#visit_id').val(v.id);
+    $('#visit_date').val(v.visit_date || '');
+    $('#visit_purpose').val(v.purpose || '');
+    $('#visit_transport_mode').val(v.transport_mode || 'other');
+    $('#visit_distance_km').val(v.distance_km || '');
+    $('#visit_cost_amount').val(v.cost_amount || 0);
+    $('#visit_cost_notes').val(v.cost_notes || '');
+    toggleVisitTransportFields();
+
+    if (v.project_component_id) {
+        $.get(requirementComponentsUrl, { project_id: projectId }).done(res => {
+            const match = (res.results || []).find(c => c.id == v.project_component_id);
+            if (match) $('#visit_component_id').append(new Option(match.text, match.id, true, true)).trigger('change');
+        });
+    }
+    if (v.vehicle_id) {
+        $.get(vehiclesSelect2Url, { q: '' }).done(res => {
+            const match = (res.results || []).find(c => c.id == v.vehicle_id);
+            if (match) $('#visit_vehicle_id').append(new Option(match.text, match.id, true, true)).trigger('change');
+        });
+    }
+    if (v.driver_id) {
+        $.get(driversSelect2Url, { q: '' }).done(res => {
+            const match = (res.results || []).find(c => c.id == v.driver_id);
+            if (match) $('#visit_driver_id').append(new Option(match.text, match.id, true, true)).trigger('change');
+        });
+    }
+
+    $('#siteVisitModal').modal('show');
+});
+
+$('#saveSiteVisitBtn').on('click', function(){
+    const id = $('#visit_id').val();
+    const method = id ? 'PUT' : 'POST';
+    const url = id ? `${siteVisitsBaseUrl}/${id}` : siteVisitsBaseUrl;
+    const payload = $('#siteVisitForm').serializeArray();
+    payload.push({name:'project_id', value: projectId});
+
+    $.ajax({ url, method, data: $.param(payload) })
+        .done(res => { $('#siteVisitModal').modal('hide'); swalOk(res.message); refreshSiteVisitsDT(); })
+        .fail(xhr => swalErr(xhr?.responseJSON?.message || 'Save failed.'));
+});
+
+$(document).on('click', '.btn-del-visit', async function(){
+    const id = $(this).data('id');
+    const r = await swalAsk({icon:'warning', title:'Delete this site visit?', showCancelButton:true, confirmButtonText:'Yes, delete'});
+    if (!r.isConfirmed) return;
+    $.ajax({ url: `${siteVisitsBaseUrl}/${id}`, method: 'DELETE' })
+        .done(res => { swalOk(res.message); refreshSiteVisitsDT(); })
+        .fail(xhr => swalErr(xhr?.responseJSON?.message || 'Delete failed.'));
 });
 
 // ---------------------------------------------------------------------

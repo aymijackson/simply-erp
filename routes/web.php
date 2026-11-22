@@ -177,6 +177,7 @@ use Modules\Projects\Http\Controllers\ProjectCostController;
 use Modules\Projects\Http\Controllers\ProjectInvoiceController;
 use Modules\Projects\Http\Controllers\ProjectMilestoneController;
 use Modules\Projects\Http\Controllers\ProjectRequirementController;
+use Modules\Projects\Http\Controllers\ProjectSiteVisitController;
 use Modules\Projects\Http\Controllers\ProjectProfitabilityDashboardController;
 use Modules\Projects\Http\Controllers\ProjectTaskController;
 use Modules\Projects\Http\Controllers\ProjectTaskAssignmentController;
@@ -3453,6 +3454,14 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::post('/{requirement}/cancel', [ProjectRequirementController::class, 'cancel'])->name('project_requirements.cancel');
 
         Route::get('/lookups/components', [ProjectRequirementController::class, 'lookupComponents'])->name('project_requirements.lookups.components');
+    });
+
+    Route::prefix('project-site-visits')->middleware(['auth'])->group(function () {
+        Route::get('/datatable', [ProjectSiteVisitController::class, 'datatable'])->name('project_site_visits.datatable');
+
+        Route::post('/', [ProjectSiteVisitController::class, 'store'])->name('project_site_visits.store');
+        Route::put('/{visit}', [ProjectSiteVisitController::class, 'update'])->name('project_site_visits.update');
+        Route::delete('/{visit}', [ProjectSiteVisitController::class, 'destroy'])->name('project_site_visits.destroy');
     });
 
 
