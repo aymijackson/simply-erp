@@ -7,7 +7,7 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h1 class="h3 text-primary mb-0">{{ $schedule->title }} <small class="text-muted">v{{ $schedule->version }}</small></h1>
-            <p class="text-muted mb-0">Projects / Measurement Schedules &middot; {{ $schedule->project->project_name ?? (($schedule->customer->name ?? '') . ' (no project yet)') }}</p>
+            <p class="text-muted mb-0">Projects / Measurement Schedules &middot; {{ $schedule->project->project_name ?? ($schedule->customer?->name ?? 'Unassigned - not yet linked to a project or customer') }}</p>
         </div>
         <div class="d-flex gap-2">
             <a href="{{ route('admin.measurement_schedules.pdf', $schedule->id) }}" class="btn btn-outline-secondary"><i class="fas fa-file-pdf mr-1"></i> PDF</a>
@@ -22,7 +22,7 @@
                 <button type="button" class="btn btn-outline-primary" id="newVersionBtn"><i class="fas fa-code-branch mr-1"></i> New Version</button>
                 @endcan
             @endif
-            <a href="{{ route('admin.measurement_schedules.index') }}?{{ $schedule->project_id ? 'project_id='.$schedule->project_id : 'customer_id='.$schedule->customer_id }}" class="btn btn-outline-secondary">
+            <a href="{{ route('admin.measurement_schedules.index') }}{{ $schedule->project_id ? '?project_id='.$schedule->project_id : ($schedule->customer_id ? '?customer_id='.$schedule->customer_id : '') }}" class="btn btn-outline-secondary">
                 <i class="fas fa-arrow-left mr-1"></i> Back
             </a>
         </div>
@@ -49,17 +49,43 @@
         <div class="card shadow mb-3">
             <div class="card-header bg-white"><h6 class="mb-0 text-primary">Schedule Details</h6></div>
             <div class="card-body">
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label class="form-label mb-1">Project</label>
-                        <input type="text" class="form-control" value="{{ $schedule->project->project_name ?? '' }}" readonly>
+                @if(!$schedule->project_id && !$schedule->customer_id)
+                <div class="row g-3 mb-1">
+                    <div class="col-md-12">
+                        <div class="alert alert-warning py-2 mb-2">Not yet assigned to a project or customer. Assign one below, then save.</div>
+                        <div class="btn-group btn-group-sm mb-2" role="group">
+                            <input type="radio" class="btn-check" name="subject_mode" id="subject_mode_project" value="project" checked>
+                            <label class="btn btn-outline-primary" for="subject_mode_project">Assign to a Project</label>
+                            <input type="radio" class="btn-check" name="subject_mode" id="subject_mode_customer" value="customer">
+                            <label class="btn btn-outline-primary" for="subject_mode_customer">Assign to a Customer</label>
+                        </div>
                     </div>
+                    <div class="col-md-6 subject-project-field">
+                        <label class="form-label mb-1">Project</label>
+                        <select class="form-control" id="assign_project_id" name="project_id" style="width:100%;"></select>
+                    </div>
+                    <div class="col-md-6 subject-customer-field" style="display:none;">
+                        <label class="form-label mb-1">Customer</label>
+                        <select class="form-control" id="assign_customer_id" name="customer_id" style="width:100%;"></select>
+                    </div>
+                </div>
+                @endif
+
+                <div class="row g-3">
+                    @if($schedule->project_id || $schedule->customer_id)
+                    <div class="col-md-6">
+                        <label class="form-label mb-1">{{ $schedule->project_id ? 'Project' : 'Customer' }}</label>
+                        <input type="text" class="form-control" value="{{ $schedule->project->project_name ?? $schedule->customer->name }}" readonly>
+                    </div>
+                    @endif
+                    @if($schedule->project_id)
                     <div class="col-md-6">
                         <label class="form-label mb-1">Component (optional)</label>
                         <select class="form-control" id="project_component_id" name="project_component_id" style="width:100%;">
                             <option value="">-- none --</option>
                         </select>
                     </div>
+                    @endif
 
                     <div class="col-md-4">
                         <label class="form-label mb-1">Template</label>
@@ -141,6 +167,7 @@ $.ajaxSetup({ headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('conte
 window.MS_COLUMNS = @json($schedule->templateType->columns ?? []);
 window.MS_ROWS_PREFILL = @json($rowsPrefill);
 
+@if($schedule->project_id)
 $('#project_component_id').select2({
     theme: 'bootstrap-5', placeholder: '-- none --', allowClear: true, width: '100%',
     ajax: {
@@ -156,6 +183,45 @@ $('#project_component_id').select2({
     const opt = new Option(@json($schedule->component->name ?? ('Component #'.$schedule->project_component_id)), {{ $schedule->project_component_id }}, true, true);
     $('#project_component_id').append(opt).trigger('change');
 })();
+@endif
+@endif
+
+@if(!$schedule->project_id && !$schedule->customer_id)
+$('#assign_project_id').select2({
+    theme: 'bootstrap-5', placeholder: 'Search projects...', width: '100%',
+    ajax: {
+        url: "{{ route('admin.project_milestones.lookups.projects') }}",
+        dataType: 'json', delay: 250,
+        data: p => ({ q: p.term || '' }),
+        processResults: d => (d && d.results ? d : { results: [] })
+    }
+});
+
+$('#assign_customer_id').select2({
+    theme: 'bootstrap-5', placeholder: 'Search customers...', width: '100%',
+    ajax: {
+        url: "{{ route('admin.customers.select2') }}",
+        dataType: 'json', delay: 250,
+        data: p => ({ q: p.term || '' }),
+        processResults: d => {
+            if (Array.isArray(d)) return { results: d };
+            return (d && d.results ? d : { results: [] });
+        }
+    }
+});
+
+function toggleAssignMode(){
+    const isCustomer = $('#subject_mode_customer').is(':checked');
+    $('.subject-project-field').toggle(!isCustomer);
+    $('.subject-customer-field').toggle(isCustomer);
+    if (isCustomer) {
+        $('#assign_project_id').val(null).trigger('change');
+    } else {
+        $('#assign_customer_id').val(null).trigger('change');
+    }
+}
+$('input[name="subject_mode"]').on('change', toggleAssignMode);
+toggleAssignMode();
 @endif
 
 $('#issueBtn').on('click', async function(){

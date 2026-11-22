@@ -66,7 +66,7 @@ class MeasurementScheduleController extends BaseController
         $data = $rows->map(fn ($row) => [
             'id'         => $row->id,
             'title'      => e($row->title),
-            'project'    => e($row->project->project_name ?? ($row->customer->name ?? '—') . ($row->project_id ? '' : ' (no project yet)')),
+            'project'    => e($row->project->project_name ?? ($row->customer?->name ?? 'Unassigned') . ' (no project yet)'),
             'component'  => e($row->component->name ?? '—'),
             'template'   => e($row->templateType->name ?? '—'),
             'version'    => $row->version,
@@ -110,7 +110,7 @@ class MeasurementScheduleController extends BaseController
     public function store(Request $request)
     {
         [$project, $customer] = $this->resolveSubject($request->only(['project_id', 'customer_id']));
-        $companyId = $project->company_id ?? $customer->company_id;
+        $companyId = $project?->company_id ?? $customer?->company_id ?? current_company_id();
         $templateType = $this->authorizedTemplateType((int) $request->input('template_type_id'));
         $data = $this->validateSchedule($request, $templateType);
 
@@ -179,10 +179,27 @@ class MeasurementScheduleController extends BaseController
         // creation - editing only ever touches this same schedule's rows
         $templateType = $this->authorizedTemplateType($schedule->template_type_id);
         $data = $this->validateSchedule($request, $templateType);
-        $componentId = $schedule->project_id ? ($data['project_component_id'] ?? null) : null;
 
-        DB::transaction(function () use ($data, $schedule, $templateType, $request, $componentId) {
+        // an unassigned schedule (no project, no customer yet) can be
+        // assigned to one later from here - one-directional, since an
+        // already-assigned schedule's subject is otherwise left alone
+        $wasUnassigned = !$schedule->project_id && !$schedule->customer_id;
+        $project = $schedule->project;
+        $customer = $schedule->customer;
+        $companyId = $schedule->company_id;
+
+        if ($wasUnassigned && ($request->filled('project_id') || $request->filled('customer_id'))) {
+            [$project, $customer] = $this->resolveSubject($request->only(['project_id', 'customer_id']));
+            $companyId = $project?->company_id ?? $customer?->company_id ?? $companyId;
+        }
+
+        $componentId = $project ? ($data['project_component_id'] ?? null) : null;
+
+        DB::transaction(function () use ($data, $schedule, $templateType, $request, $componentId, $project, $customer, $companyId) {
             $schedule->update([
+                'company_id'            => $companyId,
+                'project_id'            => $project?->id,
+                'customer_id'           => $customer?->id,
                 'project_component_id'  => $componentId,
                 'title'                 => $data['title'],
                 'drawing_no'            => $data['drawing_no'] ?? null,
@@ -477,16 +494,14 @@ class MeasurementScheduleController extends BaseController
     }
 
     /**
-     * A schedule is built against a Project OR a Customer - the latter for
-     * a pre-sales measurement/inspection visit before any Project exists.
+     * A schedule is built against a Project, a Customer, or neither - a
+     * schedule can be recorded before either exists yet (e.g. a sample/
+     * reference schedule to be assigned once the project is set up) and
+     * assigned later via update().
      * @return array{0: ?Project, 1: ?Customer}
      */
     private function resolveSubject(array $data): array
     {
-        if (empty($data['project_id']) && empty($data['customer_id'])) {
-            throw ValidationException::withMessages(['project_id' => 'Pick a project or a customer for this schedule.']);
-        }
-
         $project = !empty($data['project_id']) ? $this->authorizedProject((int) $data['project_id']) : null;
         $customer = !empty($data['customer_id']) ? $this->authorizedCustomer((int) $data['customer_id']) : null;
 

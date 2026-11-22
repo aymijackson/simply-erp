@@ -36,7 +36,10 @@
                             <label class="btn btn-outline-primary" for="subject_mode_project">For a Project</label>
                             <input type="radio" class="btn-check" name="subject_mode" id="subject_mode_customer" value="customer" {{ $presetCustomer ? 'checked' : '' }}>
                             <label class="btn btn-outline-primary" for="subject_mode_customer">For a Customer (pre-sales visit, no project yet)</label>
+                            <input type="radio" class="btn-check" name="subject_mode" id="subject_mode_none" value="none">
+                            <label class="btn btn-outline-primary" for="subject_mode_none">Not assigned yet</label>
                         </div>
+                        <div class="text-muted small mb-2 subject-none-hint" style="display:none;">Creates a standalone schedule you can assign to a project (or customer) later from its edit page.</div>
                     </div>
 
                     <div class="col-md-6 subject-project-field">
@@ -185,12 +188,19 @@ $('#customer_id').select2({
 @endif
 
 function toggleSubjectMode(){
-    const isCustomer = $('#subject_mode_customer').is(':checked');
-    $('.subject-project-field').toggle(!isCustomer);
+    const mode = $('input[name="subject_mode"]:checked').val();
+    const isCustomer = mode === 'customer';
+    const isNone = mode === 'none';
+    $('.subject-project-field').toggle(mode === 'project');
     $('.subject-customer-field').toggle(isCustomer);
+    $('.subject-none-hint').toggle(isNone);
     if (isCustomer) {
         $('#project_id').val(null).trigger('change');
         $('#project_component_id').val(null).trigger('change');
+    } else if (isNone) {
+        $('#project_id').val(null).trigger('change');
+        $('#project_component_id').val(null).trigger('change');
+        $('#customer_id').val(null).trigger('change');
     } else {
         $('#customer_id').val(null).trigger('change');
     }
@@ -199,11 +209,11 @@ $('input[name="subject_mode"]').on('change', toggleSubjectMode);
 toggleSubjectMode();
 
 $('#scheduleForm').on('submit', function(e){
-    const isCustomer = $('#subject_mode_customer').is(':checked');
-    if (isCustomer && !$('#customer_id').val()) {
+    const mode = $('input[name="subject_mode"]:checked').val();
+    if (mode === 'customer' && !$('#customer_id').val()) {
         e.preventDefault();
         Swal.fire('Pick a customer', 'Select which customer this visit/schedule is for.', 'warning');
-    } else if (!isCustomer && !$('#project_id').val()) {
+    } else if (mode === 'project' && !$('#project_id').val()) {
         e.preventDefault();
         Swal.fire('Pick a project', 'Select which project this schedule is for.', 'warning');
     }
