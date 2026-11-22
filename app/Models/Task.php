@@ -23,6 +23,15 @@ use Modules\Projects\Models\ProjectComponent;
  *   etc.) - mirrors Document\Traits\HasDocuments' linkable_type/id shape;
  * - or nothing at all (a general, standalone task) - project_id and
  *   taskable_type/id all null.
+ *
+ * Sanctioned exception: a Project Site Visit's auto-created task
+ * (ProjectSiteVisitController::store()) sets BOTH project_id and
+ * taskable_type/id together - project_id so it surfaces in the Project's
+ * own Tasks tab/notifications like any other project task, taskable_type/
+ * id so ManagesTaskLifecycle::taskableTypes()'s generic picker can still
+ * find it by its ProjectSiteVisit subject. Nothing enforces the "one of
+ * three" split above at the DB/model level; this is the one deliberate
+ * case that uses two of them at once.
  */
 class Task extends Model
 {

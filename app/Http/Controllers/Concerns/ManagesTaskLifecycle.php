@@ -59,6 +59,12 @@ trait ManagesTaskLifecycle
                 'search' => ['po_no', 'reference'],
                 'display' => fn ($m) => $m->po_no,
             ],
+            'site_visit' => [
+                'class' => \Modules\Projects\Models\ProjectSiteVisit::class,
+                'label' => 'Project Site Visit',
+                'search' => ['purpose'],
+                'display' => fn ($m) => 'Site Visit — ' . optional($m->visit_date)->format('d M Y'),
+            ],
         ];
     }
 

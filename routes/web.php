@@ -3462,6 +3462,8 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::post('/', [ProjectSiteVisitController::class, 'store'])->name('project_site_visits.store');
         Route::put('/{visit}', [ProjectSiteVisitController::class, 'update'])->name('project_site_visits.update');
         Route::delete('/{visit}', [ProjectSiteVisitController::class, 'destroy'])->name('project_site_visits.destroy');
+        Route::post('/{visit}/post', [ProjectSiteVisitController::class, 'post'])->name('project_site_visits.post');
+        Route::post('/{visit}/cancel', [ProjectSiteVisitController::class, 'cancel'])->name('project_site_visits.cancel');
     });
 
 

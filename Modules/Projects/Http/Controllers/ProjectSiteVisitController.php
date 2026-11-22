@@ -3,19 +3,29 @@
 namespace Modules\Projects\Http\Controllers;
 
 use App\Http\Controllers\BaseController;
+use App\Http\Controllers\Concerns\ManagesTaskLifecycle;
+use App\Models\Task;
+use App\Services\EventNotifier;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Modules\Projects\Models\Project;
+use Modules\Projects\Models\ProjectCost;
 use Modules\Projects\Models\ProjectSiteVisit;
+use Modules\Projects\Services\ProjectCostRollupService;
 
 class ProjectSiteVisitController extends BaseController
 {
+    use ManagesTaskLifecycle;
+
     public function __construct()
     {
         $this->middleware('permission:projects.projects.site_visits.view')->only(['datatable']);
         $this->middleware('permission:projects.projects.site_visits.create')->only(['store']);
         $this->middleware('permission:projects.projects.site_visits.edit')->only(['update']);
         $this->middleware('permission:projects.projects.site_visits.delete')->only(['destroy']);
+        $this->middleware('permission:projects.projects.site_visits.post')->only(['post']);
+        $this->middleware('permission:projects.projects.site_visits.cancel')->only(['cancel']);
     }
 
     public function datatable(Request $request)
@@ -44,7 +54,9 @@ class ProjectSiteVisitController extends BaseController
                 default     => '<span class="badge bg-secondary">DRAFT</span>',
             };
 
-            $taskCount = $row->relatedTasks()->count();
+            $tasks = $row->relatedTasks()->with('assignees:id,name')->oldest('id')->get();
+            $taskCount = $tasks->count();
+            $assignees = $tasks->first()?->assignees ?? collect();
 
             $json = [
                 'id'                    => $row->id,
@@ -58,6 +70,7 @@ class ProjectSiteVisitController extends BaseController
                 'cost_amount'           => $row->cost_amount,
                 'cost_notes'            => $row->cost_notes,
                 'status'                => $row->status,
+                'assignees'             => $assignees->map(fn ($u) => ['id' => $u->id, 'text' => $u->name])->values(),
             ];
 
             return [
@@ -89,23 +102,47 @@ class ProjectSiteVisitController extends BaseController
     {
         $data = $this->validateVisit($request);
         $project = $this->authorizedProject($data['project_id']);
+        $assigneeIds = array_values(array_unique(array_filter(array_map('intval', $data['assignee_ids'] ?? []))));
 
-        $visit = ProjectSiteVisit::create([
-            'company_id'            => $project->company_id,
-            'project_id'            => $project->id,
-            'project_component_id'  => $data['project_component_id'] ?? null,
-            'visit_date'            => $data['visit_date'],
-            'purpose'               => $data['purpose'],
-            'transport_mode'        => $data['transport_mode'],
-            'vehicle_id'            => $data['vehicle_id'] ?? null,
-            'driver_id'             => $data['driver_id'] ?? null,
-            'distance_km'           => $data['distance_km'] ?? null,
-            'cost_amount'           => $data['cost_amount'] ?? 0,
-            'cost_notes'            => $data['cost_notes'] ?? null,
-            'status'                => 'draft',
-            'created_by'            => auth()->id(),
-            'updated_by'            => auth()->id(),
-        ]);
+        $visit = DB::transaction(function () use ($data, $project, $assigneeIds) {
+            $visit = ProjectSiteVisit::create([
+                'company_id'            => $project->company_id,
+                'project_id'            => $project->id,
+                'project_component_id'  => $data['project_component_id'] ?? null,
+                'visit_date'            => $data['visit_date'],
+                'purpose'               => $data['purpose'],
+                'transport_mode'        => $data['transport_mode'],
+                'vehicle_id'            => $data['vehicle_id'] ?? null,
+                'driver_id'             => $data['driver_id'] ?? null,
+                'distance_km'           => $data['distance_km'] ?? null,
+                'cost_amount'           => $data['cost_amount'] ?? 0,
+                'cost_notes'            => $data['cost_notes'] ?? null,
+                'status'                => 'draft',
+                'created_by'            => auth()->id(),
+                'updated_by'            => auth()->id(),
+            ]);
+
+            $task = Task::create([
+                'company_id'           => $project->company_id,
+                'project_id'           => $project->id,
+                'project_component_id' => $data['project_component_id'] ?? null,
+                'taskable_type'        => ProjectSiteVisit::class,
+                'taskable_id'          => $visit->id,
+                'task_code'            => $this->generateTaskCode(),
+                'task_name'            => 'Site Visit on ' . \Illuminate\Support\Carbon::parse($data['visit_date'])->format('d M Y'),
+                'description'          => $data['purpose'],
+                'status'               => 'pending',
+                'priority'             => 'medium',
+                'due_date'             => $data['visit_date'],
+                'created_by'           => auth()->id(),
+                'updated_by'           => auth()->id(),
+            ]);
+
+            $newAssignees = $this->syncAssignees($task, $assigneeIds);
+            $this->notifyTaskAssigned($task, $newAssignees, []);
+
+            return $visit;
+        });
 
         $this->audit('projects.site_visits', 'created', "Site visit on {$visit->visit_date->format('d-m-Y')} logged.", $visit);
 
@@ -117,19 +154,36 @@ class ProjectSiteVisitController extends BaseController
         $this->authorizedProject($visit->project_id);
         abort_unless($visit->status === 'draft', 422, 'Only draft site visits can be edited.');
         $data = $this->validateVisit($request, $visit->id);
+        $assigneeIds = array_values(array_unique(array_filter(array_map('intval', $data['assignee_ids'] ?? []))));
 
-        $visit->update([
-            'project_component_id'  => $data['project_component_id'] ?? null,
-            'visit_date'            => $data['visit_date'],
-            'purpose'               => $data['purpose'],
-            'transport_mode'        => $data['transport_mode'],
-            'vehicle_id'            => $data['vehicle_id'] ?? null,
-            'driver_id'             => $data['driver_id'] ?? null,
-            'distance_km'           => $data['distance_km'] ?? null,
-            'cost_amount'           => $data['cost_amount'] ?? 0,
-            'cost_notes'            => $data['cost_notes'] ?? null,
-            'updated_by'            => auth()->id(),
-        ]);
+        DB::transaction(function () use ($data, $visit, $assigneeIds) {
+            $visit->update([
+                'project_component_id'  => $data['project_component_id'] ?? null,
+                'visit_date'            => $data['visit_date'],
+                'purpose'               => $data['purpose'],
+                'transport_mode'        => $data['transport_mode'],
+                'vehicle_id'            => $data['vehicle_id'] ?? null,
+                'driver_id'             => $data['driver_id'] ?? null,
+                'distance_km'           => $data['distance_km'] ?? null,
+                'cost_amount'           => $data['cost_amount'] ?? 0,
+                'cost_notes'            => $data['cost_notes'] ?? null,
+                'updated_by'            => auth()->id(),
+            ]);
+
+            // the auto-created attendance task is always the first one
+            // created against this visit, before any ad-hoc follow-ups
+            $task = $visit->relatedTasks()->oldest('id')->first();
+            if ($task) {
+                $task->update([
+                    'project_component_id' => $data['project_component_id'] ?? null,
+                    'description'          => $data['purpose'],
+                    'due_date'             => $data['visit_date'],
+                    'updated_by'           => auth()->id(),
+                ]);
+                $newAssignees = $this->syncAssignees($task, $assigneeIds);
+                $this->notifyTaskAssigned($task, $newAssignees, []);
+            }
+        });
 
         $this->audit('projects.site_visits', 'updated', "Site visit on {$visit->visit_date->format('d-m-Y')} updated.", $visit);
 
@@ -145,6 +199,74 @@ class ProjectSiteVisitController extends BaseController
         $visit->delete();
 
         return response()->json(['message' => 'Site visit deleted.']);
+    }
+
+    public function post(ProjectSiteVisit $visit)
+    {
+        $this->authorizedProject($visit->project_id);
+        abort_unless($visit->status === 'draft', 422, 'Only draft site visits can be posted.');
+
+        DB::transaction(function () use ($visit) {
+            $visit->update(['status' => 'posted', 'posted_at' => now(), 'updated_by' => auth()->id()]);
+
+            ProjectCost::create([
+                'company_id'            => $visit->company_id,
+                'project_id'            => $visit->project_id,
+                'project_component_id'  => $visit->project_component_id,
+                'cost_date'             => $visit->visit_date,
+                'cost_category'         => 'logistics',
+                'source_type'           => 'site_visit',
+                'source_id'             => $visit->id,
+                'description'           => "Site visit — {$visit->purpose}",
+                'amount'                => $visit->cost_amount,
+                'status'                => 'posted',
+                'created_by'            => auth()->id(),
+                'updated_by'            => auth()->id(),
+            ]);
+
+            $rollup = app(ProjectCostRollupService::class);
+            $rollup->syncProjectActualCost($visit->project_id);
+            if ($visit->project_component_id) {
+                $rollup->syncComponentActualCost($visit->project_component_id);
+            }
+        });
+
+        $this->audit('projects.site_visits', 'posted', "Site visit on {$visit->visit_date->format('d-m-Y')} posted (cost {$visit->cost_amount}).", $visit);
+        $this->notifyProjectManager($visit, 'Site visit posted', "A site visit on {$visit->visit_date->format('d-m-Y')} was posted, adding {$visit->cost_amount} to the project's cost.");
+
+        return response()->json(['message' => 'Site visit posted.']);
+    }
+
+    public function cancel(Request $request, ProjectSiteVisit $visit)
+    {
+        $this->authorizedProject($visit->project_id);
+        abort_unless($visit->status !== 'cancelled', 422, 'This site visit is already cancelled.');
+        $reason = $request->validate(['reason' => ['required', 'string', 'max:500']])['reason'];
+
+        DB::transaction(function () use ($visit, $reason) {
+            $wasPosted = $visit->status === 'posted';
+
+            $visit->update([
+                'status'               => 'cancelled',
+                'cancellation_reason'  => $reason,
+                'updated_by'           => auth()->id(),
+            ]);
+
+            if ($wasPosted) {
+                ProjectCost::where('source_type', 'site_visit')->where('source_id', $visit->id)->delete();
+
+                $rollup = app(ProjectCostRollupService::class);
+                $rollup->syncProjectActualCost($visit->project_id);
+                if ($visit->project_component_id) {
+                    $rollup->syncComponentActualCost($visit->project_component_id);
+                }
+            }
+        });
+
+        $this->audit('projects.site_visits', 'cancelled', "Site visit on {$visit->visit_date->format('d-m-Y')} cancelled: {$reason}", $visit);
+        $this->notifyProjectManager($visit, 'Site visit cancelled', "A site visit on {$visit->visit_date->format('d-m-Y')} was cancelled: {$reason}");
+
+        return response()->json(['message' => 'Site visit cancelled.']);
     }
 
     private function authorizedProject(int $projectId): Project
@@ -169,6 +291,44 @@ class ProjectSiteVisitController extends BaseController
             'distance_km'           => ['nullable', 'numeric', 'min:0'],
             'cost_amount'           => ['nullable', 'numeric', 'min:0'],
             'cost_notes'            => ['nullable', 'string'],
+            'assignee_ids'          => ['required', 'array', 'min:1'],
+            'assignee_ids.*'        => ['integer', 'exists:users,id'],
         ])->validate();
+    }
+
+    /**
+     * Tells the Project's manager when a visit is posted/cancelled - skipped
+     * when the actor is the manager themselves, or no manager is set.
+     */
+    private function notifyProjectManager(ProjectSiteVisit $visit, string $title, string $message): void
+    {
+        $visit->loadMissing('project');
+        $managerId = $visit->project?->project_manager_id;
+
+        if (empty($managerId) || (int) $managerId === (int) auth()->id()) {
+            return;
+        }
+
+        $manager = \App\Models\User::find($managerId);
+        if (!$manager) {
+            return;
+        }
+
+        EventNotifier::notify([[
+            'email'   => $manager->email,
+            'name'    => $manager->name,
+            'user_id' => $manager->id,
+        ]], [
+            'subject'        => $title,
+            'heading'        => $title,
+            'title'          => $title,
+            'message'        => $message,
+            'lines'          => ['Project' => $visit->project->project_name ?? null, 'Visit date' => optional($visit->visit_date)->format('d-m-Y')],
+            'view_url'       => url('/admin/projects/' . $visit->project_id),
+            'view_label'     => 'View Project',
+            'type'           => 'projects',
+            'reference_type' => 'project_site_visit',
+            'reference_id'   => $visit->id,
+        ]);
     }
 }

@@ -1019,6 +1019,11 @@ $(document).on('click', '.btn-edit-visit', function(){
     $('#visit_cost_notes').val(v.cost_notes || '');
     toggleVisitTransportFields();
 
+    (v.assignees || []).forEach(a => {
+        $('#visit_assignee_ids').append(new Option(a.text, a.id, true, true));
+    });
+    $('#visit_assignee_ids').trigger('change');
+
     if (v.project_component_id) {
         $.get(requirementComponentsUrl, { project_id: projectId }).done(res => {
             const match = (res.results || []).find(c => c.id == v.project_component_id);
@@ -1060,6 +1065,31 @@ $(document).on('click', '.btn-del-visit', async function(){
     $.ajax({ url: `${siteVisitsBaseUrl}/${id}`, method: 'DELETE' })
         .done(res => { swalOk(res.message); refreshSiteVisitsDT(); })
         .fail(xhr => swalErr(xhr?.responseJSON?.message || 'Delete failed.'));
+});
+
+$(document).on('click', '.btn-visit-post', async function(){
+    const id = $(this).data('id');
+    const r = await swalAsk({icon:'question', title:'Post this site visit?', text:'This adds its cost into the project (or component)\'s actual cost.', showCancelButton:true, confirmButtonText:'Yes, post'});
+    if (!r.isConfirmed) return;
+    $.ajax({ url: `${siteVisitsBaseUrl}/${id}/post`, method: 'POST' })
+        .done(res => { swalOk(res.message); refreshSiteVisitsDT(); })
+        .fail(xhr => swalErr(xhr?.responseJSON?.message || 'Could not post.'));
+});
+
+$(document).on('click', '.btn-visit-cancel', async function(){
+    const id = $(this).data('id');
+    const r = await swalAsk({
+        title: 'Cancel this site visit',
+        input: 'text',
+        inputLabel: 'Reason',
+        inputPlaceholder: 'Why?',
+        showCancelButton: true,
+        inputValidator: v => !v ? 'A reason is required.' : undefined,
+    });
+    if (!r.isConfirmed) return;
+    $.ajax({ url: `${siteVisitsBaseUrl}/${id}/cancel`, method: 'POST', data: { reason: r.value } })
+        .done(res => { swalOk(res.message); refreshSiteVisitsDT(); })
+        .fail(xhr => swalErr(xhr?.responseJSON?.message || 'Could not cancel.'));
 });
 
 // ---------------------------------------------------------------------
