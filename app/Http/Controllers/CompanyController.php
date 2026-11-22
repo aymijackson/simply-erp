@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Company;
 use App\Models\Department;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -18,6 +19,7 @@ class CompanyController extends Controller
         $this->middleware('permission:core.master_data.companies.create')->only(['store']);
         $this->middleware('permission:core.master_data.companies.edit')->only(['edit', 'update']);
         $this->middleware('permission:core.master_data.companies.delete')->only(['destroy', 'bulkDelete']);
+        $this->middleware('permission:core.master_data.companies.edit')->only(['assignToAllUsers']);
 
         $this->middleware('permission:core.master_data.departments.view|core.parameters.departments.view')
             ->only(['DepartmentsIndex', 'departmentsDatatable']);
@@ -248,6 +250,37 @@ class CompanyController extends Controller
         );
 
         return response()->json(['message' => 'Selected companies deleted successfully!']);
+    }
+
+    /**
+     * Grant every user access to this company, without touching any
+     * company access they already have (syncWithoutDetaching, not sync).
+     */
+    public function assignToAllUsers($id)
+    {
+        $company = Company::findOrFail($id);
+
+        $users = User::whereDoesntHave('companies', fn ($q) => $q->where('companies.id', $company->id))->get();
+
+        foreach ($users as $user) {
+            $user->companies()->syncWithoutDetaching([$company->id]);
+        }
+
+        $userIds = $users->pluck('id');
+
+        $this->audit(
+            module: 'crm.companies',
+            action: 'assigned_to_all_users',
+            description: 'Assigned company '.($company->name ?: '#'.$company->id).' to '.$userIds->count().' user(s) who did not already have it',
+            subject: $company,
+            meta: [
+                'company_id' => $company->id,
+                'name'       => $company->name,
+                'users_added' => $userIds->count(),
+            ]
+        );
+
+        return response()->json(['message' => "Company assigned to {$userIds->count()} user(s)."]);
     }
 
     public function DepartmentsIndex()

@@ -113,6 +113,9 @@
                         ])
                     </div>
                     <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-info me-auto d-none" id="btnAssignToAllUsers">
+                            <i class="fas fa-users"></i> Assign to All Users
+                        </button>
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
                         <button type="submit" class="btn btn-primary">Save</button>
                     </div>
@@ -181,7 +184,35 @@
             $('#logoPreview').attr('src', '');
             setThemePickerValues(null, 'indigo', 'dark');
             $('#companyModalLabel').text('Add Company');
+            $('#btnAssignToAllUsers').addClass('d-none');
             $('#companyModal').modal('show');
+        });
+
+        // Assign this company to every user who doesn't already have it
+        $('#btnAssignToAllUsers').on('click', function () {
+            const id = $('#company_id').val();
+            const name = $('#name').val();
+            if (!id) return;
+
+            Swal.fire({
+                title: `Assign "${name}" to all users?`,
+                text: 'Every user who does not already have access to this company will be granted it. Existing company access for any user is left untouched.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, assign to all'
+            }).then(result => {
+                if (!result.isConfirmed) return;
+                $.ajax({
+                    url: `/admin/companies/${id}/assign-to-all-users`,
+                    method: 'POST',
+                    success: function (res) {
+                        Swal.fire('Done', res.message, 'success');
+                    },
+                    error: function (xhr) {
+                        Swal.fire('Error', xhr.responseJSON?.message || 'An error occurred', 'error');
+                    }
+                });
+            });
         });
 
         $('#btnRemoveLogo').on('click', function () {
@@ -257,6 +288,7 @@
                 }
                 setThemePickerValues(c.theme_mode, c.theme_accent, c.theme_sidebar);
                 $('#companyModalLabel').text('Edit Company');
+                $('#btnAssignToAllUsers').removeClass('d-none');
                 $('#companyModal').modal('show');
              })
              .fail(() => {

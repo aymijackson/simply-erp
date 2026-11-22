@@ -340,8 +340,13 @@
                 <small class="text-muted">The company new records (projects, quotes, etc.) default into.</small>
               </div>
 
-              <label class="form-label">Additional companies (optional)</label>
-              <div class="text-muted small mb-2">Grants visibility into other companies' data, on top of the home company above - lets this user switch between them.</div>
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <div>
+                  <label class="form-label mb-0">Additional companies (optional)</label>
+                  <div class="text-muted small">Grants visibility into other companies' data, on top of the home company above - lets this user switch between them.</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary select-all-companies flex-shrink-0 ms-2">Select All</button>
+              </div>
               <div class="row g-1">
                 @foreach($companies as $company)
                   <div class="col-lg-4 col-md-6">

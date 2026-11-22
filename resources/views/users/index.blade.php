@@ -460,6 +460,16 @@ $(function () {
       }
     });
 
+    document.addEventListener('click', function (e) {
+      if (!e.target.matches('.select-all-companies')) return;
+      const pane = e.target.closest('.tab-pane');
+      const boxes = pane.querySelectorAll('input.company-check');
+      const allChecked = [...boxes].every(b => b.checked);
+      boxes.forEach(b => { b.checked = !allChecked; });
+      const ctx = e.target.closest('form').id === 'addUserForm' ? 'add' : 'edit';
+      updateCounts(ctx);
+    });
+
     function wireModal(modalId, context) {
       const modal = document.getElementById(modalId);
       if (!modal) return;

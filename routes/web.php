@@ -436,6 +436,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
           Route::put('/{id}', [CompanyController::class, 'update'])->name('update');
           Route::delete('/{id}', [CompanyController::class, 'destroy'])->name('destroy');
           Route::post('/bulk-delete', [CompanyController::class, 'bulkDelete'])->name('bulk-delete');
+          Route::post('/{id}/assign-to-all-users', [CompanyController::class, 'assignToAllUsers'])->name('assign_to_all_users');
     });
 
     Route::prefix('cities')->name('cities.')->group(function () {
