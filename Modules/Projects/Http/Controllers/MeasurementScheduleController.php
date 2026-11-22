@@ -329,12 +329,49 @@ class MeasurementScheduleController extends BaseController
     private function buildViewModel(MeasurementSchedule $schedule): array
     {
         $schedule->load(['templateType', 'rows', 'project:id,project_name', 'customer:id,name', 'component:id,name']);
+        $columns = $schedule->templateType->columns ?? [];
 
         return [
-            'schedule' => $schedule,
-            'company'  => pdf_company_branding(),
-            'columns'  => $schedule->templateType->columns ?? [],
+            'schedule'      => $schedule,
+            'company'       => pdf_company_branding(),
+            'columns'       => $columns,
+            'columnWidths'  => $this->columnWidths($columns, $schedule->rows),
         ];
+    }
+
+    /**
+     * Content-driven column widths (percentages summing to ~100) for the
+     * PDF's items table. Template columns are admin-defined and arbitrary
+     * (any future template, not just Door Schedule) - an equal split per
+     * column starves a long free-text column like "Description" of room,
+     * forcing dompdf to wrap a whole paragraph across dozens of lines
+     * while every numeric column (Qty, Width...) sits mostly empty. Sizing
+     * each column off the actual longest value it holds in this schedule
+     * (sqrt-dampened so one outlier paragraph doesn't eat the whole page)
+     * fixes that without hardcoding anything template-specific.
+     */
+    private function columnWidths(array $columns, $rows): array
+    {
+        $weights = [];
+
+        foreach ($columns as $col) {
+            if ($col['data_type'] === 'image') {
+                $weights[] = 10;
+
+                continue;
+            }
+
+            $maxLen = strlen($col['label']);
+            foreach ($rows as $row) {
+                $maxLen = max($maxLen, strlen((string) data_get($row->values, $col['key'], '')));
+            }
+
+            $weights[] = max(6, sqrt($maxLen) * 3);
+        }
+
+        $total = array_sum($weights) ?: 1;
+
+        return array_map(fn ($w) => round($w / $total * 100, 2), $weights);
     }
 
     /** ---------------- Helpers ---------------- */

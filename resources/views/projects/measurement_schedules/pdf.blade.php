@@ -78,8 +78,8 @@
 <table class="items-table">
     <thead>
         <tr>
-            @foreach($columns as $col)
-                <th>{{ $col['label'] }}{{ $col['unit'] ? ' ('.$col['unit'].')' : '' }}</th>
+            @foreach($columns as $i => $col)
+                <th style="width: {{ $columnWidths[$i] ?? 'auto' }}%;">{{ $col['label'] }}{{ $col['unit'] ? ' ('.$col['unit'].')' : '' }}</th>
             @endforeach
         </tr>
     </thead>
