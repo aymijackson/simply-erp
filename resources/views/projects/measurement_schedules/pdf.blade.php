@@ -12,7 +12,20 @@
         .subtitle-bar { text-align: center; color: #555; margin-bottom: 10px; }
         .info-table td { border: 1px solid #999; }
         .info-label { font-weight: bold; background: #f2f2f2; width: 18%; }
-        .items-table th, .items-table td { border: 1px solid #999; }
+        /* table-layout: fixed forces every column to its allotted share of
+           the page width and wraps content inside it - without this, a
+           template with many admin-defined columns (20+) lets dompdf's
+           auto-sizing give a text-heavy column (e.g. Description) a sliver
+           of width, which badly inflates that row's height instead of
+           just wrapping the text */
+        .items-table { table-layout: fixed; font-size: 7px; }
+        .items-table th, .items-table td {
+            border: 1px solid #999;
+            padding: 3px 4px;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            word-break: break-word;
+        }
         .items-table th { background: #444; color: #fff; text-align: left; }
         .center { text-align: center; }
         img.row-image { max-width: 60px; max-height: 60px; }

@@ -299,7 +299,11 @@ class MeasurementScheduleController extends BaseController
     {
         $this->authorize($schedule);
 
-        $pdf = Pdf::loadView('projects.measurement_schedules.pdf', $this->buildViewModel($schedule))->setPaper('a4', 'portrait');
+        // landscape, not portrait - a template can have 20+ admin-defined
+        // columns, and dompdf badly inflates row height when a table is
+        // forced into a page narrower than its content (see table-layout:
+        // fixed + word-wrap in pdf.blade.php for the other half of this fix)
+        $pdf = Pdf::loadView('projects.measurement_schedules.pdf', $this->buildViewModel($schedule))->setPaper('a4', 'landscape');
 
         $this->audit('projects.measurement_schedules', 'download_pdf', "Schedule '{$schedule->title}' PDF downloaded.", $schedule);
 
