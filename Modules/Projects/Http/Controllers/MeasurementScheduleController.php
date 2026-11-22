@@ -1,0 +1,308 @@
+<?php
+
+namespace Modules\Projects\Http\Controllers;
+
+use App\Http\Controllers\BaseController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Modules\Projects\Models\MeasurementSchedule;
+use Modules\Projects\Models\MeasurementTemplateType;
+use Modules\Projects\Models\Project;
+
+class MeasurementScheduleController extends BaseController
+{
+    public function __construct()
+    {
+        $this->middleware('permission:projects.projects.measurement_schedules.view')->only(['index', 'datatable']);
+        $this->middleware('permission:projects.projects.measurement_schedules.create')->only(['create', 'store']);
+        $this->middleware('permission:projects.projects.measurement_schedules.edit')->only(['edit', 'update', 'newVersion']);
+        $this->middleware('permission:projects.projects.measurement_schedules.issue')->only(['issue']);
+        $this->middleware('permission:projects.projects.measurement_schedules.delete')->only(['destroy']);
+    }
+
+    public function index(Request $request)
+    {
+        return view('projects.measurement_schedules.index', [
+            'presetProjectId' => $request->integer('project_id') ?: null,
+        ]);
+    }
+
+    public function datatable(Request $request)
+    {
+        $visibleIds = visible_project_ids();
+
+        $query = MeasurementSchedule::query()
+            ->where('is_latest', true)
+            ->with(['project:id,project_name', 'component:id,name', 'templateType:id,name'])
+            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
+            ->when($visibleIds !== null, fn ($q) => $q->whereIn('project_id', $visibleIds))
+            ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id));
+
+        $start  = (int) ($request->start ?? 0);
+        $length = (int) ($request->length ?? 10);
+        $draw   = (int) ($request->draw ?? 1);
+
+        $recordsTotal = (clone $query)->count();
+
+        $rows = $query->latest('id')->offset($start)->limit($length)->get();
+
+        $data = $rows->map(fn ($row) => [
+            'id'         => $row->id,
+            'title'      => e($row->title),
+            'project'    => e($row->project->project_name ?? '—'),
+            'component'  => e($row->component->name ?? '—'),
+            'template'   => e($row->templateType->name ?? '—'),
+            'version'    => $row->version,
+            'status'     => $row->status === 'issued'
+                ? '<span class="badge bg-success">ISSUED</span>'
+                : '<span class="badge bg-secondary">DRAFT</span>',
+            'actions'    => '
+                <a href="'.route('admin.measurement_schedules.edit', $row->id).'" class="btn btn-sm btn-outline-primary"><i class="fas fa-edit"></i></a>
+            ',
+        ])->values();
+
+        return response()->json([
+            'draw' => $draw,
+            'recordsTotal' => $recordsTotal,
+            'recordsFiltered' => $recordsTotal,
+            'data' => $data,
+        ]);
+    }
+
+    public function create(Request $request)
+    {
+        $presetProject = null;
+        if ($request->filled('project_id')) {
+            $presetProject = $this->authorizedProjectOrNull((int) $request->project_id);
+        }
+
+        return view('projects.measurement_schedules.create', [
+            'presetProject' => $presetProject,
+            'templateTypes' => MeasurementTemplateType::whereIn('company_id', current_company_ids())->where('is_active', true)->orderBy('name')->get(),
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        $project = $this->authorizedProject((int) $request->input('project_id'));
+        $templateType = $this->authorizedTemplateType((int) $request->input('template_type_id'));
+        $data = $this->validateSchedule($request, $templateType);
+
+        $schedule = DB::transaction(function () use ($data, $project, $templateType) {
+            $schedule = MeasurementSchedule::create([
+                'company_id'            => $project->company_id,
+                'project_id'            => $project->id,
+                'project_component_id'  => $data['project_component_id'] ?? null,
+                'template_type_id'      => $templateType->id,
+                'title'                 => $data['title'],
+                'drawing_no'            => $data['drawing_no'] ?? null,
+                'client_name'           => $data['client_name'] ?? ($project->client->name ?? null),
+                'location'              => $data['location'] ?? ($project->location->name ?? null),
+                'version'               => 1,
+                'is_latest'             => true,
+                'status'                => 'draft',
+                'visit_date'            => $data['visit_date'] ?? null,
+                'prepared_by_name'      => $data['prepared_by_name'] ?? null,
+                'checked_by_name'       => $data['checked_by_name'] ?? null,
+                'approved_by_name'      => $data['approved_by_name'] ?? null,
+                'notes'                 => $data['notes'] ?? $this->defaultNotes(),
+                'created_by'            => auth()->id(),
+                'updated_by'            => auth()->id(),
+            ]);
+
+            $this->saveRows($schedule, $data['rows']);
+
+            return $schedule;
+        });
+
+        $this->audit('projects.measurement_schedules', 'created', "Measurement schedule '{$schedule->title}' created.", $schedule);
+
+        return redirect()->route('admin.measurement_schedules.edit', $schedule->id)->with('success', 'Measurement schedule created.');
+    }
+
+    public function edit(MeasurementSchedule $schedule)
+    {
+        $this->authorizedProject($schedule->project_id);
+        $schedule->load(['rows', 'templateType', 'project:id,project_name', 'component:id,name']);
+
+        return view('projects.measurement_schedules.edit', [
+            'schedule'      => $schedule,
+            'templateTypes' => MeasurementTemplateType::whereIn('company_id', current_company_ids())->where('is_active', true)->orderBy('name')->get(),
+            'rowsPrefill'   => $schedule->rows->map(fn ($r) => $r->values)->values(),
+        ]);
+    }
+
+    public function update(Request $request, MeasurementSchedule $schedule)
+    {
+        $this->authorizedProject($schedule->project_id);
+        abort_unless($schedule->status === 'draft', 422, 'Only a draft schedule can be edited.');
+
+        // the template type (and therefore the column schema) is fixed at
+        // creation - editing only ever touches this same schedule's rows
+        $templateType = $this->authorizedTemplateType($schedule->template_type_id);
+        $data = $this->validateSchedule($request, $templateType);
+
+        DB::transaction(function () use ($data, $schedule) {
+            $schedule->update([
+                'project_component_id'  => $data['project_component_id'] ?? null,
+                'title'                 => $data['title'],
+                'drawing_no'            => $data['drawing_no'] ?? null,
+                'client_name'           => $data['client_name'] ?? null,
+                'location'              => $data['location'] ?? null,
+                'visit_date'            => $data['visit_date'] ?? null,
+                'prepared_by_name'      => $data['prepared_by_name'] ?? null,
+                'checked_by_name'       => $data['checked_by_name'] ?? null,
+                'approved_by_name'      => $data['approved_by_name'] ?? null,
+                'notes'                 => $data['notes'] ?? null,
+                'updated_by'            => auth()->id(),
+            ]);
+
+            $schedule->rows()->delete();
+            $this->saveRows($schedule, $data['rows']);
+        });
+
+        $this->audit('projects.measurement_schedules', 'updated', "Measurement schedule '{$schedule->title}' updated.", $schedule);
+
+        return redirect()->route('admin.measurement_schedules.edit', $schedule->id)->with('success', 'Measurement schedule updated.');
+    }
+
+    /**
+     * Copy-and-bump: flips is_latest off on every existing version of this
+     * schedule, inserts a new row (parent_schedule_id = root, version =
+     * max+1) with the previous version's rows copied forward as an
+     * editable starting point - same pattern as Document's own versioning.
+     */
+    public function newVersion(MeasurementSchedule $schedule)
+    {
+        $this->authorizedProject($schedule->project_id);
+
+        $newSchedule = DB::transaction(function () use ($schedule) {
+            $rootId = $schedule->rootId();
+            $allVersions = MeasurementSchedule::where('id', $rootId)->orWhere('parent_schedule_id', $rootId)->get();
+            $maxVersion = (int) $allVersions->max('version');
+
+            MeasurementSchedule::where('id', $rootId)->orWhere('parent_schedule_id', $rootId)->update(['is_latest' => false]);
+
+            $new = $schedule->replicate(['status', 'is_latest', 'version', 'parent_schedule_id', 'created_at', 'updated_at']);
+            $new->parent_schedule_id = $rootId;
+            $new->version = $maxVersion + 1;
+            $new->is_latest = true;
+            $new->status = 'draft';
+            $new->created_by = auth()->id();
+            $new->updated_by = auth()->id();
+            $new->save();
+
+            foreach ($schedule->rows as $row) {
+                $new->rows()->create(['values' => $row->values, 'sort_order' => $row->sort_order]);
+            }
+
+            return $new;
+        });
+
+        $this->audit('projects.measurement_schedules', 'version_created', "New version (v{$newSchedule->version}) created of '{$newSchedule->title}'.", $newSchedule);
+
+        return response()->json([
+            'message'  => "Version {$newSchedule->version} created.",
+            'redirect' => route('admin.measurement_schedules.edit', $newSchedule->id),
+        ]);
+    }
+
+    public function issue(MeasurementSchedule $schedule)
+    {
+        $this->authorizedProject($schedule->project_id);
+        abort_unless($schedule->status === 'draft', 422, 'Only a draft schedule can be issued.');
+
+        $schedule->update(['status' => 'issued', 'updated_by' => auth()->id()]);
+        $this->audit('projects.measurement_schedules', 'issued', "Measurement schedule '{$schedule->title}' (v{$schedule->version}) issued.", $schedule);
+
+        return response()->json(['message' => 'Schedule issued.']);
+    }
+
+    public function destroy(MeasurementSchedule $schedule)
+    {
+        $this->authorizedProject($schedule->project_id);
+        abort_unless($schedule->status === 'draft', 422, 'Only a draft schedule can be deleted.');
+
+        $this->audit('projects.measurement_schedules', 'deleted', "Measurement schedule '{$schedule->title}' deleted.", $schedule);
+        $schedule->delete();
+
+        return response()->json(['message' => 'Schedule deleted.']);
+    }
+
+    /** ---------------- Helpers ---------------- */
+
+    private function authorizedProject(int $projectId): Project
+    {
+        $visibleIds = visible_project_ids();
+
+        return Project::visibleToCompanies(current_company_ids())
+            ->when($visibleIds !== null, fn ($q) => $q->whereIn('id', $visibleIds))
+            ->findOrFail($projectId);
+    }
+
+    private function authorizedProjectOrNull(int $projectId): ?Project
+    {
+        try {
+            return $this->authorizedProject($projectId);
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    private function authorizedTemplateType(int $id): MeasurementTemplateType
+    {
+        return MeasurementTemplateType::whereIn('company_id', current_company_ids())->findOrFail($id);
+    }
+
+    private function defaultNotes(): string
+    {
+        return implode("\n", [
+            '1. All dimensions are in CENTIMETERS (CM) unless otherwise stated.',
+            '2. Verify all opening sizes on site before fabrication or installation.',
+            '3. Confirm door handing, swing direction, ironmongery set and fire-rating requirements against the architectural drawings and applicable codes.',
+            '4. Do not scale drawings. Report discrepancies to the Architect / Project Consultant before proceeding.',
+        ]);
+    }
+
+    private function validateSchedule(Request $request, MeasurementTemplateType $templateType): array
+    {
+        $rules = [
+            'project_component_id'  => ['nullable', 'integer', 'exists:project_components,id'],
+            'title'                 => ['required', 'string', 'max:255'],
+            'drawing_no'            => ['nullable', 'string', 'max:100'],
+            'client_name'           => ['nullable', 'string', 'max:255'],
+            'location'              => ['nullable', 'string', 'max:255'],
+            'visit_date'            => ['nullable', 'date'],
+            'prepared_by_name'      => ['nullable', 'string', 'max:255'],
+            'checked_by_name'       => ['nullable', 'string', 'max:255'],
+            'approved_by_name'      => ['nullable', 'string', 'max:255'],
+            'notes'                 => ['nullable', 'string'],
+            'rows'                  => ['required', 'array', 'min:1'],
+        ];
+
+        foreach ($templateType->columns as $col) {
+            $colRules = [$col['data_type'] === 'number' ? 'numeric' : 'string'];
+            $colRules[] = !empty($col['is_required']) ? 'required' : 'nullable';
+            $rules["rows.*.values.{$col['key']}"] = $colRules;
+        }
+
+        $v = Validator::make($request->all(), $rules)->validate();
+
+        ksort($v['rows']);
+        $rows = [];
+        foreach (array_values($v['rows']) as $i => $row) {
+            $rows[] = ['values' => $row['values'] ?? [], 'sort_order' => $i];
+        }
+        $v['rows'] = $rows;
+
+        return $v;
+    }
+
+    private function saveRows(MeasurementSchedule $schedule, array $rows): void
+    {
+        foreach ($rows as $row) {
+            $schedule->rows()->create($row);
+        }
+    }
+}

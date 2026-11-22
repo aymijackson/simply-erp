@@ -26,6 +26,7 @@ $models = [
 
     \Modules\Projects\Models\Project::class,
     \Modules\Projects\Models\ProjectRequirement::class,
+    \Modules\Projects\Models\MeasurementSchedule::class,
     \App\Models\Task::class,
 ];
 

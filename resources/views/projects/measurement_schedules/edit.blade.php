@@ -1,0 +1,176 @@
+@extends('layouts.master')
+
+@section('title', 'Edit Measurement Schedule')
+
+@section('content')
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h1 class="h3 text-primary mb-0">{{ $schedule->title }} <small class="text-muted">v{{ $schedule->version }}</small></h1>
+            <p class="text-muted mb-0">Projects / Measurement Schedules &middot; {{ $schedule->project->project_name ?? '' }}</p>
+        </div>
+        <div class="d-flex gap-2">
+            @if($schedule->status === 'draft')
+                @can('projects.projects.measurement_schedules.issue')
+                <button type="button" class="btn btn-outline-success" id="issueBtn"><i class="fas fa-stamp mr-1"></i> Issue</button>
+                @endcan
+            @else
+                <span class="btn btn-success disabled"><i class="fas fa-check mr-1"></i> Issued</span>
+                @can('projects.projects.measurement_schedules.edit')
+                <button type="button" class="btn btn-outline-primary" id="newVersionBtn"><i class="fas fa-code-branch mr-1"></i> New Version</button>
+                @endcan
+            @endif
+            <a href="{{ route('admin.measurement_schedules.index') }}?project_id={{ $schedule->project_id }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left mr-1"></i> Back
+            </a>
+        </div>
+    </div>
+
+    @if ($errors->any())
+        <div class="alert alert-danger shadow-sm">
+            <strong>Please fix the following:</strong>
+            <ul class="mb-0 mt-2">
+                @foreach ($errors->all() as $error) <li>{{ $error }}</li> @endforeach
+            </ul>
+        </div>
+    @endif
+
+    @if($schedule->status !== 'draft')
+        <div class="alert alert-info">This schedule has been issued and is read-only. Use "New Version" to make further changes.</div>
+    @endif
+
+    <fieldset {{ $schedule->status !== 'draft' ? 'disabled' : '' }}>
+    <form method="POST" action="{{ route('admin.measurement_schedules.update', $schedule->id) }}" id="scheduleForm">
+        @csrf
+        @method('PUT')
+
+        <div class="card shadow mb-3">
+            <div class="card-header bg-white"><h6 class="mb-0 text-primary">Schedule Details</h6></div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label mb-1">Project</label>
+                        <input type="text" class="form-control" value="{{ $schedule->project->project_name ?? '' }}" readonly>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label mb-1">Component (optional)</label>
+                        <select class="form-control" id="project_component_id" name="project_component_id" style="width:100%;">
+                            <option value="">-- none --</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">Template</label>
+                        <input type="text" class="form-control" value="{{ $schedule->templateType->name ?? '' }}" readonly>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label mb-1">Title *</label>
+                        <input type="text" name="title" class="form-control" value="{{ $schedule->title }}" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label mb-1">Drawing No.</label>
+                        <input type="text" name="drawing_no" class="form-control" value="{{ $schedule->drawing_no }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">Client</label>
+                        <input type="text" name="client_name" class="form-control" value="{{ $schedule->client_name }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">Location</label>
+                        <input type="text" name="location" class="form-control" value="{{ $schedule->location }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">Visit Date</label>
+                        <input type="date" name="visit_date" class="form-control" value="{{ optional($schedule->visit_date)->format('Y-m-d') }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">Prepared By</label>
+                        <input type="text" name="prepared_by_name" class="form-control" value="{{ $schedule->prepared_by_name }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">Checked By</label>
+                        <input type="text" name="checked_by_name" class="form-control" value="{{ $schedule->checked_by_name }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">Approved By</label>
+                        <input type="text" name="approved_by_name" class="form-control" value="{{ $schedule->approved_by_name }}">
+                    </div>
+
+                    <div class="col-md-12">
+                        <label class="form-label mb-1">General Notes</label>
+                        <textarea name="notes" class="form-control" rows="4">{{ $schedule->notes }}</textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 text-primary">Measurements</h6>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="addRowBtn"><i class="fas fa-plus mr-1"></i> Add Row</button>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover" id="rowsTable">
+                        <thead class="bg-light"><tr><th style="width:30px;"></th><th class="action-col"></th></tr></thead>
+                        <tbody id="rowsBody"></tbody>
+                    </table>
+                </div>
+                @error('rows') <small class="text-danger d-block">{{ $message }}</small> @enderror
+            </div>
+            @if($schedule->status === 'draft')
+            <div class="card-footer bg-white d-flex justify-content-end">
+                <button class="btn btn-primary" type="submit"><i class="fas fa-save mr-1"></i> Save</button>
+            </div>
+            @endif
+        </div>
+    </form>
+    </fieldset>
+</div>
+@endsection
+
+@push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script>
+$.ajaxSetup({ headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')} });
+
+window.MS_COLUMNS = @json($schedule->templateType->columns ?? []);
+window.MS_ROWS_PREFILL = @json($rowsPrefill);
+
+$('#project_component_id').select2({
+    theme: 'bootstrap-5', placeholder: '-- none --', allowClear: true, width: '100%',
+    ajax: {
+        url: "{{ route('admin.project_requirements.lookups.components') }}",
+        dataType: 'json', delay: 250,
+        data: p => ({ q: p.term || '', project_id: {{ $schedule->project_id }} }),
+        processResults: d => (d && d.results ? d : { results: [] })
+    }
+});
+
+@if($schedule->project_component_id)
+(function(){
+    const opt = new Option(@json($schedule->component->name ?? ('Component #'.$schedule->project_component_id)), {{ $schedule->project_component_id }}, true, true);
+    $('#project_component_id').append(opt).trigger('change');
+})();
+@endif
+
+$('#issueBtn').on('click', async function(){
+    const r = await (window.Swal ? Swal.fire({icon:'question', title:'Issue this schedule?', text:'It becomes read-only - use "New Version" for further changes.', showCancelButton:true, confirmButtonText:'Yes, issue'}) : Promise.resolve({isConfirmed: confirm('Issue this schedule?')}));
+    if (!r.isConfirmed) return;
+    $.post("{{ route('admin.measurement_schedules.issue', $schedule->id) }}")
+        .done(() => window.location.reload())
+        .fail(xhr => Swal.fire('Error', xhr?.responseJSON?.message || 'Could not issue.', 'error'));
+});
+
+$('#newVersionBtn').on('click', async function(){
+    const r = await (window.Swal ? Swal.fire({icon:'question', title:'Create a new version?', text:'Starts a new editable copy of this schedule, carrying its rows forward.', showCancelButton:true, confirmButtonText:'Yes, create'}) : Promise.resolve({isConfirmed: confirm('Create a new version?')}));
+    if (!r.isConfirmed) return;
+    $.post("{{ route('admin.measurement_schedules.new_version', $schedule->id) }}")
+        .done(res => { window.location.href = res.redirect || window.location.href; })
+        .fail(xhr => Swal.fire('Error', xhr?.responseJSON?.message || 'Could not create version.', 'error'));
+});
+</script>
+@include('projects.measurement_schedules.partials.row-builder-js')
+@endpush

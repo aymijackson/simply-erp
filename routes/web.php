@@ -179,6 +179,7 @@ use Modules\Projects\Http\Controllers\ProjectMilestoneController;
 use Modules\Projects\Http\Controllers\ProjectRequirementController;
 use Modules\Projects\Http\Controllers\ProjectSiteVisitController;
 use Modules\Projects\Http\Controllers\MeasurementTemplateTypeController;
+use Modules\Projects\Http\Controllers\MeasurementScheduleController;
 use Modules\Projects\Http\Controllers\ProjectProfitabilityDashboardController;
 use Modules\Projects\Http\Controllers\ProjectTaskController;
 use Modules\Projects\Http\Controllers\ProjectTaskAssignmentController;
@@ -3473,6 +3474,18 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::post('/', [MeasurementTemplateTypeController::class, 'store'])->name('store');
         Route::put('/{type}', [MeasurementTemplateTypeController::class, 'update'])->name('update');
         Route::delete('/{type}', [MeasurementTemplateTypeController::class, 'destroy'])->name('destroy');
+    });
+
+    Route::prefix('measurement-schedules')->name('measurement_schedules.')->middleware(['auth'])->group(function () {
+        Route::get('/', [MeasurementScheduleController::class, 'index'])->name('index');
+        Route::get('/datatable', [MeasurementScheduleController::class, 'datatable'])->name('datatable');
+        Route::get('/create', [MeasurementScheduleController::class, 'create'])->name('create');
+        Route::post('/', [MeasurementScheduleController::class, 'store'])->name('store');
+        Route::get('/{schedule}/edit', [MeasurementScheduleController::class, 'edit'])->name('edit');
+        Route::put('/{schedule}', [MeasurementScheduleController::class, 'update'])->name('update');
+        Route::post('/{schedule}/new-version', [MeasurementScheduleController::class, 'newVersion'])->name('new_version');
+        Route::post('/{schedule}/issue', [MeasurementScheduleController::class, 'issue'])->name('issue');
+        Route::delete('/{schedule}', [MeasurementScheduleController::class, 'destroy'])->name('destroy');
     });
 
 

@@ -83,6 +83,9 @@
         @can('projects.projects.site_visits.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabSiteVisits">Site Visits</button></li>
         @endcan
+        @can('projects.projects.measurement_schedules.view')
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabMeasurementSchedules">Measurement Schedules</button></li>
+        @endcan
         @can('projects.projects.invoices.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabInvoices">Invoices</button></li>
         @endcan
@@ -388,6 +391,29 @@
         </div>
         @endcan
 
+        @can('projects.projects.measurement_schedules.view')
+        {{-- Measurement Schedules --}}
+        <div class="tab-pane fade" id="tabMeasurementSchedules">
+            <div class="card shadow-sm">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <strong>Measurement Schedules</strong>
+                    @can('projects.projects.measurement_schedules.create')
+                    <a href="{{ route('admin.measurement_schedules.create') }}?project_id={{ $project->id }}" class="btn btn-sm btn-primary"><i class="fas fa-plus"></i> New Schedule</a>
+                    @endcan
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small">Site measurement schedules (Door Schedule, etc.) for this project - download as PDF or Excel from the schedule's own page.</p>
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-sm" id="measurementSchedulesTable" style="width:100%">
+                            <thead class="bg-light"><tr><th>Title</th><th>Component</th><th>Template</th><th>V</th><th>Status</th><th></th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        @endcan
+
         @can('projects.projects.invoices.view')
         {{-- Invoices --}}
         <div class="tab-pane fade" id="tabInvoices">
@@ -581,6 +607,7 @@ const siteVisitsDtUrl = "{{ route('admin.project_site_visits.datatable') }}";
 const siteVisitsBaseUrl = "{{ url('admin/project-site-visits') }}";
 const vehiclesSelect2Url = "{{ route('admin.vehicles.select2') }}";
 const driversSelect2Url = "{{ route('admin.drivers.select2') }}";
+const measurementSchedulesDtUrl = "{{ route('admin.measurement_schedules.datatable') }}";
 const ganttDataUrl = "{{ route('admin.projects.gantt', $project->id) }}";
 const taskRescheduleBaseUrl = "{{ url('admin/project-tasks') }}";
 const milestoneRescheduleBaseUrl = "{{ url('admin/project-milestones') }}";
@@ -861,7 +888,19 @@ $(function(){
     initComponentsDT();
     initRequirementsDT();
     initSiteVisitsDT();
+    initMeasurementSchedulesDT();
 });
+
+function initMeasurementSchedulesDT(){
+    $('#measurementSchedulesTable').DataTable({
+        processing: true, serverSide: true, responsive: true,
+        ajax: { url: measurementSchedulesDtUrl, data: d => { d.project_id = projectId; } },
+        columns: [
+            {data:'title'}, {data:'component'}, {data:'template'}, {data:'version', className:'text-end'},
+            {data:'status', orderable:false}, {data:'actions', orderable:false, searchable:false},
+        ],
+    });
+}
 
 // ---------------------------------------------------------------------
 // Requirements tab: cumulative design/spec notes with a status lifecycle.
