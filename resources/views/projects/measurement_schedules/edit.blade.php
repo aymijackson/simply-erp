@@ -7,7 +7,7 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h1 class="h3 text-primary mb-0">{{ $schedule->title }} <small class="text-muted">v{{ $schedule->version }}</small></h1>
-            <p class="text-muted mb-0">Projects / Measurement Schedules &middot; {{ $schedule->project->project_name ?? '' }}</p>
+            <p class="text-muted mb-0">Projects / Measurement Schedules &middot; {{ $schedule->project->project_name ?? (($schedule->customer->name ?? '') . ' (no project yet)') }}</p>
         </div>
         <div class="d-flex gap-2">
             <a href="{{ route('admin.measurement_schedules.pdf', $schedule->id) }}" class="btn btn-outline-secondary"><i class="fas fa-file-pdf mr-1"></i> PDF</a>
@@ -22,7 +22,7 @@
                 <button type="button" class="btn btn-outline-primary" id="newVersionBtn"><i class="fas fa-code-branch mr-1"></i> New Version</button>
                 @endcan
             @endif
-            <a href="{{ route('admin.measurement_schedules.index') }}?project_id={{ $schedule->project_id }}" class="btn btn-outline-secondary">
+            <a href="{{ route('admin.measurement_schedules.index') }}?{{ $schedule->project_id ? 'project_id='.$schedule->project_id : 'customer_id='.$schedule->customer_id }}" class="btn btn-outline-secondary">
                 <i class="fas fa-arrow-left mr-1"></i> Back
             </a>
         </div>
@@ -42,7 +42,7 @@
     @endif
 
     <fieldset {{ $schedule->status !== 'draft' ? 'disabled' : '' }}>
-    <form method="POST" action="{{ route('admin.measurement_schedules.update', $schedule->id) }}" id="scheduleForm">
+    <form method="POST" action="{{ route('admin.measurement_schedules.update', $schedule->id) }}" id="scheduleForm" enctype="multipart/form-data" novalidate>
         @csrf
         @method('PUT')
 

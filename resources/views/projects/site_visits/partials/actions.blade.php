@@ -6,7 +6,7 @@
         </button>
         @endcan
         @can('projects.projects.site_visits.post')
-        <button type="button" class="btn btn-outline-success btn-visit-post" data-id="{{ $row->id }}" title="Post (deducts cost into project)">
+        <button type="button" class="btn btn-outline-success btn-visit-post" data-id="{{ $row->id }}" title="{{ $row->project_id ? 'Post (deducts cost into project)' : 'Post (no project yet - cost is just recorded)' }}">
             <i class="fas fa-check-circle"></i> Post
         </button>
         @endcan

@@ -91,6 +91,20 @@
                         <i class="fas fa-diagram-project me-1"></i> Projects
                     </button>
                 </li>
+                @can('projects.projects.site_visits.view')
+                <li class="nav-item">
+                    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCustomerSiteVisits">
+                        <i class="fas fa-route me-1"></i> Site Visits
+                    </button>
+                </li>
+                @endcan
+                @can('projects.projects.measurement_schedules.view')
+                <li class="nav-item">
+                    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCustomerMeasurementSchedules">
+                        <i class="fas fa-ruler-combined me-1"></i> Measurement Schedules
+                    </button>
+                </li>
+                @endcan
                 <li class="nav-item">
                     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabOpportunities">
                         <i class="fas fa-bullseye me-1"></i> Opportunities
@@ -223,6 +237,38 @@
                         </thead>
                     </table>
                 </div>
+
+                @can('projects.projects.site_visits.view')
+                {{-- ── SITE VISITS ───────────────────────────────────────── --}}
+                <div class="tab-pane fade" id="tabCustomerSiteVisits">
+                    <p class="text-muted small">Pre-sales measurement/inspection visits to this customer, before any project exists yet. Once a project is created, log visits there instead - this tab only shows customer-level visits.</p>
+                    <div class="d-flex justify-content-end mb-2">
+                        <button class="btn btn-primary btn-sm" id="btnAddCustomerVisit"><i class="fas fa-plus me-1"></i> Log Visit</button>
+                    </div>
+                    <table id="customerVisitsTable" class="table table-bordered table-sm w-100">
+                        <thead class="table-light">
+                            <tr><th>Date</th><th>Purpose</th><th>Transport</th><th class="text-end">Cost</th><th>Tasks</th><th>Status</th><th></th></tr>
+                        </thead>
+                    </table>
+                </div>
+                @endcan
+
+                @can('projects.projects.measurement_schedules.view')
+                {{-- ── MEASUREMENT SCHEDULES ─────────────────────────────── --}}
+                <div class="tab-pane fade" id="tabCustomerMeasurementSchedules">
+                    <p class="text-muted small">Site measurement schedules (Door Schedule, etc.) for this customer, before any project exists yet.</p>
+                    <div class="d-flex justify-content-end mb-2">
+                        @can('projects.projects.measurement_schedules.create')
+                        <a href="{{ route('admin.measurement_schedules.create') }}?customer_id={{ $customer->id }}" class="btn btn-primary btn-sm"><i class="fas fa-plus me-1"></i> New Schedule</a>
+                        @endcan
+                    </div>
+                    <table id="customerSchedulesTable" class="table table-bordered table-sm w-100">
+                        <thead class="table-light">
+                            <tr><th>Title</th><th>Template</th><th>Version</th><th>Status</th><th></th></tr>
+                        </thead>
+                    </table>
+                </div>
+                @endcan
 
                 {{-- ── OPPORTUNITIES ─────────────────────────────────────── --}}
                 <div class="tab-pane fade" id="tabOpportunities">
@@ -450,6 +496,10 @@
     </div>
 </div>
 
+@can('projects.projects.site_visits.view')
+@include('projects.site_visits.partials.modal')
+@endcan
+
 @endsection
 
 @push('scripts')
@@ -489,6 +539,14 @@ $(function () {
         interactions:  '{{ route('admin.customers.show.interactions.datatable', $customer) }}',
         tickets:       '{{ route('admin.customers.show.support-tickets.datatable', $customer) }}',
 
+        // ── Site Visits / Measurement Schedules (customer-level, no project yet) ──
+        visitsDT:        '{{ route('admin.project_site_visits.datatable') }}',
+        visitsBaseUrl:   '{{ url('admin/project-site-visits') }}',
+        schedulesDT:     '{{ route('admin.measurement_schedules.datatable') }}',
+        usersSelect2:    '{{ route('admin.project_tasks.lookups.users') }}',
+        vehiclesSelect2: '{{ route('admin.vehicles.select2') }}',
+        driversSelect2:  '{{ route('admin.drivers.select2') }}',
+
         // ── Helpers ─────────────────────────────────────────────────────
         statesSearch:  '{{ route('admin.states.search') }}',
     };
@@ -496,6 +554,8 @@ $(function () {
     const contactModal = new bootstrap.Modal(document.getElementById('contactModal'));
     const addressModal = new bootstrap.Modal(document.getElementById('addressModal'));
     const siteModal = new bootstrap.Modal(document.getElementById('siteModal'));
+    const siteVisitModalEl = document.getElementById('siteVisitModal');
+    const siteVisitModal = siteVisitModalEl ? new bootstrap.Modal(siteVisitModalEl) : null;
 
     // ── Helper ─────────────────────────────────────────────────────────────
     function ajaxSave(url, data, successCb) {
@@ -515,7 +575,7 @@ $(function () {
     }
 
     // ── Lazy-init DataTables on tab show ───────────────────────────────────
-    let contactsDT, addressesDT, sitesDT, projectsDT, oppDT, invDT, interDT, ticketDT;
+    let contactsDT, addressesDT, sitesDT, projectsDT, oppDT, invDT, interDT, ticketDT, customerVisitsDT, customerSchedulesDT;
 
     document.getElementById('customerTabs').addEventListener('shown.bs.tab', function (e) {
         const target = e.target.getAttribute('data-bs-target');
@@ -581,6 +641,31 @@ $(function () {
                     { data: 'budget' },
                     { data: 'actual_cost' },
                     { data: 'action', orderable: false, searchable: false },
+                ],
+            });
+        }
+
+        if (target === '#tabCustomerSiteVisits' && !customerVisitsDT) {
+            customerVisitsDT = $('#customerVisitsTable').DataTable({
+                processing: true, serverSide: true,
+                ajax: { url: URLS.visitsDT, dataSrc: 'data', data: d => { d.customer_id = {{ $customer->id }}; } },
+                responsive: true,
+                columns: [
+                    { data: 'visit_date' }, { data: 'purpose' }, { data: 'transport' },
+                    { data: 'cost_amount', className: 'text-end' }, { data: 'tasks', orderable: false },
+                    { data: 'status', orderable: false }, { data: 'actions', orderable: false, searchable: false },
+                ],
+            });
+        }
+
+        if (target === '#tabCustomerMeasurementSchedules' && !customerSchedulesDT) {
+            customerSchedulesDT = $('#customerSchedulesTable').DataTable({
+                processing: true, serverSide: true,
+                ajax: { url: URLS.schedulesDT, dataSrc: 'data', data: d => { d.customer_id = {{ $customer->id }}; } },
+                responsive: true,
+                columns: [
+                    { data: 'title' }, { data: 'template' }, { data: 'version', className: 'text-end' },
+                    { data: 'status', orderable: false }, { data: 'actions', orderable: false, searchable: false },
                 ],
             });
         }
@@ -796,6 +881,100 @@ $(function () {
                     .fail(() => Swal.fire('Error','Could not delete site.','error'));
             });
     });
+
+    // ── CUSTOMER-LEVEL SITE VISITS ──────────────────────────────────────────
+    // Same Site Visit modal/endpoints the Project tab uses, just scoped to
+    // customer_id instead of project_id - for a pre-sales measurement/
+    // inspection visit before any Project exists yet. No Component field
+    // (components only exist under a Project).
+    if (siteVisitModal) {
+        $('#visit_component_wrap').hide();
+
+        $('#visit_assignee_ids').select2({ theme:'bootstrap-5', width:'100%', placeholder:'Who visited?', dropdownParent: siteVisitModalEl,
+            ajax: { url: URLS.usersSelect2, dataType:'json', delay:200, data: p => ({ q: p.term || '' }), processResults: d => d } });
+        $('#visit_vehicle_id').select2({ theme:'bootstrap-5', width:'100%', placeholder:'-- none --', allowClear:true, dropdownParent: siteVisitModalEl,
+            ajax: { url: URLS.vehiclesSelect2, dataType:'json', delay:200, data: p => ({ q: p.term || '' }), processResults: d => d } });
+        $('#visit_driver_id').select2({ theme:'bootstrap-5', width:'100%', placeholder:'-- none --', allowClear:true, dropdownParent: siteVisitModalEl,
+            ajax: { url: URLS.driversSelect2, dataType:'json', delay:200, data: p => ({ q: p.term || '' }), processResults: d => d } });
+
+        function toggleVisitTransportFields(){
+            $('#visit_vehicle_wrap, #visit_driver_wrap').toggle($('#visit_transport_mode').val() === 'company_vehicle');
+        }
+        $('#visit_transport_mode').on('change', toggleVisitTransportFields);
+
+        function resetCustomerVisitModal(){
+            $('#siteVisitForm')[0].reset();
+            $('#visit_id').val('');
+            $('#visit_vehicle_id').val(null).trigger('change');
+            $('#visit_driver_id').val(null).trigger('change');
+            $('#visit_assignee_ids').val(null).trigger('change');
+            $('#visit_transport_mode').val('other');
+            toggleVisitTransportFields();
+        }
+
+        $('#btnAddCustomerVisit').on('click', function(){
+            resetCustomerVisitModal();
+            $('#siteVisitModalTitle').text('Log Site Visit');
+            siteVisitModal.show();
+        });
+
+        $(document).on('click', '#tabCustomerSiteVisits .btn-edit-visit', function(){
+            resetCustomerVisitModal();
+            const v = $(this).data('json');
+            $('#siteVisitModalTitle').text('Edit Site Visit');
+            $('#visit_id').val(v.id);
+            $('#visit_date').val(v.visit_date || '');
+            $('#visit_purpose').val(v.purpose || '');
+            $('#visit_transport_mode').val(v.transport_mode || 'other');
+            $('#visit_distance_km').val(v.distance_km || '');
+            $('#visit_cost_amount').val(v.cost_amount || 0);
+            $('#visit_cost_notes').val(v.cost_notes || '');
+            toggleVisitTransportFields();
+            (v.assignees || []).forEach(a => $('#visit_assignee_ids').append(new Option(a.text, a.id, true, true)));
+            $('#visit_assignee_ids').trigger('change');
+            siteVisitModal.show();
+        });
+
+        $('#saveSiteVisitBtn').on('click', function(){
+            const id = $('#visit_id').val();
+            const method = id ? 'PUT' : 'POST';
+            const url = id ? `${URLS.visitsBaseUrl}/${id}` : URLS.visitsBaseUrl;
+            const payload = $('#siteVisitForm').serializeArray();
+            payload.push({ name:'customer_id', value: {{ $customer->id }} });
+
+            $.ajax({ url, method, data: $.param(payload) })
+                .done(res => { siteVisitModal.hide(); Swal.fire('Success', res.message, 'success'); customerVisitsDT?.ajax.reload(null, false); })
+                .fail(xhr => Swal.fire('Error', xhr?.responseJSON?.message || 'Save failed.', 'error'));
+        });
+
+        $(document).on('click', '#tabCustomerSiteVisits .btn-del-visit', async function(){
+            const id = $(this).data('id');
+            const r = await Swal.fire({ icon:'warning', title:'Delete this site visit?', showCancelButton:true, confirmButtonText:'Yes, delete' });
+            if (!r.isConfirmed) return;
+            $.ajax({ url: `${URLS.visitsBaseUrl}/${id}`, method: 'DELETE' })
+                .done(res => { Swal.fire('Deleted', res.message, 'success'); customerVisitsDT?.ajax.reload(null, false); })
+                .fail(xhr => Swal.fire('Error', xhr?.responseJSON?.message || 'Delete failed.', 'error'));
+        });
+
+        $(document).on('click', '#tabCustomerSiteVisits .btn-visit-post', async function(){
+            const id = $(this).data('id');
+            const r = await Swal.fire({ icon:'question', title:'Post this site visit?', showCancelButton:true, confirmButtonText:'Yes, post' });
+            if (!r.isConfirmed) return;
+            $.ajax({ url: `${URLS.visitsBaseUrl}/${id}/post`, method: 'POST' })
+                .done(res => { Swal.fire('Success', res.message, 'success'); customerVisitsDT?.ajax.reload(null, false); })
+                .fail(xhr => Swal.fire('Error', xhr?.responseJSON?.message || 'Could not post.', 'error'));
+        });
+
+        $(document).on('click', '#tabCustomerSiteVisits .btn-visit-cancel', async function(){
+            const id = $(this).data('id');
+            const r = await Swal.fire({ title:'Cancel this site visit', input:'text', inputLabel:'Reason', showCancelButton:true,
+                inputValidator: v => !v ? 'A reason is required.' : undefined });
+            if (!r.isConfirmed) return;
+            $.ajax({ url: `${URLS.visitsBaseUrl}/${id}/cancel`, method: 'POST', data: { reason: r.value } })
+                .done(res => { Swal.fire('Success', res.message, 'success'); customerVisitsDT?.ajax.reload(null, false); })
+                .fail(xhr => Swal.fire('Error', xhr?.responseJSON?.message || 'Could not cancel.', 'error'));
+        });
+    }
 });
 </script>
 @endpush

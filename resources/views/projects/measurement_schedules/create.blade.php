@@ -23,22 +23,35 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('admin.measurement_schedules.store') }}" id="scheduleForm">
+    <form method="POST" action="{{ route('admin.measurement_schedules.store') }}" id="scheduleForm" enctype="multipart/form-data" novalidate>
         @csrf
 
         <div class="card shadow mb-3">
             <div class="card-header bg-white"><h6 class="mb-0 text-primary">Schedule Details</h6></div>
             <div class="card-body">
                 <div class="row g-3">
-                    <div class="col-md-6">
-                        <label class="form-label mb-1">Project *</label>
-                        <select class="form-control" id="project_id" name="project_id" style="width:100%;" required></select>
+                    <div class="col-md-12">
+                        <div class="btn-group btn-group-sm mb-2" role="group">
+                            <input type="radio" class="btn-check" name="subject_mode" id="subject_mode_project" value="project" {{ $presetCustomer ? '' : 'checked' }}>
+                            <label class="btn btn-outline-primary" for="subject_mode_project">For a Project</label>
+                            <input type="radio" class="btn-check" name="subject_mode" id="subject_mode_customer" value="customer" {{ $presetCustomer ? 'checked' : '' }}>
+                            <label class="btn btn-outline-primary" for="subject_mode_customer">For a Customer (pre-sales visit, no project yet)</label>
+                        </div>
                     </div>
-                    <div class="col-md-6">
+
+                    <div class="col-md-6 subject-project-field">
+                        <label class="form-label mb-1">Project *</label>
+                        <select class="form-control" id="project_id" name="project_id" style="width:100%;"></select>
+                    </div>
+                    <div class="col-md-6 subject-project-field">
                         <label class="form-label mb-1">Component (optional)</label>
                         <select class="form-control" id="project_component_id" name="project_component_id" style="width:100%;">
                             <option value="">-- none --</option>
                         </select>
+                    </div>
+                    <div class="col-md-6 subject-customer-field" style="display:none;">
+                        <label class="form-label mb-1">Customer *</label>
+                        <select class="form-control" id="customer_id" name="customer_id" style="width:100%;"></select>
                     </div>
 
                     <div class="col-md-4">
@@ -144,12 +157,57 @@ $('#project_component_id').select2({
     }
 });
 
+$('#customer_id').select2({
+    theme: 'bootstrap-5', placeholder: 'Search customers...', width: '100%',
+    ajax: {
+        url: "{{ route('admin.customers.select2') }}",
+        dataType: 'json', delay: 250,
+        data: p => ({ q: p.term || '' }),
+        processResults: d => {
+            if (Array.isArray(d)) return { results: d };
+            return (d && d.results ? d : { results: [] });
+        }
+    }
+});
+
 @if($presetProject)
 (function(){
     const opt = new Option(@json($presetProject->project_name), {{ $presetProject->id }}, true, true);
     $('#project_id').append(opt).trigger('change');
 })();
 @endif
+
+@if($presetCustomer)
+(function(){
+    const opt = new Option(@json($presetCustomer->name), {{ $presetCustomer->id }}, true, true);
+    $('#customer_id').append(opt).trigger('change');
+})();
+@endif
+
+function toggleSubjectMode(){
+    const isCustomer = $('#subject_mode_customer').is(':checked');
+    $('.subject-project-field').toggle(!isCustomer);
+    $('.subject-customer-field').toggle(isCustomer);
+    if (isCustomer) {
+        $('#project_id').val(null).trigger('change');
+        $('#project_component_id').val(null).trigger('change');
+    } else {
+        $('#customer_id').val(null).trigger('change');
+    }
+}
+$('input[name="subject_mode"]').on('change', toggleSubjectMode);
+toggleSubjectMode();
+
+$('#scheduleForm').on('submit', function(e){
+    const isCustomer = $('#subject_mode_customer').is(':checked');
+    if (isCustomer && !$('#customer_id').val()) {
+        e.preventDefault();
+        Swal.fire('Pick a customer', 'Select which customer this visit/schedule is for.', 'warning');
+    } else if (!isCustomer && !$('#project_id').val()) {
+        e.preventDefault();
+        Swal.fire('Pick a project', 'Select which project this schedule is for.', 'warning');
+    }
+});
 
 $('#template_type_id').on('change', function(){
     const id = $(this).val();

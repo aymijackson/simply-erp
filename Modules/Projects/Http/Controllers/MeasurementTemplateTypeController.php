@@ -101,7 +101,7 @@ class MeasurementTemplateTypeController extends BaseController
             'columns'                 => ['required', 'array', 'min:1'],
             'columns.*.key'           => ['required', 'string', 'max:60', 'regex:/^[a-z0-9_]+$/'],
             'columns.*.label'         => ['required', 'string', 'max:255'],
-            'columns.*.data_type'     => ['required', 'in:text,number,select'],
+            'columns.*.data_type'     => ['required', 'in:text,number,select,image'],
             'columns.*.unit'          => ['nullable', 'string', 'max:20'],
             'columns.*.options'       => ['nullable', 'string'],
             'columns.*.is_required'   => ['nullable', 'boolean'],

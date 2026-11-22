@@ -15,6 +15,7 @@
         .items-table th, .items-table td { border: 1px solid #999; }
         .items-table th { background: #444; color: #fff; text-align: left; }
         .center { text-align: center; }
+        img.row-image { max-width: 60px; max-height: 60px; }
         .notes-title { font-weight: bold; margin-top: 16px; }
         .notes-list { margin: 4px 0 0 0; padding-left: 18px; }
         .sign-box { width: 30%; display: inline-block; text-align: center; margin-top: 40px; }
@@ -73,7 +74,16 @@
         @forelse($schedule->rows as $row)
             <tr>
                 @foreach($columns as $col)
-                    <td>{{ data_get($row->values, $col['key'], '') }}</td>
+                    <td class="{{ $col['data_type'] === 'image' ? 'center' : '' }}">
+                        @if($col['data_type'] === 'image')
+                            @php $imgPath = data_get($row->values, $col['key']); @endphp
+                            @if($imgPath && \Illuminate\Support\Facades\Storage::disk('uploads')->exists($imgPath))
+                                <img class="row-image" src="data:{{ \Illuminate\Support\Facades\Storage::disk('uploads')->mimeType($imgPath) }};base64,{{ base64_encode(\Illuminate\Support\Facades\Storage::disk('uploads')->get($imgPath)) }}">
+                            @endif
+                        @else
+                            {{ data_get($row->values, $col['key'], '') }}
+                        @endif
+                    </td>
                 @endforeach
             </tr>
         @empty

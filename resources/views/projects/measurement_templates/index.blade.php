@@ -125,6 +125,7 @@ function addColumnRow(col){
                     <option value="text" ${col.data_type === 'text' || !col.data_type ? 'selected' : ''}>Text</option>
                     <option value="number" ${col.data_type === 'number' ? 'selected' : ''}>Number</option>
                     <option value="select" ${col.data_type === 'select' ? 'selected' : ''}>Select</option>
+                    <option value="image" ${col.data_type === 'image' ? 'selected' : ''}>Image</option>
                 </select>
             </td>
             <td><input type="text" class="form-control form-control-sm col-unit" value="${col.unit || ''}" placeholder="mm"></td>

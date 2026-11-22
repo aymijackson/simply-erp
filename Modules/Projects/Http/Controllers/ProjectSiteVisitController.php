@@ -9,6 +9,8 @@ use App\Services\EventNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use Modules\CRM\Models\Customer;
 use Modules\Projects\Models\Project;
 use Modules\Projects\Models\ProjectCost;
 use Modules\Projects\Models\ProjectSiteVisit;
@@ -31,12 +33,21 @@ class ProjectSiteVisitController extends BaseController
     public function datatable(Request $request)
     {
         $visibleIds = visible_project_ids();
+        $companyIds = current_company_ids();
 
         $query = ProjectSiteVisit::query()
             ->with(['component:id,name', 'vehicle:id,registration_no', 'driver:id,first_name,last_name'])
-            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
-            ->when($visibleIds !== null, fn ($q) => $q->whereIn('project_id', $visibleIds))
+            ->where(function ($q) use ($visibleIds, $companyIds) {
+                $q->where(function ($qq) use ($visibleIds) {
+                    $qq->whereNotNull('project_id')
+                        ->whereHas('project', fn ($p) => $p->visibleToCompanies(current_company_ids()))
+                        ->when($visibleIds !== null, fn ($qqq) => $qqq->whereIn('project_id', $visibleIds));
+                })->orWhere(function ($qq) use ($companyIds) {
+                    $qq->whereNull('project_id')->whereIn('company_id', $companyIds);
+                });
+            })
             ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
+            ->when($request->filled('customer_id'), fn ($q) => $q->where('customer_id', $request->customer_id))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status));
 
         $start  = (int) ($request->start ?? 0);
@@ -101,14 +112,16 @@ class ProjectSiteVisitController extends BaseController
     public function store(Request $request)
     {
         $data = $this->validateVisit($request);
-        $project = $this->authorizedProject($data['project_id']);
+        [$project, $customer] = $this->resolveSubject($data);
+        $companyId = $project->company_id ?? $customer->company_id;
         $assigneeIds = array_values(array_unique(array_filter(array_map('intval', $data['assignee_ids'] ?? []))));
 
-        $visit = DB::transaction(function () use ($data, $project, $assigneeIds) {
+        $visit = DB::transaction(function () use ($data, $project, $customer, $companyId, $assigneeIds) {
             $visit = ProjectSiteVisit::create([
-                'company_id'            => $project->company_id,
-                'project_id'            => $project->id,
-                'project_component_id'  => $data['project_component_id'] ?? null,
+                'company_id'            => $companyId,
+                'project_id'            => $project?->id,
+                'customer_id'           => $customer?->id,
+                'project_component_id'  => $project ? ($data['project_component_id'] ?? null) : null,
                 'visit_date'            => $data['visit_date'],
                 'purpose'               => $data['purpose'],
                 'transport_mode'        => $data['transport_mode'],
@@ -123,9 +136,9 @@ class ProjectSiteVisitController extends BaseController
             ]);
 
             $task = Task::create([
-                'company_id'           => $project->company_id,
-                'project_id'           => $project->id,
-                'project_component_id' => $data['project_component_id'] ?? null,
+                'company_id'           => $companyId,
+                'project_id'           => $project?->id,
+                'project_component_id' => $project ? ($data['project_component_id'] ?? null) : null,
                 'taskable_type'        => ProjectSiteVisit::class,
                 'taskable_id'          => $visit->id,
                 'task_code'            => $this->generateTaskCode(),
@@ -151,14 +164,16 @@ class ProjectSiteVisitController extends BaseController
 
     public function update(Request $request, ProjectSiteVisit $visit)
     {
-        $this->authorizedProject($visit->project_id);
+        $this->authorize($visit);
         abort_unless($visit->status === 'draft', 422, 'Only draft site visits can be edited.');
         $data = $this->validateVisit($request, $visit->id);
         $assigneeIds = array_values(array_unique(array_filter(array_map('intval', $data['assignee_ids'] ?? []))));
 
         DB::transaction(function () use ($data, $visit, $assigneeIds) {
+            $componentId = $visit->project_id ? ($data['project_component_id'] ?? null) : null;
+
             $visit->update([
-                'project_component_id'  => $data['project_component_id'] ?? null,
+                'project_component_id'  => $componentId,
                 'visit_date'            => $data['visit_date'],
                 'purpose'               => $data['purpose'],
                 'transport_mode'        => $data['transport_mode'],
@@ -175,7 +190,7 @@ class ProjectSiteVisitController extends BaseController
             $task = $visit->relatedTasks()->oldest('id')->first();
             if ($task) {
                 $task->update([
-                    'project_component_id' => $data['project_component_id'] ?? null,
+                    'project_component_id' => $componentId,
                     'description'          => $data['purpose'],
                     'due_date'             => $data['visit_date'],
                     'updated_by'           => auth()->id(),
@@ -192,7 +207,7 @@ class ProjectSiteVisitController extends BaseController
 
     public function destroy(ProjectSiteVisit $visit)
     {
-        $this->authorizedProject($visit->project_id);
+        $this->authorize($visit);
         abort_unless($visit->status === 'draft', 422, 'Only draft site visits can be deleted.');
 
         $this->audit('projects.site_visits', 'deleted', "Site visit on {$visit->visit_date->format('d-m-Y')} deleted.", $visit);
@@ -203,11 +218,18 @@ class ProjectSiteVisitController extends BaseController
 
     public function post(ProjectSiteVisit $visit)
     {
-        $this->authorizedProject($visit->project_id);
+        $this->authorize($visit);
         abort_unless($visit->status === 'draft', 422, 'Only draft site visits can be posted.');
 
         DB::transaction(function () use ($visit) {
             $visit->update(['status' => 'posted', 'posted_at' => now(), 'updated_by' => auth()->id()]);
+
+            // a customer-only visit (no Project yet) has nowhere to roll its
+            // cost into - it's still recorded on the visit itself, just not
+            // pushed into any actual_cost until a real Project exists
+            if (! $visit->project_id) {
+                return;
+            }
 
             ProjectCost::create([
                 'company_id'            => $visit->company_id,
@@ -239,7 +261,7 @@ class ProjectSiteVisitController extends BaseController
 
     public function cancel(Request $request, ProjectSiteVisit $visit)
     {
-        $this->authorizedProject($visit->project_id);
+        $this->authorize($visit);
         abort_unless($visit->status !== 'cancelled', 422, 'This site visit is already cancelled.');
         $reason = $request->validate(['reason' => ['required', 'string', 'max:500']])['reason'];
 
@@ -278,10 +300,51 @@ class ProjectSiteVisitController extends BaseController
             ->findOrFail($projectId);
     }
 
+    private function authorizedCustomer(int $customerId): Customer
+    {
+        return Customer::whereIn('company_id', current_company_ids())->findOrFail($customerId);
+    }
+
+    /**
+     * A visit is logged against a Project OR a Customer - the latter for a
+     * pre-sales measurement/inspection visit before any Project exists yet.
+     * @return array{0: ?Project, 1: ?Customer}
+     */
+    private function resolveSubject(array $data): array
+    {
+        if (empty($data['project_id']) && empty($data['customer_id'])) {
+            throw ValidationException::withMessages(['project_id' => 'Pick a project or a customer for this visit.']);
+        }
+
+        $project = !empty($data['project_id']) ? $this->authorizedProject((int) $data['project_id']) : null;
+        $customer = !empty($data['customer_id']) ? $this->authorizedCustomer((int) $data['customer_id']) : null;
+
+        return [$project, $customer];
+    }
+
+    /** Authorizes an existing visit via whichever subject it was created against. */
+    private function authorize(ProjectSiteVisit $visit): void
+    {
+        if ($visit->project_id) {
+            $this->authorizedProject($visit->project_id);
+
+            return;
+        }
+
+        if ($visit->customer_id) {
+            $this->authorizedCustomer($visit->customer_id);
+
+            return;
+        }
+
+        abort_unless(in_array((int) $visit->company_id, current_company_ids(), true), 404);
+    }
+
     private function validateVisit(Request $request, ?int $id = null): array
     {
         return Validator::make($request->all(), [
-            'project_id'            => ['required', 'integer', 'exists:projects,id'],
+            'project_id'            => ['nullable', 'integer', 'exists:projects,id'],
+            'customer_id'           => ['nullable', 'integer', 'exists:customers,id'],
             'project_component_id'  => ['nullable', 'integer', 'exists:project_components,id'],
             'visit_date'            => ['required', 'date'],
             'purpose'               => ['required', 'string'],

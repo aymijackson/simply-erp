@@ -16,7 +16,7 @@
                             <input type="date" class="form-control" id="visit_date" name="visit_date" required>
                         </div>
 
-                        <div class="col-md-8">
+                        <div class="col-md-8" id="visit_component_wrap">
                             <label class="text-muted small">Component (optional)</label>
                             <select class="form-control" id="visit_component_id" name="project_component_id" style="width:100%;">
                                 <option value="">-- none --</option>

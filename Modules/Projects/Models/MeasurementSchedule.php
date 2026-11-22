@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Models\User;
 use Modules\Document\Traits\HasDocuments;
+use Modules\CRM\Models\Customer;
 
 class MeasurementSchedule extends Model
 {
@@ -18,6 +19,7 @@ class MeasurementSchedule extends Model
         'company_id',
         'project_id',
         'project_component_id',
+        'customer_id',
         'template_type_id',
         'parent_schedule_id',
         'title',
@@ -45,6 +47,11 @@ class MeasurementSchedule extends Model
     public function project()
     {
         return $this->belongsTo(Project::class, 'project_id');
+    }
+
+    public function customer()
+    {
+        return $this->belongsTo(Customer::class, 'customer_id');
     }
 
     public function component()

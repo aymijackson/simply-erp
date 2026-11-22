@@ -6,8 +6,11 @@ use App\Http\Controllers\BaseController;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\CRM\Models\Customer;
 use Modules\Projects\Exports\MeasurementScheduleExport;
 use Modules\Projects\Models\MeasurementSchedule;
 use Modules\Projects\Models\MeasurementTemplateType;
@@ -27,20 +30,30 @@ class MeasurementScheduleController extends BaseController
     public function index(Request $request)
     {
         return view('projects.measurement_schedules.index', [
-            'presetProjectId' => $request->integer('project_id') ?: null,
+            'presetProjectId'  => $request->integer('project_id') ?: null,
+            'presetCustomerId' => $request->integer('customer_id') ?: null,
         ]);
     }
 
     public function datatable(Request $request)
     {
         $visibleIds = visible_project_ids();
+        $companyIds = current_company_ids();
 
         $query = MeasurementSchedule::query()
             ->where('is_latest', true)
-            ->with(['project:id,project_name', 'component:id,name', 'templateType:id,name'])
-            ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
-            ->when($visibleIds !== null, fn ($q) => $q->whereIn('project_id', $visibleIds))
-            ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id));
+            ->with(['project:id,project_name', 'customer:id,name', 'component:id,name', 'templateType:id,name'])
+            ->where(function ($q) use ($visibleIds, $companyIds) {
+                $q->where(function ($qq) use ($visibleIds) {
+                    $qq->whereNotNull('project_id')
+                        ->whereHas('project', fn ($p) => $p->visibleToCompanies(current_company_ids()))
+                        ->when($visibleIds !== null, fn ($qqq) => $qqq->whereIn('project_id', $visibleIds));
+                })->orWhere(function ($qq) use ($companyIds) {
+                    $qq->whereNull('project_id')->whereIn('company_id', $companyIds);
+                });
+            })
+            ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
+            ->when($request->filled('customer_id'), fn ($q) => $q->where('customer_id', $request->customer_id));
 
         $start  = (int) ($request->start ?? 0);
         $length = (int) ($request->length ?? 10);
@@ -53,7 +66,7 @@ class MeasurementScheduleController extends BaseController
         $data = $rows->map(fn ($row) => [
             'id'         => $row->id,
             'title'      => e($row->title),
-            'project'    => e($row->project->project_name ?? '—'),
+            'project'    => e($row->project->project_name ?? ($row->customer->name ?? '—') . ($row->project_id ? '' : ' (no project yet)')),
             'component'  => e($row->component->name ?? '—'),
             'template'   => e($row->templateType->name ?? '—'),
             'version'    => $row->version,
@@ -82,28 +95,36 @@ class MeasurementScheduleController extends BaseController
             $presetProject = $this->authorizedProjectOrNull((int) $request->project_id);
         }
 
+        $presetCustomer = null;
+        if ($request->filled('customer_id')) {
+            $presetCustomer = $this->authorizedCustomerOrNull((int) $request->customer_id);
+        }
+
         return view('projects.measurement_schedules.create', [
-            'presetProject' => $presetProject,
-            'templateTypes' => MeasurementTemplateType::whereIn('company_id', current_company_ids())->where('is_active', true)->orderBy('name')->get(),
+            'presetProject'  => $presetProject,
+            'presetCustomer' => $presetCustomer,
+            'templateTypes'  => MeasurementTemplateType::whereIn('company_id', current_company_ids())->where('is_active', true)->orderBy('name')->get(),
         ]);
     }
 
     public function store(Request $request)
     {
-        $project = $this->authorizedProject((int) $request->input('project_id'));
+        [$project, $customer] = $this->resolveSubject($request->only(['project_id', 'customer_id']));
+        $companyId = $project->company_id ?? $customer->company_id;
         $templateType = $this->authorizedTemplateType((int) $request->input('template_type_id'));
         $data = $this->validateSchedule($request, $templateType);
 
-        $schedule = DB::transaction(function () use ($data, $project, $templateType) {
+        $schedule = DB::transaction(function () use ($data, $project, $customer, $companyId, $templateType, $request) {
             $schedule = MeasurementSchedule::create([
-                'company_id'            => $project->company_id,
-                'project_id'            => $project->id,
-                'project_component_id'  => $data['project_component_id'] ?? null,
+                'company_id'            => $companyId,
+                'project_id'            => $project?->id,
+                'customer_id'           => $customer?->id,
+                'project_component_id'  => $project ? ($data['project_component_id'] ?? null) : null,
                 'template_type_id'      => $templateType->id,
                 'title'                 => $data['title'],
                 'drawing_no'            => $data['drawing_no'] ?? null,
-                'client_name'           => $data['client_name'] ?? ($project->client->name ?? null),
-                'location'              => $data['location'] ?? ($project->location->name ?? null),
+                'client_name'           => $data['client_name'] ?? ($project?->client->name ?? $customer?->name),
+                'location'              => $data['location'] ?? ($project?->location->name ?? null),
                 'version'               => 1,
                 'is_latest'             => true,
                 'status'                => 'draft',
@@ -116,7 +137,7 @@ class MeasurementScheduleController extends BaseController
                 'updated_by'            => auth()->id(),
             ]);
 
-            $this->saveRows($schedule, $data['rows']);
+            $this->saveRows($schedule, $data['rows'], $templateType, $request);
 
             return $schedule;
         });
@@ -128,29 +149,41 @@ class MeasurementScheduleController extends BaseController
 
     public function edit(MeasurementSchedule $schedule)
     {
-        $this->authorizedProject($schedule->project_id);
-        $schedule->load(['rows', 'templateType', 'project:id,project_name', 'component:id,name']);
+        $this->authorize($schedule);
+        $schedule->load(['rows', 'templateType', 'project:id,project_name', 'customer:id,name', 'component:id,name']);
+
+        $imageKeys = collect($schedule->templateType->columns ?? [])->where('data_type', 'image')->pluck('key');
 
         return view('projects.measurement_schedules.edit', [
             'schedule'      => $schedule,
             'templateTypes' => MeasurementTemplateType::whereIn('company_id', current_company_ids())->where('is_active', true)->orderBy('name')->get(),
-            'rowsPrefill'   => $schedule->rows->map(fn ($r) => $r->values)->values(),
+            'rowsPrefill'   => $schedule->rows->map(function ($r) use ($imageKeys) {
+                $imageUrls = [];
+                foreach ($imageKeys as $key) {
+                    if (!empty($r->values[$key]) && Storage::disk('uploads')->exists($r->values[$key])) {
+                        $imageUrls[$key] = Storage::disk('uploads')->url($r->values[$key]);
+                    }
+                }
+
+                return ['values' => $r->values, 'image_urls' => $imageUrls];
+            })->values(),
         ]);
     }
 
     public function update(Request $request, MeasurementSchedule $schedule)
     {
-        $this->authorizedProject($schedule->project_id);
+        $this->authorize($schedule);
         abort_unless($schedule->status === 'draft', 422, 'Only a draft schedule can be edited.');
 
         // the template type (and therefore the column schema) is fixed at
         // creation - editing only ever touches this same schedule's rows
         $templateType = $this->authorizedTemplateType($schedule->template_type_id);
         $data = $this->validateSchedule($request, $templateType);
+        $componentId = $schedule->project_id ? ($data['project_component_id'] ?? null) : null;
 
-        DB::transaction(function () use ($data, $schedule) {
+        DB::transaction(function () use ($data, $schedule, $templateType, $request, $componentId) {
             $schedule->update([
-                'project_component_id'  => $data['project_component_id'] ?? null,
+                'project_component_id'  => $componentId,
                 'title'                 => $data['title'],
                 'drawing_no'            => $data['drawing_no'] ?? null,
                 'client_name'           => $data['client_name'] ?? null,
@@ -163,8 +196,18 @@ class MeasurementScheduleController extends BaseController
                 'updated_by'            => auth()->id(),
             ]);
 
+            // image files referenced by the old rows that aren't carried
+            // forward (via each row's hidden existing-value path) need
+            // cleaning up, same orphan-handling as SalesQuoteController
+            $oldImagePaths = $this->imagePathsIn($schedule->rows, $templateType);
+
             $schedule->rows()->delete();
-            $this->saveRows($schedule, $data['rows']);
+            $this->saveRows($schedule, $data['rows'], $templateType, $request);
+
+            $newImagePaths = $this->imagePathsIn($schedule->rows()->get(), $templateType);
+            foreach (array_diff($oldImagePaths, $newImagePaths) as $orphaned) {
+                Storage::disk('uploads')->delete($orphaned);
+            }
         });
 
         $this->audit('projects.measurement_schedules', 'updated', "Measurement schedule '{$schedule->title}' updated.", $schedule);
@@ -180,7 +223,7 @@ class MeasurementScheduleController extends BaseController
      */
     public function newVersion(MeasurementSchedule $schedule)
     {
-        $this->authorizedProject($schedule->project_id);
+        $this->authorize($schedule);
 
         $newSchedule = DB::transaction(function () use ($schedule) {
             $rootId = $schedule->rootId();
@@ -215,7 +258,7 @@ class MeasurementScheduleController extends BaseController
 
     public function issue(MeasurementSchedule $schedule)
     {
-        $this->authorizedProject($schedule->project_id);
+        $this->authorize($schedule);
         abort_unless($schedule->status === 'draft', 422, 'Only a draft schedule can be issued.');
 
         $schedule->update(['status' => 'issued', 'updated_by' => auth()->id()]);
@@ -226,7 +269,7 @@ class MeasurementScheduleController extends BaseController
 
     public function destroy(MeasurementSchedule $schedule)
     {
-        $this->authorizedProject($schedule->project_id);
+        $this->authorize($schedule);
         abort_unless($schedule->status === 'draft', 422, 'Only a draft schedule can be deleted.');
 
         $this->audit('projects.measurement_schedules', 'deleted', "Measurement schedule '{$schedule->title}' deleted.", $schedule);
@@ -237,7 +280,7 @@ class MeasurementScheduleController extends BaseController
 
     public function pdf(MeasurementSchedule $schedule)
     {
-        $this->authorizedProject($schedule->project_id);
+        $this->authorize($schedule);
 
         $pdf = Pdf::loadView('projects.measurement_schedules.pdf', $this->buildViewModel($schedule))->setPaper('a4', 'portrait');
 
@@ -248,7 +291,7 @@ class MeasurementScheduleController extends BaseController
 
     public function excel(MeasurementSchedule $schedule)
     {
-        $this->authorizedProject($schedule->project_id);
+        $this->authorize($schedule);
 
         $this->audit('projects.measurement_schedules', 'download_excel', "Schedule '{$schedule->title}' Excel downloaded.", $schedule);
 
@@ -264,7 +307,7 @@ class MeasurementScheduleController extends BaseController
      */
     private function buildViewModel(MeasurementSchedule $schedule): array
     {
-        $schedule->load(['templateType', 'rows', 'project:id,project_name', 'component:id,name']);
+        $schedule->load(['templateType', 'rows', 'project:id,project_name', 'customer:id,name', 'component:id,name']);
 
         return [
             'schedule' => $schedule,
@@ -325,6 +368,15 @@ class MeasurementScheduleController extends BaseController
         ];
 
         foreach ($templateType->columns as $col) {
+            if ($col['data_type'] === 'image') {
+                // the actual upload travels separately as rows.*.image_values.{key}
+                // (validated below) - values.{key} here is just the carried-forward
+                // existing path string, never itself "required" at this layer
+                $rules["rows.*.values.{$col['key']}"] = ['nullable', 'string'];
+                $rules["rows.*.image_values.{$col['key']}"] = ['nullable', 'image', 'max:2048'];
+                continue;
+            }
+
             $colRules = [$col['data_type'] === 'number' ? 'numeric' : 'string'];
             $colRules[] = !empty($col['is_required']) ? 'required' : 'nullable';
             $rules["rows.*.values.{$col['key']}"] = $colRules;
@@ -332,20 +384,130 @@ class MeasurementScheduleController extends BaseController
 
         $v = Validator::make($request->all(), $rules)->validate();
 
+        // a required image column needs EITHER a new upload OR a carried-
+        // forward existing path - can't express that as a single Laravel rule
+        // since the two live in different top-level request fields
+        foreach (array_keys($v['rows'] ?? []) as $i) {
+            foreach ($templateType->columns as $col) {
+                if ($col['data_type'] !== 'image' || empty($col['is_required'])) {
+                    continue;
+                }
+                $hasUpload = $request->hasFile("rows.{$i}.image_values.{$col['key']}");
+                $hasExisting = !empty($v['rows'][$i]['values'][$col['key']] ?? null);
+                if (!$hasUpload && !$hasExisting) {
+                    throw ValidationException::withMessages([
+                        "rows.{$i}.image_values.{$col['key']}" => "Row ".($i + 1).": {$col['label']} is required.",
+                    ]);
+                }
+            }
+        }
+
         ksort($v['rows']);
         $rows = [];
-        foreach (array_values($v['rows']) as $i => $row) {
-            $rows[] = ['values' => $row['values'] ?? [], 'sort_order' => $i];
+        foreach (array_keys($v['rows']) as $originalIndex) {
+            $row = $v['rows'][$originalIndex];
+            $rows[] = ['values' => $row['values'] ?? [], 'original_index' => $originalIndex];
         }
+        foreach ($rows as $i => &$row) {
+            $row['sort_order'] = $i;
+        }
+        unset($row);
         $v['rows'] = $rows;
 
         return $v;
     }
 
-    private function saveRows(MeasurementSchedule $schedule, array $rows): void
+    /**
+     * Persists each row, resolving every image column to a stored file path:
+     * a freshly uploaded file wins, otherwise the row's carried-forward
+     * existing path (already sitting in values.{key} from a hidden field)
+     * is kept as-is - same "re-upload replaces, otherwise keep" rule
+     * SalesQuoteController already uses for its own line images.
+     */
+    private function saveRows(MeasurementSchedule $schedule, array $rows, MeasurementTemplateType $templateType, Request $request): void
     {
+        $imageKeys = collect($templateType->columns)->where('data_type', 'image')->pluck('key');
+
         foreach ($rows as $row) {
-            $schedule->rows()->create($row);
+            $values = $row['values'];
+            $originalIndex = $row['original_index'];
+
+            foreach ($imageKeys as $key) {
+                $fileField = "rows.{$originalIndex}.image_values.{$key}";
+                if ($request->hasFile($fileField)) {
+                    $values[$key] = $request->file($fileField)->store('measurement-schedule-images', 'uploads');
+                }
+                // else: keep whatever existing path was already in values[$key]
+            }
+
+            $schedule->rows()->create(['values' => $values, 'sort_order' => $row['sort_order']]);
         }
+    }
+
+    /** Every stored image-column file path across a set of rows, for orphan cleanup on update(). */
+    private function imagePathsIn($rows, MeasurementTemplateType $templateType): array
+    {
+        $imageKeys = collect($templateType->columns)->where('data_type', 'image')->pluck('key');
+
+        $paths = [];
+        foreach ($rows as $row) {
+            foreach ($imageKeys as $key) {
+                $path = $row->values[$key] ?? null;
+                if ($path) {
+                    $paths[] = $path;
+                }
+            }
+        }
+
+        return $paths;
+    }
+
+    private function authorizedCustomer(int $customerId): Customer
+    {
+        return Customer::whereIn('company_id', current_company_ids())->findOrFail($customerId);
+    }
+
+    private function authorizedCustomerOrNull(int $customerId): ?Customer
+    {
+        try {
+            return $this->authorizedCustomer($customerId);
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * A schedule is built against a Project OR a Customer - the latter for
+     * a pre-sales measurement/inspection visit before any Project exists.
+     * @return array{0: ?Project, 1: ?Customer}
+     */
+    private function resolveSubject(array $data): array
+    {
+        if (empty($data['project_id']) && empty($data['customer_id'])) {
+            throw ValidationException::withMessages(['project_id' => 'Pick a project or a customer for this schedule.']);
+        }
+
+        $project = !empty($data['project_id']) ? $this->authorizedProject((int) $data['project_id']) : null;
+        $customer = !empty($data['customer_id']) ? $this->authorizedCustomer((int) $data['customer_id']) : null;
+
+        return [$project, $customer];
+    }
+
+    /** Authorizes an existing schedule via whichever subject it was created against. */
+    private function authorize(MeasurementSchedule $schedule): void
+    {
+        if ($schedule->project_id) {
+            $this->authorizedProject($schedule->project_id);
+
+            return;
+        }
+
+        if ($schedule->customer_id) {
+            $this->authorizedCustomer($schedule->customer_id);
+
+            return;
+        }
+
+        abort_unless(in_array((int) $schedule->company_id, current_company_ids(), true), 404);
     }
 }

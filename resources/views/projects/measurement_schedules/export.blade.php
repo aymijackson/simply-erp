@@ -33,7 +33,16 @@
 @forelse($schedule->rows as $row)
 <tr>
     @foreach($columns as $col)
-        <td>{{ data_get($row->values, $col['key'], '') }}</td>
+        @if($col['data_type'] === 'image')
+            @php $imgPath = data_get($row->values, $col['key']); @endphp
+            <td>
+                @if($imgPath && \Illuminate\Support\Facades\Storage::disk('uploads')->exists($imgPath))
+                    <img src="data:{{ \Illuminate\Support\Facades\Storage::disk('uploads')->mimeType($imgPath) }};base64,{{ base64_encode(\Illuminate\Support\Facades\Storage::disk('uploads')->get($imgPath)) }}" width="60" height="60">
+                @endif
+            </td>
+        @else
+            <td>{{ data_get($row->values, $col['key'], '') }}</td>
+        @endif
     @endforeach
 </tr>
 @empty

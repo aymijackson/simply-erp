@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\Driver;
 use App\Models\Task;
+use Modules\CRM\Models\Customer;
 
 class ProjectSiteVisit extends Model
 {
@@ -20,6 +21,7 @@ class ProjectSiteVisit extends Model
         'company_id',
         'project_id',
         'project_component_id',
+        'customer_id',
         'visit_date',
         'purpose',
         'transport_mode',
@@ -45,6 +47,11 @@ class ProjectSiteVisit extends Model
     public function project()
     {
         return $this->belongsTo(Project::class, 'project_id');
+    }
+
+    public function customer()
+    {
+        return $this->belongsTo(Customer::class, 'customer_id');
     }
 
     public function component()

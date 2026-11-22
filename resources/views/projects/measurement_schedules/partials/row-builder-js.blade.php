@@ -12,9 +12,28 @@ function renderColumnsHeader(){
     });
 }
 
-function fieldForColumn(col, value){
+// Image columns need two inputs: a hidden one carrying the existing stored
+// path forward (name="rows[idx][values][key]", so it round-trips when no
+// new file is chosen) and a file input on a SEPARATE top-level field
+// (name="rows[idx][image_values][key]") the controller checks for an
+// upload - "re-upload replaces, otherwise keep", same rule SalesQuote's
+// own line images already use.
+function fieldForColumn(col, value, imageUrl){
     value = value === undefined || value === null ? '' : value;
     const name = `__NAME__[values][${col.key}]`;
+
+    if (col.data_type === 'image') {
+        const imageName = `__NAME__[image_values][${col.key}]`;
+        const previewSrc = imageUrl || '';
+        return `
+            <div class="dyn-image-field">
+                <input type="hidden" class="dyn-field" data-name-tpl="${name}" value="${$('<div>').text(value).html()}">
+                <img class="dyn-image-preview border rounded mb-1 ${previewSrc ? '' : 'd-none'}" src="${previewSrc}" style="max-width:70px; max-height:70px; display:block; object-fit:cover;">
+                <input type="file" accept="image/*" class="form-control form-control-sm dyn-field-image" data-name-tpl="${imageName}">
+            </div>
+        `;
+    }
+
     if (col.data_type === 'select') {
         const opts = (col.options || []).map(o => `<option value="${$('<div>').text(o).html()}" ${o === value ? 'selected' : ''}>${$('<div>').text(o).html()}</option>`).join('');
         return `<select class="form-control form-control-sm dyn-field" data-name-tpl="${name}">
@@ -26,13 +45,15 @@ function fieldForColumn(col, value){
     return `<input type="${type}" ${step} class="form-control form-control-sm dyn-field" data-name-tpl="${name}" value="${$('<div>').text(value).html()}">`;
 }
 
-function addRow(prefillValues){
-    prefillValues = prefillValues || {};
+function addRow(prefill){
+    prefill = prefill || {};
+    const values = prefill.values || prefill || {};
+    const imageUrls = prefill.image_urls || {};
     const idx = rowIndex++;
 
     let cells = `<td class="text-center" style="cursor:grab;"><i class="fas fa-grip-vertical text-muted row-drag-handle"></i></td>`;
     currentColumns.forEach(col => {
-        cells += `<td>${fieldForColumn(col, prefillValues[col.key])}</td>`;
+        cells += `<td>${fieldForColumn(col, values[col.key], imageUrls[col.key])}</td>`;
     });
     cells += `<td class="text-center action-col"><button type="button" class="btn btn-sm btn-outline-danger removeRowBtn"><i class="fas fa-trash"></i></button></td>`;
 
@@ -45,7 +66,7 @@ function reindexRows(){
     $('#rowsBody > tr').each(function(){
         const newIdx = i++;
         $(this).attr('data-row', newIdx);
-        $(this).find('.dyn-field').each(function(){
+        $(this).find('.dyn-field, .dyn-field-image').each(function(){
             const tpl = $(this).data('name-tpl');
             $(this).attr('name', tpl.replace('__NAME__', `rows[${newIdx}]`));
         });
@@ -56,6 +77,16 @@ function reindexRows(){
 $(document).on('click', '.removeRowBtn', function(){
     $(this).closest('tr').remove();
     reindexRows();
+});
+
+// Live thumbnail preview as soon as a file is chosen, before it's uploaded
+$(document).on('change', '.dyn-field-image', function(){
+    const file = this.files && this.files[0];
+    if (!file) return;
+    const $preview = $(this).closest('.dyn-image-field').find('.dyn-image-preview');
+    const reader = new FileReader();
+    reader.onload = e => $preview.attr('src', e.target.result).removeClass('d-none');
+    reader.readAsDataURL(file);
 });
 
 $('#addRowBtn').on('click', () => addRow());

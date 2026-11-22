@@ -10,7 +10,7 @@
             <div class="text-muted">Site measurement schedules (Door Schedule, etc.) built from a Measurement Template.</div>
         </div>
         @can('projects.projects.measurement_schedules.create')
-        <a href="{{ route('admin.measurement_schedules.create') }}{{ $presetProjectId ? '?project_id='.$presetProjectId : '' }}" class="btn btn-primary">
+        <a href="{{ route('admin.measurement_schedules.create') }}{{ $presetProjectId ? '?project_id='.$presetProjectId : ($presetCustomerId ? '?customer_id='.$presetCustomerId : '') }}" class="btn btn-primary">
             <i class="fas fa-plus me-1"></i> New Schedule
         </a>
         @endcan
@@ -40,7 +40,7 @@ $(function () {
         processing: true,
         ajax: {
             url: '{{ route("admin.measurement_schedules.datatable") }}',
-            data: d => { d.project_id = {{ $presetProjectId ?? 'null' }}; }
+            data: d => { d.project_id = {{ $presetProjectId ?? 'null' }}; d.customer_id = {{ $presetCustomerId ?? 'null' }}; }
         },
         columns: [
             { data: 'title' },
