@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\User;
 // use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Modules\Projects\database\seeders\MeasurementTemplateTypesSeeder;
 
 class DatabaseSeeder extends Seeder
 {
@@ -15,6 +16,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call(RolesAndPermissionsSeeder::class);
         $this->call(SettingsSeeder::class);
+        $this->call(MeasurementTemplateTypesSeeder::class);
 
         $admin = User::firstOrCreate(
             ['email' => 'aymi247@gmail.com'],
