@@ -1413,6 +1413,12 @@
                 <span>Project Milestones</span>
             </a>
             @endcan
+            @can('projects.projects.measurement_schedules.view')
+            <a class="collapse-item" href="{{ route('admin.measurement_schedules.index') }}">
+                <i class="fas fa-ruler-combined"></i>
+                <span>Measurement Schedules</span>
+            </a>
+            @endcan
             @can('projects.measurement_templates.manage')
             <a class="collapse-item" href="{{ route('admin.measurement_templates.index') }}">
                 <i class="fas fa-ruler-combined"></i>
