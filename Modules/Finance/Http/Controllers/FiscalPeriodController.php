@@ -66,11 +66,12 @@ class FiscalPeriodController extends Controller
 
             abort_unless($period, 404);
 
-            // Optional safety: prevent closing if there are unposted journals in this period
+            // Prevent closing while journals in this period are still drafts
+            // (voided entries are final and don't block the close).
             $hasDrafts = DB::table('finance_journal_entries')
                 ->whereIn('company_id', current_company_ids())
                 ->whereBetween('entry_date', [$period->start_date, $period->end_date])
-                ->where('status', '!=', 'posted')
+                ->where('status', 'draft')
                 ->exists();
 
             if ($hasDrafts) {

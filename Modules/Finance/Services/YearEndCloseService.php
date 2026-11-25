@@ -76,7 +76,7 @@ class YearEndCloseService
             $hasDrafts = DB::table('finance_journal_entries')
                 ->where('company_id', $companyId)
                 ->whereBetween('entry_date', [$from, $to])
-                ->where('status', '!=', 'posted')
+                ->where('status', 'draft')
                 ->exists();
 
             if ($hasDrafts) {

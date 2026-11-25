@@ -69,6 +69,9 @@ class JournalPostingService
             if ($orig->status !== 'posted') {
                 throw new \RuntimeException('Only posted journals can be reversed.');
             }
+            if (!empty($orig->reversed_at)) {
+                throw new \RuntimeException('This journal has already been reversed.');
+            }
 
             $origLines = DB::table('finance_journal_entry_lines')
                 ->where('journal_entry_id', $journalEntryId)
@@ -108,12 +111,12 @@ class JournalPostingService
                 'posted_at'  => now(),
             ], $revLines);
 
-            // mark original as reversed
+            // Mark the original as reversed. It stays "posted" so it and its
+            // reversal both count in the ledger and net to zero.
             DB::table('finance_journal_entries')
                 ->where('company_id', $companyId)
                 ->where('id', $orig->id)
                 ->update([
-                    'status' => 'reversed',
                     'reversed_at' => now(),
                     'reversed_by' => $meta['posted_by'] ?? null,
                     'updated_at' => now(),

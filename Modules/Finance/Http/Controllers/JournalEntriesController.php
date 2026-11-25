@@ -60,7 +60,13 @@ class JournalEntriesController extends BaseController
             ]);
     
         if ($request->filled('status')) {
-            $q->where('je.status', $request->status);
+            // A reversed entry stays "posted" (so it still counts, netting to
+            // zero with its reversal) and is told apart by reversed_at.
+            match ($request->status) {
+                'reversed' => $q->where('je.status', 'posted')->whereNotNull('je.reversed_at'),
+                'posted' => $q->where('je.status', 'posted')->whereNull('je.reversed_at'),
+                default => $q->where('je.status', $request->status),
+            };
         }
     
         if ($request->filled('date_from')) {
@@ -121,6 +127,7 @@ class JournalEntriesController extends BaseController
     
             $dr = (float) ($tot->dr ?? 0);
             $cr = (float) ($tot->cr ?? 0);
+            $status = $this->displayStatus($r);
     
             $postedByLabel = null;
             if ($canAudit && $r->posted_by) {
@@ -144,7 +151,7 @@ class JournalEntriesController extends BaseController
                 'entry_date'    => $r->entry_date,
                 'reference'     => $r->reference,
                 'memo'          => $r->memo,
-                'status'        => $r->status,
+                'status'        => $status,
                 'source_type'   => $r->source_type,
                 'source_id'     => $r->source_id,
                 'reversal_of_id'=> $r->reversal_of_id,
@@ -160,7 +167,7 @@ class JournalEntriesController extends BaseController
                 'entry_date' => e(optional($r->entry_date)->format ? $r->entry_date->format('Y-m-d') : (string) $r->entry_date),
                 'reference' => e($r->reference ?? ''),
                 'total' => number_format($dr, 2),
-                'status' => $this->badge($r->status),
+                'status' => $this->badge($status),
                 'audit' => $canAudit ? $this->renderAuditCell($r) : '',
                 'actions' => view('finance.journal_entries.partials.actions', ['json' => $json])->render(),
             ];
@@ -184,6 +191,7 @@ class JournalEntriesController extends BaseController
         if(!$entry){
             return response()->json(['error'=>'Entry not found'],404);
         }
+        $entry->status = $this->displayStatus($entry);
     
         $lines = DB::table('finance_journal_entry_lines as l')
             ->join('finance_accounts as a','a.id','=','l.account_id')
@@ -351,6 +359,9 @@ class JournalEntriesController extends BaseController
         if ($entry->status !== 'posted') {
             return response()->json(['message'=>'Only posted entries can be reversed.'], 422);
         }
+        if ($entry->reversed_at) {
+            return response()->json(['message'=>'This entry has already been reversed.'], 422);
+        }
 
         return DB::transaction(function() use ($entry){
             $companyId = $entry->company_id;
@@ -391,8 +402,9 @@ class JournalEntriesController extends BaseController
 
             FinanceJournalEntryLine::insert($lines);
 
+            // The original stays posted: it and its reversal both count in the
+            // ledger and net to zero. reversed_at marks it as reversed.
             $entry->update([
-                'status' => 'reversed',
                 'reversed_at' => now(),
                 'reversed_by' => auth()->id(),
             ]);
@@ -409,6 +421,9 @@ class JournalEntriesController extends BaseController
 
         if (!in_array($entry->status, ['draft','posted'], true)) {
             return response()->json(['message'=>'Only draft/posted entries can be voided.'], 422);
+        }
+        if ($entry->reversed_at || $entry->reversal_of_id) {
+            return response()->json(['message'=>'Reversed entries and reversals cannot be voided — the pair must stay together in the ledger.'], 422);
         }
 
         return DB::transaction(function() use ($entry){
@@ -560,6 +575,14 @@ class JournalEntriesController extends BaseController
                 'updated_at' => now(),
             ];
         })->toArray();
+    }
+
+    /** "reversed" for a posted entry that has a reversal against it. */
+    private function displayStatus(object $entry): string
+    {
+        $status = $entry->status ?: 'draft';
+
+        return $status === 'posted' && !empty($entry->reversed_at) ? 'reversed' : $status;
     }
 
     private function badge(?string $status): string
