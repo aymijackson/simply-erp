@@ -176,6 +176,7 @@ use Modules\Projects\Http\Controllers\ProjectCostController;
 
 use Modules\Projects\Http\Controllers\ProjectInvoiceController;
 use Modules\Projects\Http\Controllers\ProjectMilestoneController;
+use Modules\Projects\Http\Controllers\ProjectPlanController;
 use Modules\Projects\Http\Controllers\ProjectRequirementController;
 use Modules\Projects\Http\Controllers\ProjectSiteVisitController;
 use Modules\Projects\Http\Controllers\MeasurementTemplateTypeController;
@@ -3441,6 +3442,21 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
 
         Route::get('/lookups/projects', [ProjectMilestoneController::class, 'lookupProjects'])->name('project_milestones.lookups.projects');
         Route::get('/lookups/owners', [ProjectMilestoneController::class, 'lookupOwners'])->name('project_milestones.lookups.owners');
+    });
+
+    Route::prefix('project-plans')->middleware(['auth'])->group(function () {
+        Route::get('/datatable', [ProjectPlanController::class, 'datatable'])->name('project_plans.datatable');
+        Route::get('/create', [ProjectPlanController::class, 'create'])->name('project_plans.create');
+        Route::post('/', [ProjectPlanController::class, 'store'])->name('project_plans.store');
+        Route::get('/{plan}/edit', [ProjectPlanController::class, 'edit'])->name('project_plans.edit');
+        Route::put('/{plan}', [ProjectPlanController::class, 'update'])->name('project_plans.update');
+        Route::get('/{plan}', [ProjectPlanController::class, 'show'])->name('project_plans.show');
+        Route::delete('/{plan}', [ProjectPlanController::class, 'destroy'])->name('project_plans.destroy');
+
+        Route::post('/{plan}/approve', [ProjectPlanController::class, 'approve'])->name('project_plans.approve');
+        Route::post('/{plan}/reopen', [ProjectPlanController::class, 'reopen'])->name('project_plans.reopen');
+        Route::post('/{plan}/cancel', [ProjectPlanController::class, 'cancel'])->name('project_plans.cancel');
+        Route::post('/{plan}/convert', [ProjectPlanController::class, 'convert'])->name('project_plans.convert');
     });
 
     Route::prefix('project-requirements')->middleware(['auth'])->group(function () {
