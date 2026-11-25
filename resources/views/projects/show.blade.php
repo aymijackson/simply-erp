@@ -64,6 +64,9 @@
         @can('projects.components.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabComponents">Components</button></li>
         @endcan
+        @can('projects.projects.plans.view')
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabPlanning">Planning</button></li>
+        @endcan
         @can('projects.tasks.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabTasks">Tasks</button></li>
         <li class="nav-item"><button class="nav-link" id="tabTimelineBtn" data-bs-toggle="tab" data-bs-target="#tabTimeline">Timeline</button></li>
@@ -136,6 +139,29 @@
                                     <th class="text-end">Est. Cost</th><th class="text-end">Actual Cost</th><th>Status</th><th></th>
                                 </tr>
                             </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        @endcan
+
+        @can('projects.projects.plans.view')
+        {{-- Planning --}}
+        <div class="tab-pane fade" id="tabPlanning">
+            <div class="card shadow-sm">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <strong>Planning</strong>
+                    @can('projects.projects.plans.create')
+                    <a href="{{ route('admin.project_plans.create') }}?project_id={{ $project->id }}" class="btn btn-sm btn-primary"><i class="fas fa-plus"></i> New Plan</a>
+                    @endcan
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small">A pre-execution work breakdown structure: sketch out phases/tasks with rough estimated hours/cost and planned dates, get it approved, then convert it into real Tasks and Milestones.</p>
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-sm" id="projectPlansTable" style="width:100%">
+                            <thead class="bg-light"><tr><th>Title</th><th>V</th><th>Rows</th><th>Est. Cost</th><th>Status</th><th></th></tr></thead>
                             <tbody></tbody>
                         </table>
                     </div>
@@ -608,6 +634,7 @@ const siteVisitsBaseUrl = "{{ url('admin/project-site-visits') }}";
 const vehiclesSelect2Url = "{{ route('admin.vehicles.select2') }}";
 const driversSelect2Url = "{{ route('admin.drivers.select2') }}";
 const measurementSchedulesDtUrl = "{{ route('admin.measurement_schedules.datatable') }}";
+const projectPlansDtUrl = "{{ route('admin.project_plans.datatable') }}";
 const ganttDataUrl = "{{ route('admin.projects.gantt', $project->id) }}";
 const taskRescheduleBaseUrl = "{{ url('admin/project-tasks') }}";
 const milestoneRescheduleBaseUrl = "{{ url('admin/project-milestones') }}";
@@ -889,6 +916,7 @@ $(function(){
     initRequirementsDT();
     initSiteVisitsDT();
     initMeasurementSchedulesDT();
+    initProjectPlansDT();
 });
 
 function initMeasurementSchedulesDT(){
@@ -897,6 +925,19 @@ function initMeasurementSchedulesDT(){
         ajax: { url: measurementSchedulesDtUrl, data: d => { d.project_id = projectId; } },
         columns: [
             {data:'title'}, {data:'component'}, {data:'template'}, {data:'version', className:'text-end'},
+            {data:'status', orderable:false}, {data:'actions', orderable:false, searchable:false},
+        ],
+    });
+}
+
+function initProjectPlansDT(){
+    if (!$('#projectPlansTable').length) return;
+    $('#projectPlansTable').DataTable({
+        processing: true, serverSide: true, responsive: true,
+        ajax: { url: projectPlansDtUrl, data: d => { d.project_id = projectId; } },
+        columns: [
+            {data:'title'}, {data:'version', className:'text-end'}, {data:'items_count', className:'text-end'},
+            {data:'estimated_cost', className:'text-end'},
             {data:'status', orderable:false}, {data:'actions', orderable:false, searchable:false},
         ],
     });
