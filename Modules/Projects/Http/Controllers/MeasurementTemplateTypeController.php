@@ -55,6 +55,7 @@ class MeasurementTemplateTypeController extends BaseController
             'name'        => $data['name'],
             'description' => $data['description'] ?? null,
             'columns'     => $data['columns'],
+            'default_uom' => $data['default_uom'] ?? null,
             'is_active'   => $data['is_active'] ?? true,
             'created_by'  => auth()->id(),
             'updated_by'  => auth()->id(),
@@ -74,6 +75,7 @@ class MeasurementTemplateTypeController extends BaseController
             'name'        => $data['name'],
             'description' => $data['description'] ?? null,
             'columns'     => $data['columns'],
+            'default_uom' => $data['default_uom'] ?? null,
             'is_active'   => $data['is_active'] ?? true,
             'updated_by'  => auth()->id(),
         ]);
@@ -99,6 +101,7 @@ class MeasurementTemplateTypeController extends BaseController
         $v = Validator::make($request->all(), [
             'name'                    => ['required', 'string', 'max:255'],
             'description'             => ['nullable', 'string'],
+            'default_uom'             => ['nullable', 'string', 'max:20'],
             'is_active'               => ['nullable', 'boolean'],
             'columns'                 => ['required', 'array', 'min:1'],
             'columns.*.key'           => ['required', 'string', 'max:60', 'regex:/^[a-z0-9_]+$/'],
@@ -107,6 +110,7 @@ class MeasurementTemplateTypeController extends BaseController
             'columns.*.unit'          => ['nullable', 'string', 'max:20'],
             'columns.*.options'       => ['nullable', 'string'],
             'columns.*.is_required'   => ['nullable', 'boolean'],
+            'columns.*.is_qty_source' => ['nullable', 'boolean'],
         ])->validate();
 
         $keys = array_column($v['columns'], 'key');
@@ -116,24 +120,33 @@ class MeasurementTemplateTypeController extends BaseController
             ]);
         }
 
+        $qtySourceCount = count(array_filter($v['columns'], fn ($c) => !empty($c['is_qty_source']) && $c['data_type'] === 'number'));
+        if ($qtySourceCount > 1) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'columns' => 'Only one column can be marked as the quantity source.',
+            ]);
+        }
+
         $columns = [];
         foreach (array_values($v['columns']) as $i => $c) {
             $columns[] = [
-                'key'         => $c['key'],
-                'label'       => $c['label'],
-                'data_type'   => $c['data_type'],
-                'unit'        => $c['unit'] ?? null,
-                'options'     => $c['data_type'] === 'select' && !empty($c['options'])
+                'key'           => $c['key'],
+                'label'         => $c['label'],
+                'data_type'     => $c['data_type'],
+                'unit'          => $c['unit'] ?? null,
+                'options'       => $c['data_type'] === 'select' && !empty($c['options'])
                     ? array_values(array_filter(array_map('trim', explode(',', $c['options']))))
                     : null,
-                'is_required' => !empty($c['is_required']),
-                'sort_order'  => $i,
+                'is_required'   => !empty($c['is_required']),
+                'is_qty_source' => $c['data_type'] === 'number' && !empty($c['is_qty_source']),
+                'sort_order'    => $i,
             ];
         }
 
         return [
             'name'        => $v['name'],
             'description' => $v['description'] ?? null,
+            'default_uom' => $v['default_uom'] ?? null,
             'is_active'   => $v['is_active'] ?? true,
             'columns'     => $columns,
         ];

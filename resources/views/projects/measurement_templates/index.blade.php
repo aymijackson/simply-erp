@@ -55,6 +55,11 @@
                             <label class="text-muted small">Description</label>
                             <input type="text" class="form-control" id="tt_description">
                         </div>
+                        <div class="col-md-6">
+                            <label class="text-muted small">Default Unit of Measure</label>
+                            <input type="text" class="form-control" id="tt_default_uom" placeholder="e.g. Nos, Sqm, Lm">
+                            <small class="text-muted">Used as the line unit when converting a schedule built from this template into a BoQ/Sales Quote.</small>
+                        </div>
                         <div class="col-md-12">
                             <div class="form-check form-switch">
                                 <input type="checkbox" class="form-check-input" id="tt_is_active" checked>
@@ -82,6 +87,7 @@
                                     <th>Unit</th>
                                     <th>Options (comma-separated, for Select)</th>
                                     <th class="text-center">Required</th>
+                                    <th class="text-center">Qty Source</th>
                                     <th></th>
                                 </tr>
                             </thead>
@@ -132,6 +138,7 @@ function addColumnRow(col){
             <td><input type="text" class="form-control form-control-sm col-unit" value="${col.unit || ''}" placeholder="mm"></td>
             <td><input type="text" class="form-control form-control-sm col-options" value="${(col.options || []).join(', ')}" placeholder="Option A, Option B"></td>
             <td class="text-center"><input type="checkbox" class="col-required" ${col.is_required ? 'checked' : ''}></td>
+            <td class="text-center"><input type="radio" name="qty_source_radio" class="col-qty-source" ${col.data_type !== 'number' ? 'disabled' : ''} ${col.is_qty_source ? 'checked' : ''} title="Which column's value becomes the line quantity when converting to a BoQ/Sales Quote (only one, number columns only)"></td>
             <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger removeColumnBtn"><i class="fas fa-trash"></i></button></td>
         </tr>
     `;
@@ -140,10 +147,16 @@ function addColumnRow(col){
 
 $(document).on('click', '.removeColumnBtn', function(){ $(this).closest('tr').remove(); });
 $('#addColumnBtn').on('click', () => addColumnRow());
+$(document).on('change', '.col-type', function(){
+    const $qty = $(this).closest('tr').find('.col-qty-source');
+    if ($(this).val() !== 'number') { $qty.prop('checked', false).prop('disabled', true); }
+    else { $qty.prop('disabled', false); }
+});
 
 function resetTemplateTypeModal(){
     $('#templateTypeForm')[0].reset();
     $('#tt_id').val('');
+    $('#tt_default_uom').val('');
     $('#columnsBody').empty();
     $('#ttColumnsWarning').addClass('d-none');
     colIndex = 0;
@@ -161,6 +174,7 @@ function collectColumns(){
             unit: $row.find('.col-unit').val().trim(),
             options: $row.find('.col-options').val().trim(),
             is_required: $row.find('.col-required').is(':checked') ? 1 : 0,
+            is_qty_source: $row.find('.col-qty-source').is(':checked') ? 1 : 0,
         });
     });
     return cols;
@@ -198,6 +212,7 @@ $(document).ready(function(){
         $('#tt_id').val(t.id);
         $('#tt_name').val(t.name);
         $('#tt_description').val(t.description || '');
+        $('#tt_default_uom').val(t.default_uom || '');
         $('#tt_is_active').prop('checked', !!t.is_active);
         $('#ttColumnsWarning').toggleClass('d-none', !(t.schedules_count > 0));
         (t.columns || []).forEach(c => addColumnRow(c));
@@ -215,6 +230,7 @@ $(document).ready(function(){
             data: {
                 name: $('#tt_name').val(),
                 description: $('#tt_description').val(),
+                default_uom: $('#tt_default_uom').val(),
                 is_active: $('#tt_is_active').is(':checked') ? 1 : 0,
                 columns: collectColumns(),
             }
