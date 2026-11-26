@@ -331,7 +331,9 @@
       'sales.price_lists.view',
       'sales.quote_catalog.view',
       'sales.quote_templates.view',
+      'sales.computation_templates.manage',
       'sales.boqs.view',
+      'sales.computations.view',
       'sales.settings.view',
       'sales.pricing_rules.view',
       'sales.quotes.view',
@@ -366,9 +368,19 @@
                     <i class="fas fa-copy me-1"></i><span>Quote Templates</span>
                 </a>
             @endcan
+            @can('sales.computation_templates.manage')
+                <a class="collapse-item" href="{{ route('admin.sales.computation_templates.index') }}">
+                    <i class="fas fa-sliders-h me-1"></i><span>Computation Templates</span>
+                </a>
+            @endcan
             @can('sales.boqs.view')
                 <a class="collapse-item" href="{{ route('admin.sales.boqs.index') }}">
                     <i class="fas fa-ruler-combined me-1"></i><span>Bills of Quantities</span>
+                </a>
+            @endcan
+            @can('sales.computations.view')
+                <a class="collapse-item" href="{{ route('admin.sales.computations.index') }}">
+                    <i class="fas fa-calculator me-1"></i><span>Computations</span>
                 </a>
             @endcan
             @can('sales.settings.view')
