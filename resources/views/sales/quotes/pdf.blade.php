@@ -73,7 +73,12 @@
         @foreach($ungroupedLines as $line)
             <tr>
                 <td class="center">{{ $sn++ }}</td>
-                <td>{{ strtoupper($line->display_description) }}</td>
+                <td>
+                    {{ strtoupper($line->display_description) }}
+                    @if($line->cost_breakdown_visible && $line->cost_breakdown)
+                        <div style="font-size:9px; color:#666; font-style:italic;">{{ collect($line->cost_breakdown)->map(fn ($b) => $b['label'].': '.number_format($b['amount'], 2))->implode(', ') }}</div>
+                    @endif
+                </td>
                 <td class="right">{{ number_format((float)$line->qty, 2) }}</td>
                 <td class="center">{{ $line->uom ?? '—' }}</td>
                 <td class="right">{{ number_format((float)$line->unit_price, 2) }}</td>
@@ -87,7 +92,12 @@
             @foreach($group['lines'] as $line)
                 <tr>
                     <td class="center">{{ $sn++ }}</td>
-                    <td>{{ strtoupper($line->display_description) }}</td>
+                    <td>
+                        {{ strtoupper($line->display_description) }}
+                        @if($line->cost_breakdown_visible && $line->cost_breakdown)
+                            <div style="font-size:9px; color:#666; font-style:italic;">{{ collect($line->cost_breakdown)->map(fn ($b) => $b['label'].': '.number_format($b['amount'], 2))->implode(', ') }}</div>
+                        @endif
+                    </td>
                     <td class="right">{{ number_format((float)$line->qty, 2) }}</td>
                     <td class="center">{{ $line->uom ?? '—' }}</td>
                     <td class="right">{{ number_format((float)$line->unit_price, 2) }}</td>

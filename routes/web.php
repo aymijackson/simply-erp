@@ -1887,6 +1887,56 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                 ->name('excel')->middleware('permission:sales.boqs.export');
         });
 
+        // Computation workbench - admin-defined cost-build-up templates
+        // (Labour, Transport/Logistics, Diesel, Container & Clearance...)
+        // applied to BoQ/Quote lines, plus a grand-total markup, before
+        // pushing the priced result into a BoQ or Sales Quote
+        Route::prefix('computation-templates')->name('computation_templates.')->middleware('permission:sales.computation_templates.manage')->group(function () {
+            Route::get('/', [\Modules\Sales\Http\Controllers\ComputationTemplateController::class, 'index'])->name('index');
+            Route::get('datatable', [\Modules\Sales\Http\Controllers\ComputationTemplateController::class, 'datatable'])->name('datatable');
+            Route::post('/', [\Modules\Sales\Http\Controllers\ComputationTemplateController::class, 'store'])->name('store');
+            Route::put('{type}', [\Modules\Sales\Http\Controllers\ComputationTemplateController::class, 'update'])->name('update');
+            Route::delete('{type}', [\Modules\Sales\Http\Controllers\ComputationTemplateController::class, 'destroy'])->name('destroy');
+        });
+
+        Route::prefix('computations')->name('computations.')->group(function () {
+            Route::get('/', [\Modules\Sales\Http\Controllers\ComputationController::class, 'index'])
+                ->name('index')->middleware('permission:sales.computations.view');
+
+            Route::get('datatable', [\Modules\Sales\Http\Controllers\ComputationController::class, 'datatable'])
+                ->name('datatable')->middleware('permission:sales.computations.view');
+
+            Route::get('source/select2', [\Modules\Sales\Http\Controllers\ComputationController::class, 'sourceSelect2'])
+                ->name('source.select2')->middleware('permission:sales.computations.create');
+
+            Route::get('projects/select2', [\Modules\Sales\Http\Controllers\ComputationController::class, 'projectSelect2'])
+                ->name('lookups.projects')->middleware('permission:sales.computations.create');
+
+            Route::get('load-source', [\Modules\Sales\Http\Controllers\ComputationController::class, 'loadSource'])
+                ->name('load_source')->middleware('permission:sales.computations.create');
+
+            Route::get('create', [\Modules\Sales\Http\Controllers\ComputationController::class, 'create'])
+                ->name('create')->middleware('permission:sales.computations.create');
+
+            Route::post('/', [\Modules\Sales\Http\Controllers\ComputationController::class, 'store'])
+                ->name('store')->middleware('permission:sales.computations.create');
+
+            Route::get('{computation}', [\Modules\Sales\Http\Controllers\ComputationController::class, 'show'])
+                ->name('show')->middleware('permission:sales.computations.view');
+
+            Route::get('{computation}/edit', [\Modules\Sales\Http\Controllers\ComputationController::class, 'edit'])
+                ->name('edit')->middleware('permission:sales.computations.edit');
+
+            Route::put('{computation}', [\Modules\Sales\Http\Controllers\ComputationController::class, 'update'])
+                ->name('update')->middleware('permission:sales.computations.edit');
+
+            Route::delete('{computation}', [\Modules\Sales\Http\Controllers\ComputationController::class, 'destroy'])
+                ->name('destroy')->middleware('permission:sales.computations.delete');
+
+            Route::post('{computation}/push', [\Modules\Sales\Http\Controllers\ComputationController::class, 'push'])
+                ->name('push')->middleware('permission:sales.computations.push');
+        });
+
         Route::prefix('payments')->name('payments.')->group(function () {
 
             // Payments

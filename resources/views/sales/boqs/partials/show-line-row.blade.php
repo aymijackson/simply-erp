@@ -1,6 +1,11 @@
 <tr>
     <td>{{ $i }}</td>
-    <td>{{ $l->display_description }}</td>
+    <td>
+        {{ $l->display_description }}
+        @if($l->cost_breakdown_visible && $l->cost_breakdown)
+            <div class="text-muted small">{{ collect($l->cost_breakdown)->map(fn ($b) => $b['label'].': '.number_format($b['amount'], 2))->implode(', ') }}</div>
+        @endif
+    </td>
     <td>{{ $l->uom ?: '—' }}</td>
     <td class="text-end">{{ $l->is_lump_sum ? '—' : number_format((float)$l->qty, 2) }}</td>
     <td class="text-end">{{ $l->is_lump_sum ? '—' : number_format((float)$l->unit_price, 2) }}</td>

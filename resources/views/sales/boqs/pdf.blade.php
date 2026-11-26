@@ -75,7 +75,12 @@
             @foreach($group['lines'] as $i => $l)
                 <tr>
                     <td class="center">{{ $i + 1 }}</td>
-                    <td>{{ $l->display_description }}</td>
+                    <td>
+                        {{ $l->display_description }}
+                        @if($l->cost_breakdown_visible && $l->cost_breakdown)
+                            <div style="font-size:9px; color:#666; font-style:italic;">{{ collect($l->cost_breakdown)->map(fn ($b) => $b['label'].': '.number_format($b['amount'], 2))->implode(', ') }}</div>
+                        @endif
+                    </td>
                     <td>{{ $l->uom ?: '' }}</td>
                     <td class="right">{{ $l->is_lump_sum ? '' : number_format((float)$l->qty, 2) }}</td>
                     <td class="right">{{ $l->is_lump_sum ? '' : number_format((float)$l->unit_price, 2) }}</td>
