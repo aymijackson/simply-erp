@@ -181,6 +181,7 @@ use Modules\Projects\Http\Controllers\ProjectRequirementController;
 use Modules\Projects\Http\Controllers\ProjectSiteVisitController;
 use Modules\Projects\Http\Controllers\MeasurementTemplateTypeController;
 use Modules\Projects\Http\Controllers\MeasurementScheduleController;
+use Modules\Projects\Http\Controllers\MeasurementScheduleConversionController;
 use Modules\Projects\Http\Controllers\ProjectProfitabilityDashboardController;
 use Modules\Projects\Http\Controllers\ProjectTaskController;
 use Modules\Projects\Http\Controllers\ProjectTaskAssignmentController;
@@ -3505,6 +3506,10 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::delete('/{schedule}', [MeasurementScheduleController::class, 'destroy'])->name('destroy');
         Route::get('/{schedule}/pdf', [MeasurementScheduleController::class, 'pdf'])->name('pdf');
         Route::get('/{schedule}/excel', [MeasurementScheduleController::class, 'excel'])->name('excel');
+        Route::get('/{schedule}/convert/{target}', [MeasurementScheduleConversionController::class, 'form'])
+            ->whereIn('target', ['boq', 'quote'])->name('convert.form');
+        Route::post('/{schedule}/convert/{target}', [MeasurementScheduleConversionController::class, 'store'])
+            ->whereIn('target', ['boq', 'quote'])->name('convert.store');
     });
 
 

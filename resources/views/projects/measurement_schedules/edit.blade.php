@@ -21,6 +21,14 @@
                 @can('projects.projects.measurement_schedules.edit')
                 <button type="button" class="btn btn-outline-primary" id="newVersionBtn"><i class="fas fa-code-branch mr-1"></i> New Version</button>
                 @endcan
+                @can('projects.projects.measurement_schedules.convert')
+                    @can('sales.boqs.create')
+                    <a href="{{ route('admin.measurement_schedules.convert.form', [$schedule->id, 'boq']) }}" class="btn btn-outline-dark"><i class="fas fa-file-invoice mr-1"></i> Convert to BoQ</a>
+                    @endcan
+                    @can('sales.quotes.create')
+                    <a href="{{ route('admin.measurement_schedules.convert.form', [$schedule->id, 'quote']) }}" class="btn btn-outline-dark"><i class="fas fa-file-signature mr-1"></i> Convert to Quote</a>
+                    @endcan
+                @endcan
             @endif
             <a href="{{ route('admin.measurement_schedules.index') }}{{ $schedule->project_id ? '?project_id='.$schedule->project_id : ($schedule->customer_id ? '?customer_id='.$schedule->customer_id : '') }}" class="btn btn-outline-secondary">
                 <i class="fas fa-arrow-left mr-1"></i> Back

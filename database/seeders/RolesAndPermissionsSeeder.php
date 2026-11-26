@@ -576,6 +576,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'projects.projects.invoices.post',
             'projects.projects.invoices.view',
             'projects.projects.invoices.void',
+            'projects.projects.measurement_schedules.convert',
             'projects.projects.measurement_schedules.create',
             'projects.projects.measurement_schedules.delete',
             'projects.projects.measurement_schedules.edit',
