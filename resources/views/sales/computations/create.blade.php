@@ -26,7 +26,7 @@
         <div class="card shadow mb-3">
             <div class="card-header bg-white d-flex justify-content-between align-items-center">
                 <h6 class="mb-0 text-primary">Details</h6>
-                <button type="button" class="btn btn-sm btn-outline-dark" id="loadSourceBtn"><i class="fas fa-file-import mr-1"></i> Load from BoQ/Quote</button>
+                <button type="button" class="btn btn-sm btn-outline-dark" id="loadSourceBtn" disabled title="Pick a computation template first"><i class="fas fa-file-import mr-1"></i> Load from BoQ/Quote</button>
             </div>
             <div class="card-body">
                 <div class="row g-3">
@@ -128,7 +128,9 @@ $('#project_id').select2({
 @endif
 
 $('#computation_template_id').on('change', function(){
-    if ($('#linesBody tr').length) {
+    const hasTemplate = !!$(this).val();
+    $('#loadSourceBtn').prop('disabled', !hasTemplate).attr('title', hasTemplate ? '' : 'Pick a computation template first');
+    if (hasTemplate && $('#linesBody tr').length) {
         swalOk('Template changed - new rows will use its elements. Existing rows keep theirs.');
     }
 });
