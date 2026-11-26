@@ -25,6 +25,7 @@ class ProjectComponentController extends BaseController
     public function datatable(Request $request)
     {
         $query = ProjectComponent::query()
+            ->with('parent')
             ->withCount(['tasks', 'costs'])
             ->whereHas('project', fn ($q) => $q->visibleToCompanies(current_company_ids()))
             ->when(($visibleIds = visible_project_ids()) !== null, fn ($q) => $q->whereIn('project_id', $visibleIds))
@@ -50,20 +51,22 @@ class ProjectComponentController extends BaseController
             };
 
             $json = [
-                'id'             => $row->id,
-                'project_id'     => $row->project_id,
-                'name'           => $row->name,
-                'code'           => $row->code,
-                'description'    => $row->description,
-                'status'         => $row->status,
-                'estimated_cost' => (float) $row->estimated_cost,
-                'actual_cost'    => (float) $row->actual_cost,
-                'sort_order'     => (int) $row->sort_order,
+                'id'                   => $row->id,
+                'project_id'           => $row->project_id,
+                'parent_component_id' => $row->parent_component_id,
+                'parent_name'          => $row->parent?->name,
+                'name'                 => $row->name,
+                'code'                 => $row->code,
+                'description'          => $row->description,
+                'status'               => $row->status,
+                'estimated_cost'       => (float) $row->estimated_cost,
+                'actual_cost'          => (float) $row->actual_cost,
+                'sort_order'           => (int) $row->sort_order,
             ];
 
             return [
                 'id'             => $row->id,
-                'name'           => e($row->name),
+                'name'           => e($row->parent ? $row->parent->name.' > '.$row->name : $row->name),
                 'code'           => e($row->code ?: '—'),
                 'tasks_count'    => (int) $row->tasks_count,
                 'costs_count'    => (int) $row->costs_count,
@@ -95,7 +98,7 @@ class ProjectComponentController extends BaseController
             ->orderBy('name')
             ->limit(30)
             ->get()
-            ->map(fn ($c) => ['id' => $c->id, 'text' => trim(($c->code ? $c->code.' - ' : '').$c->name)]);
+            ->map(fn ($c) => ['id' => $c->id, 'text' => $c->fullPath()]);
 
         return response()->json(['results' => $rows]);
     }
@@ -122,19 +125,20 @@ class ProjectComponentController extends BaseController
         abort_unless($project->isVisibleToCurrentUser(), 404);
         $this->authorizeProjectVisibility($project->id);
 
-        $data = $this->validateComponent($request);
+        $data = $this->validateComponent($request, $project->id);
 
         $component = ProjectComponent::create([
-            'company_id'     => $project->company_id,
-            'project_id'     => $project->id,
-            'name'           => $data['name'],
-            'code'           => $data['code'] ?? null,
-            'description'    => $data['description'] ?? null,
-            'status'         => $data['status'],
-            'estimated_cost' => $data['estimated_cost'] ?? 0,
-            'sort_order'     => $data['sort_order'] ?? 0,
-            'created_by'     => auth()->id(),
-            'updated_by'     => auth()->id(),
+            'company_id'           => $project->company_id,
+            'project_id'           => $project->id,
+            'parent_component_id' => $data['parent_component_id'] ?? null,
+            'name'                 => $data['name'],
+            'code'                 => $data['code'] ?? null,
+            'description'          => $data['description'] ?? null,
+            'status'               => $data['status'],
+            'estimated_cost'       => $data['estimated_cost'] ?? 0,
+            'sort_order'           => $data['sort_order'] ?? 0,
+            'created_by'           => auth()->id(),
+            'updated_by'           => auth()->id(),
         ]);
 
         $this->audit('projects.components', 'created', "Component '{$component->name}' created.", $component);
@@ -146,16 +150,17 @@ class ProjectComponentController extends BaseController
     {
         $this->authorizeCompany($component);
 
-        $data = $this->validateComponent($request);
+        $data = $this->validateComponent($request, $component->project_id, $component);
 
         $component->update([
-            'name'           => $data['name'],
-            'code'           => $data['code'] ?? null,
-            'description'    => $data['description'] ?? null,
-            'status'         => $data['status'],
-            'estimated_cost' => $data['estimated_cost'] ?? 0,
-            'sort_order'     => $data['sort_order'] ?? 0,
-            'updated_by'     => auth()->id(),
+            'parent_component_id' => $data['parent_component_id'] ?? null,
+            'name'                 => $data['name'],
+            'code'                 => $data['code'] ?? null,
+            'description'          => $data['description'] ?? null,
+            'status'               => $data['status'],
+            'estimated_cost'       => $data['estimated_cost'] ?? 0,
+            'sort_order'           => $data['sort_order'] ?? 0,
+            'updated_by'           => auth()->id(),
         ]);
 
         $this->audit('projects.components', 'updated', "Component '{$component->name}' updated.", $component);
@@ -172,15 +177,49 @@ class ProjectComponentController extends BaseController
         return response()->json(['message' => 'Component deleted successfully.']);
     }
 
-    protected function validateComponent(Request $request): array
+    protected function validateComponent(Request $request, int $projectId, ?ProjectComponent $component = null): array
     {
-        return Validator::make($request->all(), [
-            'name'           => ['required', 'string', 'max:255'],
-            'code'           => ['nullable', 'string', 'max:50'],
-            'description'    => ['nullable', 'string'],
-            'status'         => ['required', 'in:planning,active,on_hold,completed,cancelled'],
-            'estimated_cost' => ['nullable', 'numeric', 'min:0'],
-            'sort_order'     => ['nullable', 'integer', 'min:0'],
+        $data = Validator::make($request->all(), [
+            'name'                 => ['required', 'string', 'max:255'],
+            'code'                 => ['nullable', 'string', 'max:50'],
+            'description'          => ['nullable', 'string'],
+            'status'               => ['required', 'in:planning,active,on_hold,completed,cancelled'],
+            'estimated_cost'       => ['nullable', 'numeric', 'min:0'],
+            'sort_order'           => ['nullable', 'integer', 'min:0'],
+            'parent_component_id' => ['nullable', 'integer', 'exists:project_components,id'],
         ])->validate();
+
+        if (! empty($data['parent_component_id'])) {
+            $parent = ProjectComponent::find($data['parent_component_id']);
+
+            abort_unless($parent && $parent->project_id === $projectId, 422, 'Parent component must belong to the same project.');
+
+            if ($component) {
+                abort_if($data['parent_component_id'] === $component->id, 422, 'A component cannot be its own parent.');
+
+                $descendantIds = $this->descendantIds($component);
+                abort_if(in_array((int) $data['parent_component_id'], $descendantIds, true), 422, 'A component cannot be nested under its own descendant.');
+            }
+        }
+
+        return $data;
+    }
+
+    /**
+     * Flattened ids of every descendant of $component, so update() can
+     * reject a parent_component_id that would create a cycle.
+     */
+    protected function descendantIds(ProjectComponent $component): array
+    {
+        $ids = [];
+        $queue = $component->children()->pluck('id')->all();
+
+        while ($queue) {
+            $id = array_shift($queue);
+            $ids[] = $id;
+            $queue = array_merge($queue, ProjectComponent::where('parent_component_id', $id)->pluck('id')->all());
+        }
+
+        return $ids;
     }
 }

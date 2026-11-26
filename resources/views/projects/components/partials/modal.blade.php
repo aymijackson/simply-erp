@@ -21,6 +21,14 @@
                             <input type="text" class="form-control" id="component_code" name="code" placeholder="e.g. BH">
                         </div>
 
+                        <div class="col-md-12">
+                            <label class="text-muted small">Parent Component</label>
+                            <select class="form-control" id="component_parent_component_id" name="parent_component_id">
+                                <option value="">— None (top level) —</option>
+                            </select>
+                            <small class="text-muted">e.g. nest "Kitchen" under "First Floor" so components can mirror a building's layout.</small>
+                        </div>
+
                         <div class="col-md-4">
                             <label class="text-muted small">Status</label>
                             <select class="form-control" id="component_status" name="status">

@@ -703,10 +703,15 @@ function s2($el, url, placeholder, extra){
     });
 }
 
+function initComponentParentSelect2(){
+    s2($('#component_parent_component_id'), componentsSelect2Url, 'Select a parent component…', () => ({ project_id: projectId }));
+}
+
 function resetComponentModal(){
     $('#componentForm')[0].reset();
     $('#component_id').val('');
     $('#component_status').val('planning');
+    $('#component_parent_component_id').val(null).trigger('change');
 }
 
 function initComponentsDT(){
@@ -741,6 +746,10 @@ $(document).on('click', '.btn-edit-component', function(){
     $('#component_status').val(c.status || 'planning');
     $('#component_estimated_cost').val(c.estimated_cost || 0);
     $('#component_sort_order').val(c.sort_order || 0);
+    if (c.parent_component_id && c.parent_name) {
+        const opt = new Option(c.parent_name, c.parent_component_id, true, true);
+        $('#component_parent_component_id').append(opt).trigger('change');
+    }
     $('#componentModal').modal('show');
 });
 
@@ -905,6 +914,7 @@ $('#tabTimelineBtn').on('shown.bs.tab', function(){
 
 $(function(){
     s2($('#cost_component_id'), componentsSelect2Url, 'No component', () => ({ project_id: projectId }));
+    initComponentParentSelect2();
     s2($('#requirement_component_id'), requirementComponentsUrl, '-- none --', () => ({ project_id: projectId }));
     s2($('#visit_component_id'), requirementComponentsUrl, '-- none --', () => ({ project_id: projectId }));
     s2($('#visit_vehicle_id'), vehiclesSelect2Url, '-- none --');
