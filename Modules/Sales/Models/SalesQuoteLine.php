@@ -28,6 +28,8 @@ class SalesQuoteLine extends Model
         'tax_amount',
         'line_total',
         'image_path',
+        'cost_breakdown',
+        'cost_breakdown_visible',
     ];
 
     protected $casts = [
@@ -38,6 +40,8 @@ class SalesQuoteLine extends Model
         'tax_rate'         => 'decimal:4',
         'tax_amount'       => 'decimal:2',
         'line_total'       => 'decimal:2',
+        'cost_breakdown'         => 'array',
+        'cost_breakdown_visible' => 'boolean',
     ];
 
     public function quote()

@@ -23,13 +23,17 @@ class BoqLine extends Model
         'unit_price',
         'is_lump_sum',
         'amount',
+        'cost_breakdown',
+        'cost_breakdown_visible',
     ];
 
     protected $casts = [
-        'is_lump_sum' => 'boolean',
-        'qty'         => 'decimal:4',
-        'unit_price'  => 'decimal:4',
-        'amount'      => 'decimal:2',
+        'is_lump_sum'            => 'boolean',
+        'qty'                    => 'decimal:4',
+        'unit_price'             => 'decimal:4',
+        'amount'                 => 'decimal:2',
+        'cost_breakdown'         => 'array',
+        'cost_breakdown_visible' => 'boolean',
     ];
 
     public function boq()
