@@ -18,6 +18,7 @@ class MeasurementTemplateType extends Model
         'name',
         'description',
         'columns',
+        'default_uom',
         'is_active',
         'created_by',
         'updated_by',

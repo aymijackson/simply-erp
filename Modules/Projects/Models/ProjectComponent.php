@@ -15,6 +15,7 @@ class ProjectComponent extends Model
     protected $fillable = [
         'company_id',
         'project_id',
+        'parent_component_id',
         'name',
         'code',
         'description',
@@ -34,6 +35,31 @@ class ProjectComponent extends Model
     public function project()
     {
         return $this->belongsTo(Project::class, 'project_id');
+    }
+
+    public function parent()
+    {
+        return $this->belongsTo(ProjectComponent::class, 'parent_component_id');
+    }
+
+    public function children()
+    {
+        return $this->hasMany(ProjectComponent::class, 'parent_component_id');
+    }
+
+    /**
+     * "First Floor > Kitchen" - used by select2() and other component
+     * pickers so the hierarchy is visible without a tree widget.
+     */
+    public function fullPath(): string
+    {
+        $names = [$this->name];
+        $node = $this;
+        while ($node->parent_component_id && ($node = $node->parent)) {
+            $names[] = $node->name;
+        }
+
+        return implode(' > ', array_reverse($names));
     }
 
     public function tasks()

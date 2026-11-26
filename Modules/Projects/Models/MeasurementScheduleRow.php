@@ -12,6 +12,8 @@ class MeasurementScheduleRow extends Model
         'measurement_schedule_id',
         'values',
         'sort_order',
+        'converted_boq_line_id',
+        'converted_quote_line_id',
     ];
 
     protected $casts = [
@@ -21,5 +23,15 @@ class MeasurementScheduleRow extends Model
     public function schedule()
     {
         return $this->belongsTo(MeasurementSchedule::class, 'measurement_schedule_id');
+    }
+
+    public function convertedBoqLine()
+    {
+        return $this->belongsTo(\Modules\Sales\Models\BoqLine::class, 'converted_boq_line_id');
+    }
+
+    public function convertedQuoteLine()
+    {
+        return $this->belongsTo(\Modules\Sales\Models\SalesQuoteLine::class, 'converted_quote_line_id');
     }
 }
