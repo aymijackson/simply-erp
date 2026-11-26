@@ -107,6 +107,8 @@ class ComputationTemplateController extends BaseController
             'elements.*.default_value'       => ['required', 'numeric', 'min:0'],
             'elements.*.default_applicable'  => ['nullable', 'boolean'],
             'elements.*.is_visible_on_document' => ['nullable', 'boolean'],
+        ], [
+            'elements.*.key.regex' => 'Element key must be lowercase letters, numbers, and underscores only (e.g. "labour") - no spaces or capitals.',
         ])->validate();
 
         $keys = array_column($v['elements'], 'key');

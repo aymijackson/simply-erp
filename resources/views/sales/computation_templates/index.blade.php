@@ -139,6 +139,29 @@ function addElementRow(el){
 $(document).on('click', '.removeElementBtn', function(){ $(this).closest('tr').remove(); });
 $('#addElementBtn').on('click', () => addElementRow());
 
+/** The server only accepts lowercase/digits/underscore keys - sanitize
+    live so a human label typed straight into the Key column (or a key
+    auto-filled from the Label) can never fail that validation. */
+function slugify(text){
+    return (text || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+}
+
+$(document).on('input', '.el-key', function(){
+    const start = this.selectionStart;
+    const sanitized = slugify($(this).val());
+    if ($(this).val() !== sanitized) {
+        $(this).val(sanitized);
+        this.setSelectionRange(start, start);
+    }
+});
+
+$(document).on('input', '.el-label', function(){
+    const $key = $(this).closest('tr').find('.el-key');
+    if (!$key.val().trim()) {
+        $key.val(slugify($(this).val()));
+    }
+});
+
 function resetTemplateModal(){
     $('#templateForm')[0].reset();
     $('#t_id').val('');
