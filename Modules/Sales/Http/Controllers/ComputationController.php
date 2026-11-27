@@ -322,10 +322,43 @@ class ComputationController extends BaseController
                 ? SalesQuoteSection::create(['sales_quote_id' => $document->id, 'title' => $computation->title, 'sort_order' => 0])
                 : BoqSection::create(['boq_id' => $document->id, 'title' => $computation->title, 'sort_order' => 0]);
 
-            $subtotal = 0;
             $visibleKeys = collect($computation->template->elements ?? [])->where('is_visible_on_document', true)->pluck('key')->all();
 
-            foreach ($computation->lines as $line) {
+            // Base amount per line (before markup) - needed up front so each
+            // line's markup share can be weighted by its portion of the
+            // subtotal, and so the last line can absorb whatever rounding
+            // remainder the proportional split leaves over.
+            $baseAmounts = $computation->lines->map(
+                fn ($line) => round((float) $line->computed_unit_price * (float) $line->qty, 2)
+            );
+            $subtotal = $baseAmounts->sum();
+            $markupAmount = $computation->markupAmount();
+
+            $lineCount = $computation->lines->count();
+            $allocated = 0.0;
+
+            foreach ($computation->lines as $i => $line) {
+                $baseAmount = $baseAmounts[$i];
+
+                // Markup is folded directly into each line's own price - not
+                // appended as a separate line - so the lines a client sees
+                // always sum to the document's stated total on their own.
+                // Distributed proportionally to each line's share of the
+                // subtotal (evenly if the subtotal is zero); the last line
+                // takes whatever remainder rounding leaves, so the sum of
+                // every line's share is always exactly $markupAmount.
+                if ($i === $lineCount - 1) {
+                    $markupShare = round($markupAmount - $allocated, 2);
+                } else {
+                    $ratio = $subtotal > 0 ? ($baseAmount / $subtotal) : (1 / $lineCount);
+                    $markupShare = round($markupAmount * $ratio, 2);
+                }
+                $allocated += $markupShare;
+
+                $amount = round($baseAmount + $markupShare, 2);
+                $qty = (float) $line->qty;
+                $unitPrice = $qty != 0.0 ? round($amount / $qty, 4) : $amount;
+
                 $breakdown = collect($line->elements ?? [])
                     ->filter(fn ($el) => !empty($el['is_applicable'])
                         && (float) ($el['computed_amount'] ?? 0) !== 0.0
@@ -333,9 +366,6 @@ class ComputationController extends BaseController
                     ->map(fn ($el) => ['label' => $el['label'], 'amount' => (float) $el['computed_amount']])
                     ->values()->all();
                 $hasVisibleBreakdown = !empty($breakdown);
-
-                $amount = round((float) $line->computed_unit_price * (float) $line->qty, 2);
-                $subtotal += $amount;
 
                 if ($target === 'quote') {
                     SalesQuoteLine::create([
@@ -346,7 +376,7 @@ class ComputationController extends BaseController
                         'description'     => $line->description,
                         'uom'             => $line->uom,
                         'qty'             => $line->qty,
-                        'unit_price'      => $line->computed_unit_price,
+                        'unit_price'      => $unitPrice,
                         'line_total'      => $amount,
                         'cost_breakdown'  => $hasVisibleBreakdown ? $breakdown : null,
                         'cost_breakdown_visible' => $hasVisibleBreakdown,
@@ -360,29 +390,11 @@ class ComputationController extends BaseController
                         'description'     => $line->description,
                         'uom'             => $line->uom,
                         'qty'             => $line->qty,
-                        'unit_price'      => $line->computed_unit_price,
+                        'unit_price'      => $unitPrice,
                         'amount'          => $amount,
                         'cost_breakdown'  => $hasVisibleBreakdown ? $breakdown : null,
                         'cost_breakdown_visible' => $hasVisibleBreakdown,
                     ]);
-                }
-            }
-
-            $markupAmount = $computation->markupAmount();
-            if ($markupAmount != 0) {
-                $markupLineData = [
-                    'section_id'     => $section->id,
-                    'description'    => $computation->markup_label ?: 'Markup',
-                    'uom'            => null,
-                    'qty'            => 1,
-                    'unit_price'     => $markupAmount,
-                    'is_markup_line' => true,
-                ];
-
-                if ($target === 'quote') {
-                    SalesQuoteLine::create($markupLineData + ['sales_quote_id' => $document->id, 'line_total' => $markupAmount]);
-                } else {
-                    BoqLine::create($markupLineData + ['boq_id' => $document->id, 'amount' => $markupAmount]);
                 }
             }
 
