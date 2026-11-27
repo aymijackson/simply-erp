@@ -678,10 +678,17 @@ class SalesQuoteController extends Controller
     {
         $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.variant.primaryImage', 'lines.variant.activeImages', 'lines.catalogItem']);
 
-        $ungroupedLines = $quote->lines->whereNull('section_id')->sortBy('id')->values();
+        // the markup line (if any) still counts toward subtotal/total_amount
+        // below regardless of show_markup_line, since those are the quote's
+        // own stored header columns, computed once at save/push time from
+        // every line - hiding it here only affects which rows render
+        $showMarkup = (bool) $quote->show_markup_line;
+        $renderable = fn ($lines) => $showMarkup ? $lines : $lines->reject->is_markup_line->values();
+
+        $ungroupedLines = $renderable($quote->lines->whereNull('section_id')->sortBy('id')->values());
         $sections = $quote->sections->map(fn ($section) => [
             'section' => $section,
-            'lines' => $quote->lines->where('section_id', $section->id)->sortBy('id')->values(),
+            'lines' => $renderable($quote->lines->where('section_id', $section->id)->sortBy('id')->values()),
         ])->values();
 
         $goodsSubtotal = (float) $quote->subtotal - (float) $quote->discount_total;
@@ -708,7 +715,7 @@ class SalesQuoteController extends Controller
             'balanceAmount' => $balanceAmount,
             'amountInWords' => NumberToWords::currency($grandTotal, $quote->currency_code ?: 'NGN'),
             'preparedBy' => \App\Models\User::find($quote->created_by)?->name,
-            'itemSegmentationSummary' => $this->itemSegmentationSummary($quote->lines),
+            'itemSegmentationSummary' => $this->itemSegmentationSummary($renderable($quote->lines)),
             // Excel-only: how many fixed header rows sales.quotes.export renders
             // before the items table body starts, so SalesQuoteExport::drawings()
             // can place each line's image on the right row. Keep in sync with
@@ -875,6 +882,7 @@ class SalesQuoteController extends Controller
             'notes'       => ['nullable', 'string'],
             'show_cost_breakdown'    => ['nullable', 'boolean'],
             'show_item_segmentation' => ['nullable', 'boolean'],
+            'show_markup_line'       => ['nullable', 'boolean'],
             'vat_rate'                     => ['nullable', 'numeric', 'min:0', 'max:100'],
             'delivery_installation_amount' => ['nullable', 'numeric', 'min:0'],
             'upfront_percent'              => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -933,6 +941,7 @@ class SalesQuoteController extends Controller
             // an unchecked box as false rather than "field absent"
             'show_cost_breakdown'    => !empty($v['show_cost_breakdown']),
             'show_item_segmentation' => !empty($v['show_item_segmentation']),
+            'show_markup_line'       => !empty($v['show_markup_line']),
             'vat_rate'                     => $v['vat_rate'] ?? 7.5,
             'delivery_installation_amount' => $v['delivery_installation_amount'] ?? 0,
             'upfront_percent'              => $v['upfront_percent'] ?? 80,

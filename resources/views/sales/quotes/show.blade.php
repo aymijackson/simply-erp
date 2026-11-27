@@ -196,15 +196,23 @@
                 @php
                   $ungrouped = $quote->lines->whereNull('section_id');
                   $grouped = $quote->sections->sortBy('sort_order');
+                  // the markup line still counts toward subtotal/total_amount
+                  // (the quote's own stored header columns) regardless of
+                  // show_markup_line - hiding it only affects which rows render
+                  $ungroupedRender = $quote->show_markup_line ? $ungrouped : $ungrouped->reject->is_markup_line;
                 @endphp
 
-                @foreach($ungrouped as $l)
+                @foreach($ungroupedRender as $l)
                   @include('sales.quotes.partials.show-line-row', ['l' => $l])
                 @endforeach
 
                 @foreach($grouped as $section)
                   <tr class="table-light"><td colspan="8" class="fw-bold">{{ $section->code ? $section->code.' — ' : '' }}{{ $section->title }}</td></tr>
-                  @foreach($quote->lines->where('section_id', $section->id) as $l)
+                  @php
+                    $sectionLines = $quote->lines->where('section_id', $section->id);
+                    $sectionLinesRender = $quote->show_markup_line ? $sectionLines : $sectionLines->reject->is_markup_line;
+                  @endphp
+                  @foreach($sectionLinesRender as $l)
                     @include('sales.quotes.partials.show-line-row', ['l' => $l])
                   @endforeach
                 @endforeach

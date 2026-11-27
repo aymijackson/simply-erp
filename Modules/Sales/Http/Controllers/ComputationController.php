@@ -371,11 +371,12 @@ class ComputationController extends BaseController
             $markupAmount = $computation->markupAmount();
             if ($markupAmount != 0) {
                 $markupLineData = [
-                    'section_id'  => $section->id,
-                    'description' => $computation->markup_label ?: 'Markup',
-                    'uom'         => null,
-                    'qty'         => 1,
-                    'unit_price'  => $markupAmount,
+                    'section_id'     => $section->id,
+                    'description'    => $computation->markup_label ?: 'Markup',
+                    'uom'            => null,
+                    'qty'            => 1,
+                    'unit_price'     => $markupAmount,
+                    'is_markup_line' => true,
                 ];
 
                 if ($target === 'quote') {

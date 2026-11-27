@@ -25,6 +25,7 @@ class BoqLine extends Model
         'amount',
         'cost_breakdown',
         'cost_breakdown_visible',
+        'is_markup_line',
     ];
 
     protected $casts = [
@@ -34,6 +35,7 @@ class BoqLine extends Model
         'amount'                 => 'decimal:2',
         'cost_breakdown'         => 'array',
         'cost_breakdown_visible' => 'boolean',
+        'is_markup_line'         => 'boolean',
     ];
 
     public function boq()

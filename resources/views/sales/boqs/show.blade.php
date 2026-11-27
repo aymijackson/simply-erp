@@ -41,6 +41,10 @@
     $grandTotal = 0;
     $ungrouped = $boq->lines->whereNull('section_id');
     $grandTotal += $ungrouped->sum('amount');
+    // the markup line still counts toward every subtotal/grand total above
+    // regardless of show_markup_line - hiding it only affects which rows
+    // actually render below, never what's being charged
+    $ungroupedRender = $boq->show_markup_line ? $ungrouped : $ungrouped->reject->is_markup_line;
   @endphp
 
   <div class="card">
@@ -52,7 +56,7 @@
             <tr><th>#</th><th>Description</th><th>UoM</th><th class="text-end">Qty</th><th class="text-end">Unit Price</th><th class="text-end">Amount</th><th>Image</th></tr>
           </thead>
           <tbody>
-            @foreach($ungrouped as $i => $l)
+            @foreach($ungroupedRender as $i => $l)
               @include('sales.boqs.partials.show-line-row', ['l' => $l, 'i' => $i + 1])
             @endforeach
           </tbody>
@@ -67,6 +71,7 @@
           $sectionLines = $boq->lines->where('section_id', $section->id)->sortBy('id')->values();
           $sectionSubtotal = $sectionLines->sum('amount');
           $grandTotal += $sectionSubtotal;
+          $sectionLinesRender = $boq->show_markup_line ? $sectionLines : $sectionLines->reject->is_markup_line;
         @endphp
         <h6 class="fw-bold mb-2">{{ $section->code ? $section->code.' — ' : '' }}{{ $section->title }} @if($section->note)<span class="text-muted fw-normal">{{ $section->note }}</span>@endif</h6>
         <table class="table table-sm table-bordered mb-2">
@@ -74,7 +79,7 @@
             <tr><th>#</th><th>Description</th><th>UoM</th><th class="text-end">Qty</th><th class="text-end">Unit Price</th><th class="text-end">Amount</th><th>Image</th></tr>
           </thead>
           <tbody>
-            @foreach($sectionLines as $i => $l)
+            @foreach($sectionLinesRender as $i => $l)
               @include('sales.boqs.partials.show-line-row', ['l' => $l, 'i' => $i + 1])
             @endforeach
           </tbody>

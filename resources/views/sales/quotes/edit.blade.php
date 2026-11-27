@@ -158,6 +158,11 @@
                             <input type="checkbox" class="form-check-input" id="show_item_segmentation" name="show_item_segmentation" value="1" {{ old('show_item_segmentation', $quote->show_item_segmentation) ? 'checked' : '' }}>
                             <label class="form-check-label" for="show_item_segmentation">Show item segmentation summary</label>
                         </div>
+                        <div class="form-check form-check-inline">
+                            <input type="hidden" name="show_markup_line" value="0">
+                            <input type="checkbox" class="form-check-input" id="show_markup_line" name="show_markup_line" value="1" {{ old('show_markup_line', $quote->show_markup_line) ? 'checked' : '' }}>
+                            <label class="form-check-label" for="show_markup_line">Show markup line to client</label>
+                        </div>
                     </div>
                 </div>
             </div>

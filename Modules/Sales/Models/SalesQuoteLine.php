@@ -30,6 +30,7 @@ class SalesQuoteLine extends Model
         'image_path',
         'cost_breakdown',
         'cost_breakdown_visible',
+        'is_markup_line',
     ];
 
     protected $casts = [
@@ -42,6 +43,7 @@ class SalesQuoteLine extends Model
         'line_total'       => 'decimal:2',
         'cost_breakdown'         => 'array',
         'cost_breakdown_visible' => 'boolean',
+        'is_markup_line'         => 'boolean',
     ];
 
     public function quote()

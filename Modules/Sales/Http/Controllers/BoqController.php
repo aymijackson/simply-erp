@@ -350,13 +350,23 @@ class BoqController extends Controller
     {
         $boq->load(['customer', 'customerSite', 'sections', 'lines.variant.product', 'lines.variant.primaryImage', 'lines.variant.activeImages', 'lines.catalogItem']);
 
-        $groups = $boq->sections->map(fn ($section) => [
-            'code' => $section->code,
-            'title' => $section->title,
-            'note' => $section->note,
-            'lines' => $boq->lines->where('section_id', $section->id)->sortBy('id')->values(),
-            'subtotal' => $boq->lines->where('section_id', $section->id)->sum('amount'),
-        ])->values();
+        // the markup line (if any) still counts toward every subtotal/grand
+        // total below regardless of show_markup_line - hiding it only
+        // affects which rows render, never what's actually being charged
+        $showMarkup = (bool) $boq->show_markup_line;
+        $renderable = fn ($lines) => $showMarkup ? $lines : $lines->reject->is_markup_line->values();
+
+        $groups = $boq->sections->map(function ($section) use ($boq, $renderable) {
+            $allLines = $boq->lines->where('section_id', $section->id)->sortBy('id')->values();
+
+            return [
+                'code' => $section->code,
+                'title' => $section->title,
+                'note' => $section->note,
+                'lines' => $renderable($allLines),
+                'subtotal' => $allLines->sum('amount'),
+            ];
+        })->values();
 
         $ungrouped = $boq->lines->whereNull('section_id')->sortBy('id')->values();
         if ($ungrouped->isNotEmpty()) {
@@ -364,7 +374,7 @@ class BoqController extends Controller
                 'code' => null,
                 'title' => 'Other Items',
                 'note' => null,
-                'lines' => $ungrouped,
+                'lines' => $renderable($ungrouped),
                 'subtotal' => $ungrouped->sum('amount'),
             ]);
         }
@@ -376,7 +386,7 @@ class BoqController extends Controller
             'company' => pdf_company_branding(),
             'groups' => $groups,
             'grandTotal' => $grandTotal,
-            'itemSegmentationSummary' => $this->itemSegmentationSummary($boq->lines),
+            'itemSegmentationSummary' => $this->itemSegmentationSummary($renderable($boq->lines)),
         ];
     }
 
@@ -461,6 +471,7 @@ class BoqController extends Controller
             'notes'        => ['nullable', 'string'],
             'show_cost_breakdown'    => ['nullable', 'boolean'],
             'show_item_segmentation' => ['nullable', 'boolean'],
+            'show_markup_line'       => ['nullable', 'boolean'],
 
             'sections'         => ['nullable', 'array'],
             'sections.*.code'  => ['nullable', 'string', 'max:40'],
@@ -515,6 +526,7 @@ class BoqController extends Controller
             // an unchecked box as false rather than "field absent"
             'show_cost_breakdown'    => !empty($v['show_cost_breakdown']),
             'show_item_segmentation' => !empty($v['show_item_segmentation']),
+            'show_markup_line'       => !empty($v['show_markup_line']),
         ];
 
         // See SalesQuoteController::validateQuote() for why ksort() is
