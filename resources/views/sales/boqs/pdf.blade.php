@@ -77,7 +77,7 @@
                     <td class="center">{{ $i + 1 }}</td>
                     <td>
                         {{ $l->display_description }}
-                        @if($l->cost_breakdown_visible && $l->cost_breakdown)
+                        @if($boq->show_cost_breakdown && $l->cost_breakdown_visible && $l->cost_breakdown)
                             <div style="font-size:9px; color:#666; font-style:italic;">{{ collect($l->cost_breakdown)->map(fn ($b) => $b['label'].': '.number_format($b['amount'], 2))->implode(', ') }}</div>
                         @endif
                     </td>
@@ -99,7 +99,7 @@
 
 <div style="page-break-before: always;"></div>
 
-@if($itemSegmentationSummary->isNotEmpty())
+@if($boq->show_item_segmentation && $itemSegmentationSummary->isNotEmpty())
 <div class="summary-title">ITEM SEGMENTATION SUMMARY</div>
 <table class="items-table" style="margin-bottom:16px;">
     <thead>

@@ -146,6 +146,19 @@
                         <label class="form-label mb-1">Other Comments (shown on the quote)</label>
                         <textarea name="other_comments" class="form-control" rows="2">{{ old('other_comments', $quote->other_comments) }}</textarea>
                     </div>
+
+                    <div class="col-md-12">
+                        <div class="form-check form-check-inline">
+                            <input type="hidden" name="show_cost_breakdown" value="0">
+                            <input type="checkbox" class="form-check-input" id="show_cost_breakdown" name="show_cost_breakdown" value="1" {{ old('show_cost_breakdown', $quote->show_cost_breakdown) ? 'checked' : '' }}>
+                            <label class="form-check-label" for="show_cost_breakdown">Show cost breakdown to client</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input type="hidden" name="show_item_segmentation" value="0">
+                            <input type="checkbox" class="form-check-input" id="show_item_segmentation" name="show_item_segmentation" value="1" {{ old('show_item_segmentation', $quote->show_item_segmentation) ? 'checked' : '' }}>
+                            <label class="form-check-label" for="show_item_segmentation">Show item segmentation summary</label>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

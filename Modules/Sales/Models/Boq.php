@@ -20,12 +20,16 @@ class Boq extends Model
         'boq_date',
         'status',
         'notes',
+        'show_cost_breakdown',
+        'show_item_segmentation',
         'created_by',
         'updated_by',
     ];
 
     protected $casts = [
         'boq_date' => 'date',
+        'show_cost_breakdown' => 'boolean',
+        'show_item_segmentation' => 'boolean',
     ];
 
     public function customer()

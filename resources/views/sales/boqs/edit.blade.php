@@ -62,6 +62,19 @@
                         <label class="form-label mb-1">Notes (optional, internal)</label>
                         <textarea name="notes" class="form-control" rows="2">{{ old('notes', $boq->notes) }}</textarea>
                     </div>
+
+                    <div class="col-md-12">
+                        <div class="form-check form-check-inline">
+                            <input type="hidden" name="show_cost_breakdown" value="0">
+                            <input type="checkbox" class="form-check-input" id="show_cost_breakdown" name="show_cost_breakdown" value="1" {{ old('show_cost_breakdown', $boq->show_cost_breakdown) ? 'checked' : '' }}>
+                            <label class="form-check-label" for="show_cost_breakdown">Show cost breakdown to client</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input type="hidden" name="show_item_segmentation" value="0">
+                            <input type="checkbox" class="form-check-input" id="show_item_segmentation" name="show_item_segmentation" value="1" {{ old('show_item_segmentation', $boq->show_item_segmentation) ? 'checked' : '' }}>
+                            <label class="form-check-label" for="show_item_segmentation">Show item segmentation summary</label>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

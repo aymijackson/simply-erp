@@ -873,6 +873,8 @@ class SalesQuoteController extends Controller
             'currency_code' => ['nullable', 'string', 'size:3'],
             'reference'   => ['nullable', 'string', 'max:100'],
             'notes'       => ['nullable', 'string'],
+            'show_cost_breakdown'    => ['nullable', 'boolean'],
+            'show_item_segmentation' => ['nullable', 'boolean'],
             'vat_rate'                     => ['nullable', 'numeric', 'min:0', 'max:100'],
             'delivery_installation_amount' => ['nullable', 'numeric', 'min:0'],
             'upfront_percent'              => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -926,6 +928,11 @@ class SalesQuoteController extends Controller
             'currency_code' => ! empty($v['currency_code']) ? strtoupper(trim($v['currency_code'])) : 'NGN',
             'reference'     => $v['reference'] ?? null,
             'notes'         => $v['notes'] ?? null,
+            // the create/edit forms always submit these via a hidden
+            // fallback + checkbox pair, so !empty() alone correctly reads
+            // an unchecked box as false rather than "field absent"
+            'show_cost_breakdown'    => !empty($v['show_cost_breakdown']),
+            'show_item_segmentation' => !empty($v['show_item_segmentation']),
             'vat_rate'                     => $v['vat_rate'] ?? 7.5,
             'delivery_installation_amount' => $v['delivery_installation_amount'] ?? 0,
             'upfront_percent'              => $v['upfront_percent'] ?? 80,

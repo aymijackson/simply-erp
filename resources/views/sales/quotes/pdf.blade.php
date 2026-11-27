@@ -75,7 +75,7 @@
                 <td class="center">{{ $sn++ }}</td>
                 <td>
                     {{ strtoupper($line->display_description) }}
-                    @if($line->cost_breakdown_visible && $line->cost_breakdown)
+                    @if($quote->show_cost_breakdown && $line->cost_breakdown_visible && $line->cost_breakdown)
                         <div style="font-size:9px; color:#666; font-style:italic;">{{ collect($line->cost_breakdown)->map(fn ($b) => $b['label'].': '.number_format($b['amount'], 2))->implode(', ') }}</div>
                     @endif
                 </td>
@@ -94,7 +94,7 @@
                     <td class="center">{{ $sn++ }}</td>
                     <td>
                         {{ strtoupper($line->display_description) }}
-                        @if($line->cost_breakdown_visible && $line->cost_breakdown)
+                        @if($quote->show_cost_breakdown && $line->cost_breakdown_visible && $line->cost_breakdown)
                             <div style="font-size:9px; color:#666; font-style:italic;">{{ collect($line->cost_breakdown)->map(fn ($b) => $b['label'].': '.number_format($b['amount'], 2))->implode(', ') }}</div>
                         @endif
                     </td>
@@ -113,7 +113,7 @@
     </tbody>
 </table>
 
-@if($itemSegmentationSummary->isNotEmpty())
+@if($quote->show_item_segmentation && $itemSegmentationSummary->isNotEmpty())
 <div class="band center" style="padding:6px; margin-bottom:4px;">ITEM SEGMENTATION SUMMARY</div>
 <table class="items-table" style="margin-bottom:10px;">
     <thead>

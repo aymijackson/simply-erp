@@ -459,6 +459,8 @@ class BoqController extends Controller
             'project_id'   => ['required', 'string', 'max:255'],
             'boq_date'     => ['required', 'date'],
             'notes'        => ['nullable', 'string'],
+            'show_cost_breakdown'    => ['nullable', 'boolean'],
+            'show_item_segmentation' => ['nullable', 'boolean'],
 
             'sections'         => ['nullable', 'array'],
             'sections.*.code'  => ['nullable', 'string', 'max:40'],
@@ -508,6 +510,11 @@ class BoqController extends Controller
             'customer_site_id' => $v['customer_site_id'] ?? null,
             'boq_date'         => $v['boq_date'],
             'notes'            => $v['notes'] ?? null,
+            // the create/edit forms always submit these via a hidden
+            // fallback + checkbox pair, so !empty() alone correctly reads
+            // an unchecked box as false rather than "field absent"
+            'show_cost_breakdown'    => !empty($v['show_cost_breakdown']),
+            'show_item_segmentation' => !empty($v['show_item_segmentation']),
         ];
 
         // See SalesQuoteController::validateQuote() for why ksort() is

@@ -2,7 +2,7 @@
     <td>{{ $i }}</td>
     <td>
         {{ $l->display_description }}
-        @if($l->cost_breakdown_visible && $l->cost_breakdown)
+        @if(($boq->show_cost_breakdown ?? false) && $l->cost_breakdown_visible && $l->cost_breakdown)
             <div class="text-muted small">{{ collect($l->cost_breakdown)->map(fn ($b) => $b['label'].': '.number_format($b['amount'], 2))->implode(', ') }}</div>
         @endif
     </td>

@@ -6,7 +6,7 @@
         @elseif($l->catalog_item_id)
             <div class="text-muted small">Catalog{{ $l->catalogItem?->code ? ' · '.$l->catalogItem->code : '' }}</div>
         @endif
-        @if($l->cost_breakdown_visible && $l->cost_breakdown)
+        @if(($quote->show_cost_breakdown ?? false) && $l->cost_breakdown_visible && $l->cost_breakdown)
             <div class="text-muted small">{{ collect($l->cost_breakdown)->map(fn ($b) => $b['label'].': '.number_format($b['amount'], 2))->implode(', ') }}</div>
         @endif
     </td>
