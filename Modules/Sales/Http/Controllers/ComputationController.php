@@ -398,9 +398,20 @@ class ComputationController extends BaseController
                 }
             }
 
-            $grandTotal = round($subtotal + $markupAmount, 2);
             if ($target === 'quote') {
-                $document->update(['subtotal' => $subtotal, 'total_amount' => $grandTotal]);
+                // Recompute from the lines actually just persisted (their
+                // amounts already carry the distributed markup) - matching
+                // SalesQuoteController::computeTotals()'s own formula
+                // exactly, rather than reusing $subtotal/$markupAmount
+                // (the PRE-distribution figures) which would leave the
+                // quote's stored subtotal understated by the whole markup.
+                $freshLines = $document->lines()->get();
+                $document->update([
+                    'subtotal'       => round($freshLines->sum(fn ($l) => (float) $l->qty * (float) $l->unit_price), 2),
+                    'discount_total' => round($freshLines->sum(fn ($l) => (float) $l->discount_amount), 2),
+                    'tax_total'      => round($freshLines->sum(fn ($l) => (float) $l->tax_amount), 2),
+                    'total_amount'   => round($freshLines->sum(fn ($l) => (float) $l->line_total), 2),
+                ]);
             }
 
             return $document;
