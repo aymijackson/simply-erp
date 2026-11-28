@@ -52,12 +52,7 @@
 
                 <div class="col-md-3">
                     <label class="form-label mb-1">Owner</label>
-                    <select id="filter_owner_id" class="form-control">
-                        <option value="">All</option>
-                        @foreach($employees as $e)
-                            <option value="{{ $e->id }}">{{ trim(($e->first_name ?? '').' '.($e->last_name ?? '')) }}</option>
-                        @endforeach
-                    </select>
+                    <select id="filter_owner_id" class="form-control" style="width:100%"></select>
                 </div>
 
                 <div class="col-md-2 d-flex gap-2">
@@ -156,11 +151,7 @@
 
                     <div class="col-md-4">
                         <label class="form-label">Owner <span class="text-danger">*</span></label>
-                        <select name="owner_id" id="owner_id" class="form-control" required>
-                            @foreach($employees as $e)
-                                <option value="{{ $e->id }}">{{ trim(($e->first_name ?? '').' '.($e->last_name ?? '')) }}</option>
-                            @endforeach
-                        </select>
+                        <select name="owner_id" id="owner_id" class="form-control" style="width:100%" required></select>
                         <small class="text-danger" data-err="owner_id"></small>
                     </div>
 
@@ -220,6 +211,7 @@
 
         // IMPORTANT: using CustomerController@select2
         customerS2: @json(route('admin.customers.select2')),
+        usersS2:    @json(route('admin.crm.opportunities.lookups.users')),
     };
 
     const canDelete = @json(auth()->user()->can('crm.opportunities.delete'));
@@ -285,6 +277,54 @@
     }
     initCustomerFilterSelect2();
 
+    // ---- Select2: owner (modal) ----
+    function initOwnerSelect2($el, dropdownParent, selectedId=null, selectedText=null){
+        if ($el.hasClass('select2-hidden-accessible')) $el.select2('destroy');
+
+        $el.select2({
+            theme: 'bootstrap4',
+            dropdownParent: dropdownParent,
+            placeholder: 'Search user...',
+            allowClear: true,
+            ajax: {
+                url: routes.usersS2,
+                dataType: 'json',
+                delay: 250,
+                data: params => ({ q: params.term || '' }),
+                processResults: data => ({ results: data }),
+                cache: true
+            }
+        });
+
+        if(selectedId && selectedText){
+            const opt = new Option(selectedText, selectedId, true, true);
+            $el.append(opt).trigger('change');
+        } else {
+            $el.val(null).trigger('change');
+        }
+    }
+
+    // ---- Select2: owner (filter) ----
+    function initOwnerFilterSelect2(){
+        const $el = $('#filter_owner_id');
+        if ($el.hasClass('select2-hidden-accessible')) $el.select2('destroy');
+
+        $el.select2({
+            theme: 'bootstrap4',
+            placeholder: 'All users',
+            allowClear: true,
+            ajax: {
+                url: routes.usersS2,
+                dataType: 'json',
+                delay: 250,
+                data: params => ({ q: params.term || '' }),
+                processResults: data => ({ results: data }),
+                cache: true
+            }
+        });
+    }
+    initOwnerFilterSelect2();
+
     // ---- DataTable ----
     const table = $('#oppsTable').DataTable({
         processing: true,
@@ -307,7 +347,7 @@
             { data:'stage', name:'stage' },
             { data:'probability_fmt', orderable:false, searchable:false },
             { data:'close_date_fmt', orderable:false, searchable:false },
-            { data:'owner_name', name:'owner.first_name', defaultContent:'—' },
+            { data:'owner_name', name:'owner.name', defaultContent:'—' },
             { data:'actions', orderable:false, searchable:false },
         ],
         drawCallback: function(){ syncBulkDeleteBtn(); }
@@ -317,7 +357,7 @@
     $('#applyFiltersBtn').on('click', () => table.ajax.reload());
     $('#resetFiltersBtn').on('click', function(){
         $('#filter_stage').val('');
-        $('#filter_owner_id').val('');
+        $('#filter_owner_id').val(null).trigger('change');
         $('#filter_customer_id').val(null).trigger('change');
         table.ajax.reload();
     });
@@ -351,6 +391,7 @@
         $('#opp_id').val('');
         $('#oppModalTitle').text('Add Opportunity');
         initCustomerSelect2($('#customer_id'), $('#oppModal'));
+        initOwnerSelect2($('#owner_id'), $('#oppModal'));
         modal.show();
     });
 
@@ -366,10 +407,10 @@
         $('#stage').val(record.stage || 'prospecting');
         $('#probability').val(record.probability ?? '');
         $('#close_date').val(record.close_date || '');
-        $('#owner_id').val(record.owner_id || '');
         $('#notes').val(record.notes || '');
 
         initCustomerSelect2($('#customer_id'), $('#oppModal'), record.customer_id, record.customer_name || 'Selected customer');
+        initOwnerSelect2($('#owner_id'), $('#oppModal'), record.owner_id, record.owner_name || 'Selected user');
         modal.show();
     });
 

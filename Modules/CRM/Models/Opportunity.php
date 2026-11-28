@@ -4,7 +4,7 @@ namespace Modules\CRM\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Modules\HRM\Models\Employee;
+use App\Models\User;
 use Modules\CRM\Traits\HasNotes;
 
 class Opportunity extends Model
@@ -35,6 +35,6 @@ class Opportunity extends Model
 
     public function owner()
     {
-        return $this->belongsTo(Employee::class, 'owner_id');
+        return $this->belongsTo(User::class, 'owner_id');
     }
 }

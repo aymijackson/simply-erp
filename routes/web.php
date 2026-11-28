@@ -2850,6 +2850,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                 
                 Route::get('/',            [OpportunityController::class, 'index'])->middleware('permission:crm.opportunities.view')->name('index');
                 Route::get('/datatable',  [OpportunityController::class, 'datatable'])->middleware('permission:crm.opportunities.view')->name('datatable');
+                Route::get('/lookups/users', [OpportunityController::class, 'lookupUsers'])->middleware('permission:crm.opportunities.view')->name('lookups.users');
             
                 Route::post('opportunities',           [OpportunityController::class, 'store'])->middleware('permission:crm.opportunities.create')->name('store');
                 Route::put('/{opportunity}',[OpportunityController::class, 'update'])->middleware('permission:crm.opportunities.update')->name('update');

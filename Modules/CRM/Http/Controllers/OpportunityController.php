@@ -5,15 +5,13 @@ namespace Modules\CRM\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Modules\CRM\Models\Opportunity;
-use Modules\HRM\Models\Employee;
+use App\Models\User;
 use App\Http\Controllers\BaseController;
 
 class OpportunityController extends BaseController
 {
     public function index()
     {
-        $employees = Employee::select('id','first_name','last_name')->orderBy('first_name')->get();
-
         $stages = [
             'prospecting'   => 'Prospecting',
             'qualification' => 'Qualification',
@@ -23,13 +21,33 @@ class OpportunityController extends BaseController
             'lost'          => 'Lost',
         ];
 
-        return view('crm.opportunities.index', compact('employees','stages'));
+        return view('crm.opportunities.index', compact('stages'));
+    }
+
+    /**
+     * Select2 AJAX source for the owner picker - Users (this app's real
+     * "who can own this" pool, see [[LeadController::lookupUsers]]),
+     * scoped to the companies the current user can see.
+     */
+    public function lookupUsers(Request $request)
+    {
+        $q = trim((string) $request->get('q', ''));
+
+        $rows = User::query()
+            ->inCompanies(user_company_ids())
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
+            ->orderBy('name')
+            ->limit(30)
+            ->get()
+            ->map(fn ($u) => ['id' => $u->id, 'text' => $u->name]);
+
+        return response()->json($rows);
     }
 
     public function datatable(Request $request)
     {
         $q = Opportunity::query()
-            ->with(['customer:id,name,email', 'owner:id,first_name,last_name'])
+            ->with(['customer:id,name,email', 'owner:id,name'])
             ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()))
             ->select('opportunities.*');
 
@@ -52,10 +70,7 @@ class OpportunityController extends BaseController
             ->addColumn('close_date_fmt', fn($o) =>
                 $o->close_date ? \Carbon\Carbon::parse($o->close_date)->format('d-m-Y') : '—')
 
-            ->addColumn('owner_name', function ($o) {
-                $fn = trim(($o->owner?->first_name ?? '').' '.($o->owner?->last_name ?? ''));
-                return e($fn ?: '—');
-            })
+            ->addColumn('owner_name', fn ($o) => e($o->owner?->name ?? '—'))
 
             ->addColumn('actions', function ($o) {
                 $payload = [
@@ -68,6 +83,7 @@ class OpportunityController extends BaseController
                     'probability' => $o->probability,
                     'close_date' => $o->close_date ? \Carbon\Carbon::parse($o->close_date)->format('Y-m-d') : null,
                     'owner_id' => $o->owner_id,
+                    'owner_name' => $o->owner?->name,
                     'notes' => $o->notes,
                 ];
                 $record = htmlspecialchars(json_encode($payload), ENT_QUOTES, 'UTF-8');
@@ -108,7 +124,7 @@ class OpportunityController extends BaseController
             'stage'       => 'required|string|max:255',
             'probability' => 'nullable|numeric|min:0|max:100',
             'close_date'  => 'nullable|date',
-            'owner_id'    => 'required|exists:employees,id',
+            'owner_id'    => 'required|exists:users,id',
             'notes'       => 'nullable|string',
         ]);
 
@@ -158,7 +174,7 @@ class OpportunityController extends BaseController
             'stage'       => 'required|string|max:255',
             'probability' => 'nullable|numeric|min:0|max:100',
             'close_date'  => 'nullable|date',
-            'owner_id'    => 'required|exists:employees,id',
+            'owner_id'    => 'required|exists:users,id',
             'notes'       => 'nullable|string',
         ]);
 
@@ -238,22 +254,16 @@ class OpportunityController extends BaseController
     }
 
     /**
-     * Tells the opportunity's owner (an Employee) when it's marked won/
-     * lost - only when they have a linked login, skipped when the actor
-     * is that employee's own user account.
+     * Tells the opportunity's owner when it's marked won/lost - skipped
+     * when the actor is the owner themselves.
      */
     private function notifyOwner(Opportunity $opportunity, string $title, string $message): void
     {
-        if (empty($opportunity->owner_id)) {
+        if (empty($opportunity->owner_id) || (int) $opportunity->owner_id === (int) auth()->id()) {
             return;
         }
 
-        $owner = Employee::find($opportunity->owner_id);
-        if (!$owner || !$owner->user_id || (int) $owner->user_id === (int) auth()->id()) {
-            return;
-        }
-
-        $user = $owner->user;
+        $user = User::find($opportunity->owner_id);
         if (!$user) {
             return;
         }
