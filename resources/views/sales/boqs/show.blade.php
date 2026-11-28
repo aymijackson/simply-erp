@@ -23,6 +23,9 @@
         @endif
       @endcan
 
+      <a class="btn btn-outline-dark" href="{{ route('admin.sales.boqs.preview', $boq->id) }}" target="_blank">
+        <i class="fas fa-eye me-1"></i> Preview
+      </a>
       <a class="btn btn-outline-primary" href="{{ route('admin.sales.boqs.pdf', $boq->id) }}" target="_blank">
         <i class="fas fa-file-pdf me-1"></i> PDF
       </a>

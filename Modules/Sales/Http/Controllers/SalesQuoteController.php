@@ -503,6 +503,16 @@ class SalesQuoteController extends Controller
         return $pdf->download(($quote->quote_no ?: 'sales-quote-'.$quote->id).'.pdf');
     }
 
+    /** Same render as pdf(), opened inline (no save dialog, no audit noise) so toggling a display setting can be eyeballed without downloading each time. */
+    public function preview(SalesQuote $quote)
+    {
+        $this->authorizeCompany($quote);
+
+        $pdf = Pdf::loadView('sales.quotes.pdf', $this->buildQuoteViewModel($quote))->setPaper('a4', 'portrait');
+
+        return $pdf->stream(($quote->quote_no ?: 'sales-quote-'.$quote->id).'.pdf');
+    }
+
     public function excel(SalesQuote $quote)
     {
         $this->authorizeCompany($quote);

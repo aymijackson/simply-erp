@@ -324,37 +324,17 @@ class ComputationController extends BaseController
 
             $visibleKeys = collect($computation->template->elements ?? [])->where('is_visible_on_document', true)->pluck('key')->all();
 
-            // Base amount per line (before markup) - needed up front so each
-            // line's markup share can be weighted by its portion of the
-            // subtotal, and so the last line can absorb whatever rounding
-            // remainder the proportional split leaves over.
-            $baseAmounts = $computation->lines->map(
-                fn ($line) => round((float) $line->computed_unit_price * (float) $line->qty, 2)
-            );
-            $subtotal = $baseAmounts->sum();
-            $markupAmount = $computation->markupAmount();
+            // Markup is folded directly into each line's own price - not
+            // appended as a separate line - so the lines a client sees
+            // always sum to the document's stated total on their own.
+            // markupShares() uses the exact same split the Computation's
+            // own show page previews, so a line here never disagrees with
+            // what was shown before pushing.
+            $markupShares = $computation->markupShares();
 
-            $lineCount = $computation->lines->count();
-            $allocated = 0.0;
-
-            foreach ($computation->lines as $i => $line) {
-                $baseAmount = $baseAmounts[$i];
-
-                // Markup is folded directly into each line's own price - not
-                // appended as a separate line - so the lines a client sees
-                // always sum to the document's stated total on their own.
-                // Distributed proportionally to each line's share of the
-                // subtotal (evenly if the subtotal is zero); the last line
-                // takes whatever remainder rounding leaves, so the sum of
-                // every line's share is always exactly $markupAmount.
-                if ($i === $lineCount - 1) {
-                    $markupShare = round($markupAmount - $allocated, 2);
-                } else {
-                    $ratio = $subtotal > 0 ? ($baseAmount / $subtotal) : (1 / $lineCount);
-                    $markupShare = round($markupAmount * $ratio, 2);
-                }
-                $allocated += $markupShare;
-
+            foreach ($computation->lines as $line) {
+                $markupShare = $markupShares[$line->id] ?? 0.0;
+                $baseAmount = round((float) $line->computed_unit_price * (float) $line->qty, 2);
                 $amount = round($baseAmount + $markupShare, 2);
                 $qty = (float) $line->qty;
                 $unitPrice = $qty != 0.0 ? round($amount / $qty, 4) : $amount;
@@ -365,6 +345,15 @@ class ComputationController extends BaseController
                         && in_array($el['key'] ?? null, $visibleKeys, true))
                     ->map(fn ($el) => ['label' => $el['label'], 'amount' => (float) $el['computed_amount']])
                     ->values()->all();
+
+                // the markup share itself rides along in the same
+                // breakdown note (gated by the document's existing
+                // show_cost_breakdown toggle) rather than needing its own
+                // separate toggle - it's just another line in the note
+                if ($markupShare != 0.0) {
+                    $breakdown[] = ['label' => $computation->markup_label ?: 'Markup', 'amount' => $markupShare];
+                }
+
                 $hasVisibleBreakdown = !empty($breakdown);
 
                 if ($target === 'quote') {

@@ -77,4 +77,41 @@ class Computation extends Model
     {
         return round($this->subtotal() + $this->markupAmount(), 2);
     }
+
+    /**
+     * Each line's markup share, keyed by the line's own id - the exact same
+     * proportional-split-with-last-line-absorbs-the-remainder algorithm
+     * ComputationController::push() uses to fold markup into every pushed
+     * line's price, so a preview here never drifts from what actually gets
+     * pushed. Weighted by each line's share of the subtotal (split evenly
+     * if the subtotal is zero).
+     *
+     * @return array<int, float> line id => markup share
+     */
+    public function markupShares(): array
+    {
+        $lines = $this->lines;
+        $lineCount = $lines->count();
+        if ($lineCount === 0) {
+            return [];
+        }
+
+        $subtotal = $this->subtotal();
+        $markupAmount = $this->markupAmount();
+        $allocated = 0.0;
+        $shares = [];
+
+        foreach ($lines as $i => $line) {
+            if ($i === $lineCount - 1) {
+                $share = round($markupAmount - $allocated, 2);
+            } else {
+                $ratio = $subtotal > 0 ? ((float) $line->line_total / $subtotal) : (1 / $lineCount);
+                $share = round($markupAmount * $ratio, 2);
+            }
+            $allocated += $share;
+            $shares[$line->id] = $share;
+        }
+
+        return $shares;
+    }
 }

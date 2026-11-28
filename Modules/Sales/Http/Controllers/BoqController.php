@@ -214,6 +214,16 @@ class BoqController extends Controller
         return $pdf->download(($boq->boq_no ?: 'boq-'.$boq->id).'.pdf');
     }
 
+    /** Same render as pdf(), opened inline (no save dialog, no audit noise) so toggling a display setting can be eyeballed without downloading each time. */
+    public function preview(Boq $boq)
+    {
+        $this->authorizeCompany($boq);
+
+        $pdf = Pdf::loadView('sales.boqs.pdf', $this->buildBoqViewModel($boq))->setPaper('a4', 'portrait');
+
+        return $pdf->stream(($boq->boq_no ?: 'boq-'.$boq->id).'.pdf');
+    }
+
     public function excel(Boq $boq)
     {
         $this->authorizeCompany($boq);

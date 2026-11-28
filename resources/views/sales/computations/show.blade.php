@@ -36,11 +36,20 @@
                             <th class="text-end">Unit Price</th>
                             <th>Applied Elements</th>
                             <th class="text-end">Computed Unit Price</th>
-                            <th class="text-end">Line Total</th>
+                            <th class="text-end">Line Total (before markup)</th>
+                            <th class="text-end">Markup Share</th>
+                            <th class="text-end">Final Unit Price</th>
+                            <th class="text-end">Final Line Total</th>
                         </tr>
                     </thead>
                     <tbody>
+                    @php $markupShares = $computation->markupShares(); @endphp
                     @foreach($computation->lines as $line)
+                        @php
+                            $markupShare = $markupShares[$line->id] ?? 0;
+                            $finalLineTotal = $line->line_total + $markupShare;
+                            $finalUnitPrice = $line->qty != 0 ? $finalLineTotal / $line->qty : $finalLineTotal;
+                        @endphp
                         <tr>
                             <td>{{ $line->description ?: ($line->catalogItem->description ?? '—') }}</td>
                             <td>{{ $line->uom }}</td>
@@ -53,6 +62,9 @@
                             </td>
                             <td class="text-end">{{ number_format($line->computed_unit_price, 2) }}</td>
                             <td class="text-end">{{ number_format($line->line_total, 2) }}</td>
+                            <td class="text-end text-success">+{{ number_format($markupShare, 2) }}</td>
+                            <td class="text-end fw-bold">{{ number_format($finalUnitPrice, 2) }}</td>
+                            <td class="text-end fw-bold">{{ number_format($finalLineTotal, 2) }}</td>
                         </tr>
                     @endforeach
                     </tbody>
@@ -60,14 +72,17 @@
                         <tr>
                             <td colspan="6" class="text-end fw-bold">Subtotal</td>
                             <td class="text-end fw-bold">{{ number_format($computation->subtotal(), 2) }}</td>
+                            <td colspan="3"></td>
                         </tr>
                         <tr>
                             <td colspan="6" class="text-end fw-bold">{{ $computation->markup_label }} ({{ $computation->markup_type === 'percent' ? $computation->markup_value.'%' : 'Fixed' }})</td>
                             <td class="text-end fw-bold">{{ number_format($computation->markupAmount(), 2) }}</td>
+                            <td colspan="3"></td>
                         </tr>
                         <tr>
                             <td colspan="6" class="text-end fw-bold">Grand Total</td>
                             <td class="text-end fw-bold text-primary">{{ number_format($computation->grandTotal(), 2) }}</td>
+                            <td colspan="3" class="text-muted small align-middle">= sum of every line's Final Line Total</td>
                         </tr>
                     </tfoot>
                 </table>

@@ -1774,6 +1774,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             Route::get('{quote}/pdf', [SalesQuoteController::class, 'pdf'])
                 ->name('pdf')->middleware('permission:sales.quotes.view');
 
+            Route::get('{quote}/preview', [SalesQuoteController::class, 'preview'])
+                ->name('preview')->middleware('permission:sales.quotes.view');
+
             Route::get('{quote}/excel', [SalesQuoteController::class, 'excel'])
                 ->name('excel')->middleware('permission:sales.quotes.view');
 
@@ -1882,6 +1885,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
 
             Route::get('{boq}/pdf', [\Modules\Sales\Http\Controllers\BoqController::class, 'pdf'])
                 ->name('pdf')->middleware('permission:sales.boqs.export');
+
+            Route::get('{boq}/preview', [\Modules\Sales\Http\Controllers\BoqController::class, 'preview'])
+                ->name('preview')->middleware('permission:sales.boqs.export');
 
             Route::get('{boq}/excel', [\Modules\Sales\Http\Controllers\BoqController::class, 'excel'])
                 ->name('excel')->middleware('permission:sales.boqs.export');
