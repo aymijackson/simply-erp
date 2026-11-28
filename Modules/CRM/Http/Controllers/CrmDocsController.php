@@ -20,18 +20,23 @@ class CrmDocsController extends BaseController
         return view('crm.docs.work_flow.workflow_privileges');
     }
 
-    // OPTIONAL: downloads (place files in public/docs/)
+    /**
+     * These were always going to 404 - public/docs/ (where a pre-built
+     * export was meant to be dropped in) has never existed in this repo.
+     * No standalone (non-master-layout) template exists to generate a real
+     * PDF/HTML export from, so rather than leave a dead link, send the
+     * user to the live page - it has the exact same content, just viewed
+     * in-app instead of downloaded.
+     */
     public function downloadPdf()
     {
-        $path = public_path('docs/CRM_Workflow_and_Privileges_SOP.pdf');
-        abort_unless(file_exists($path), 404);
-        return response()->download($path, 'CRM_Workflow_and_Privileges_SOP.pdf');
+        return redirect()->route('admin.crm.docs.workflow_privileges.index')
+            ->with('info', 'A downloadable PDF export isn\'t available yet - showing the live SOP page instead.');
     }
 
     public function downloadHtml()
     {
-        $path = public_path('docs/crm_workflow_privileges.html');
-        abort_unless(file_exists($path), 404);
-        return response()->download($path, 'crm_workflow_privileges.html');
+        return redirect()->route('admin.crm.docs.workflow_privileges.index')
+            ->with('info', 'A downloadable HTML export isn\'t available yet - showing the live SOP page instead.');
     }
 }

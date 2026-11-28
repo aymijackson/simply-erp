@@ -103,7 +103,8 @@
       'actions'=> [
         'Create/update product master data',
         'Assign brand, category, unit',
-        'Control active/inactive products'
+        'Control active/inactive products',
+        'Upload a photo gallery (multiple images, one marked primary) via the product\'s Details page - the legacy single image_path field still works as a fallback when no gallery image exists.'
       ]
     ],
     [
@@ -116,7 +117,8 @@
         'Create/update SKU variants',
         'Assign attribute values per variant',
         'Variants drive stock-level tracking',
-        'Stock Quantity is not set here - it is a read-only total from the stock ledger. Use Stock Entries (or a Goods Receipt) to actually receive stock for a new variant.'
+        'Stock Quantity is not set here - it is a read-only total from the stock ledger. Use Stock Entries (or a Goods Receipt) to actually receive stock for a new variant.',
+        'Each variant can have its own image gallery, uploaded from the per-product Variant Management page (not the flat variants list) - open a product\'s Details page and use "Variants" to manage its variants and their images together, with stock broken down by store.'
       ]
     ],
   ];
@@ -271,7 +273,7 @@
   <div class="cardx">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap" style="gap:.5rem;">
       <h6 class="m-0 font-weight-bold text-primary">Detailed SOP (by menu item)</h6>
-      <div class="mono">Visibility uses your sidebar permissions: inventory.products.*.view</div>
+      <div class="mono">Enforced at the route level by inventory.products.*.view (not just sidebar visibility)</div>
     </div>
 
     <div class="card-body">

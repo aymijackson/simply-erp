@@ -6,9 +6,16 @@
 @section('content')
 @php
   /**
-   * SOURCE OF TRUTH: sidebar permissions + routes
-   * We ONLY show the view permissions because that is what your sidebar proves exists today.
-   * (You can later expand to create/edit/delete once you add them to your permissions table.)
+   * SOURCE OF TRUTH: the permissions actually seeded in
+   * RolesAndPermissionsSeeder.php, enforced server-side via route
+   * middleware (not just a hidden sidebar link) since commit 917de72 -
+   * every inventory.products.* route below is gated by this exact
+   * permission at the route level, so denying it blocks direct-URL access
+   * too, not just the menu item.
+   * Each resource currently only has a .view permission - create/edit/
+   * delete aren't yet broken out per-resource (Products itself additionally
+   * has a standalone inventory.products.force_delete, covered separately
+   * below since it isn't a per-resource "menu" permission).
    */
   $resources = [
     ['key'=>'units',            'label'=>'Units',            'route'=>'admin.inventory.products.units.index',           'perm'=>'inventory.products.units.view',            'icon'=>'fas fa-ruler-combined'],
@@ -78,7 +85,8 @@
     <div>
       <h1 class="h3 mb-1 text-gray-800">Products — SOP & Privileges</h1>
       <div class="text-muted">
-        This page shows who can access each Products menu item, based on sidebar permissions.
+        This page shows who can access each Products menu item and route, based on permissions
+        enforced at the route level (not just a hidden sidebar link).
       </div>
     </div>
     <div class="d-flex flex-wrap" style="gap:.5rem;">
@@ -94,10 +102,11 @@
   <div class="hero mb-4">
     <div class="font-weight-bold text-gray-800">What “Privileges” means here</div>
     <div class="text-muted" style="font-size:15px;">
-      Your sidebar currently proves these permission keys exist: <span class="mono">inventory.products.*.view</span>.
-      So this matrix focuses on **menu access (view)**.
+      Each permission below (<span class="mono">inventory.products.*.view</span>) is enforced by route
+      middleware - without it, a direct URL to that page returns a 403, it isn't just a hidden menu item.
       <br>
-      If you later add <span class="mono">create/edit/delete</span> permissions, we can expand this table to include them.
+      Each resource currently only has a <span class="mono">.view</span> permission - create/edit/delete
+      aren't yet broken out per-resource. If you add them to the permissions table, expand this table to match.
     </div>
   </div>
 
@@ -147,6 +156,25 @@
         <strong>Control recommendation:</strong> Restrict master data (Units/Attributes/Values) to Admins.
         Allow Products/Variants to inventory officers. Sales users should be view-only.
       </div>
+    </div>
+  </div>
+
+  {{-- Destructive action --}}
+  <div class="cardx mb-4">
+    <div class="card-header bg-white">
+      <h6 class="m-0 font-weight-bold text-primary">Destructive action: Force Delete</h6>
+    </div>
+    <div class="card-body">
+      <p class="mb-1">
+        Permanently removing a Product (bypassing the normal soft-delete) requires a separate permission -
+        it's an action gate, not a "menu" you navigate to, so it sits outside the matrix above.
+      </p>
+      <span class="perm-pill {{ auth()->user()?->can('inventory.products.force_delete') ? 'y' : 'n' }}">
+        <i class="fas {{ auth()->user()?->can('inventory.products.force_delete') ? 'fa-check-circle' : 'fa-times-circle' }}"></i>
+        {{ auth()->user()?->can('inventory.products.force_delete') ? 'Allowed' : 'Denied' }}
+      </span>
+      <span class="mono ms-2">inventory.products.force_delete</span>
+      <div class="text-muted mt-2" style="font-size:14px;">Grant this only to Admins - it's irreversible and should be rare.</div>
     </div>
   </div>
 
