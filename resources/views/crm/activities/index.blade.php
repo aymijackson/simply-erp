@@ -30,12 +30,7 @@
       <div class="row g-2">
         <div class="col-md-3">
           <label class="form-label">Owner</label>
-          <select class="form-control" id="filterOwner">
-            <option value="">All</option>
-            @foreach($employees as $e)
-              <option value="{{ $e->id }}">{{ $e->first_name }} {{ $e->last_name }}</option>
-            @endforeach
-          </select>
+          <select class="form-control" id="filterOwner" style="width:100%"></select>
         </div>
 
         <div class="col-md-2">
@@ -153,13 +148,8 @@
             </div>
 
             <div class="col-md-6">
-              <label class="form-label">Owner (Employee)</label>
-              <select class="form-control" id="owner_id" required>
-                <option value="">Select...</option>
-                @foreach($employees as $e)
-                  <option value="{{ $e->id }}">{{ $e->first_name }} {{ $e->last_name }}</option>
-                @endforeach
-              </select>
+              <label class="form-label">Owner</label>
+              <select class="form-control" id="owner_id" style="width:100%" required></select>
             </div>
 
             <div class="col-md-3">
@@ -203,7 +193,57 @@
   const routes = {
     fetchRelatables: @json(route('admin.crm.activities.fetch_relatables')),
     customerS2: @json(route('admin.customers.select2')),
+    usersS2: @json(route('admin.crm.activities.lookups.users')),
   };
+
+  // ---- Select2: owner (modal) ----
+  function initOwnerSelect2($el, dropdownParent, selectedId = null, selectedText = null) {
+    if ($el.hasClass('select2-hidden-accessible')) $el.select2('destroy');
+
+    $el.select2({
+      theme: 'bootstrap4',
+      dropdownParent: dropdownParent,
+      placeholder: 'Search user...',
+      allowClear: true,
+      ajax: {
+        url: routes.usersS2,
+        dataType: 'json',
+        delay: 250,
+        data: params => ({ q: params.term || '' }),
+        processResults: data => ({ results: data }),
+        cache: true
+      }
+    });
+
+    if (selectedId && selectedText) {
+      const opt = new Option(selectedText, selectedId, true, true);
+      $el.append(opt).trigger('change');
+    } else {
+      $el.val(null).trigger('change');
+    }
+  }
+
+  // ---- Select2: owner (filter) ----
+  function initOwnerFilterSelect2() {
+    const $el = $('#filterOwner');
+    if ($el.hasClass('select2-hidden-accessible')) $el.select2('destroy');
+
+    $el.select2({
+      theme: 'bootstrap4',
+      placeholder: 'All users',
+      allowClear: true,
+      ajax: {
+        url: routes.usersS2,
+        dataType: 'json',
+        delay: 250,
+        data: params => ({ q: params.term || '' }),
+        processResults: data => ({ results: data }),
+        cache: true
+      }
+    });
+  }
+
+  initOwnerFilterSelect2();
 
   function relatedSelect2Url(type){
     return type === 'Modules\\CRM\\Models\\Customer' ? routes.customerS2 : routes.fetchRelatables;
@@ -292,7 +332,7 @@
     $('#activity_type').val('call');
     $('#status').val('pending');
     $('#due_date').val('');
-    $('#owner_id').val('');
+    initOwnerSelect2($('#owner_id'), $('#activityModal'));
     $('#related_type').val('');
     initRelatedSelect2('');
   }
@@ -317,7 +357,7 @@
     $('#activity_type').val(rec.activity_type);
     $('#status').val(rec.status);
     $('#due_date').val(rec.due_date);
-    $('#owner_id').val(rec.owner_id);
+    initOwnerSelect2($('#owner_id'), $('#activityModal'), rec.owner_id, rec.owner_name || 'Selected user');
 
     $('#related_type').val(rec.related_type || '');
     initRelatedSelect2(rec.related_type, rec.related_id, rec.related_label || 'Selected');

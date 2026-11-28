@@ -3,7 +3,6 @@
 namespace Modules\CRM\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Modules\HRM\Models\Employee;
 use Modules\CRM\Traits\HasNotes;
 use App\Models\User;
 
@@ -56,10 +55,10 @@ class Activity extends Model
         });
     }
 
-    // Owner (employee assigned to this activity)
+    // Owner (user assigned to this activity)
     public function owner()
     {
-        return $this->belongsTo(Employee::class, 'owner_id');
+        return $this->belongsTo(User::class, 'owner_id');
     }
 
     // Related model polymorphic relationship (optional)

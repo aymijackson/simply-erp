@@ -2482,6 +2482,10 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                 ->middleware('permission:crm.activities.view')
                 ->name('fetch_relatables');
 
+                Route::get('/lookups/users', [ActivityController::class, 'lookupUsers'])
+                ->middleware('permission:crm.activities.view')
+                ->name('lookups.users');
+
                 Route::post('/', [ActivityController::class, 'store'])
                     ->middleware('permission:crm.activities.create')
                     ->name('store');

@@ -156,7 +156,7 @@
       $('#k_due_next7').text(k.due_next_7 ?? '—');
       $('#k_rate').text((k.completion_rate ?? 0) + '%');
 
-      $('#k_top_owner').text(k.top_owner_id ? ('Employee #' + k.top_owner_id) : '—');
+      $('#k_top_owner').text(k.top_owner_id ? ('User #' + k.top_owner_id) : '—');
       $('#k_top_owner_count').text(k.top_owner_count ? (k.top_owner_count + ' activities') : '');
 
       const c = await $.get(routes.charts, f);

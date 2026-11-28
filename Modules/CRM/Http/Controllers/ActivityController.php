@@ -8,7 +8,7 @@ use Modules\CRM\Models\Activity;
 use Modules\CRM\Models\Customer;
 use Modules\CRM\Models\Lead;
 use Modules\CRM\Models\Opportunity;
-use Modules\HRM\Models\Employee;
+use App\Models\User;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 use Yajra\DataTables\Facades\DataTables;
@@ -25,10 +25,27 @@ class ActivityController extends Controller
 
     public function index()
     {
-        // for filters + modal selects
-        $employees = Employee::select('id','first_name','last_name')->orderBy('first_name')->get();
+        return view('crm.activities.index');
+    }
 
-        return view('crm.activities.index', compact('employees'));
+    /**
+     * Select2 AJAX source for the owner picker - Users (this app's real
+     * "who can own this" pool, see [[LeadController::lookupUsers]]),
+     * scoped to the companies the current user can see.
+     */
+    public function lookupUsers(Request $request)
+    {
+        $q = trim((string) $request->get('q', ''));
+
+        $rows = User::query()
+            ->inCompanies(user_company_ids())
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
+            ->orderBy('name')
+            ->limit(30)
+            ->get()
+            ->map(fn ($u) => ['id' => $u->id, 'text' => $u->name]);
+
+        return response()->json($rows);
     }
 
     /**
@@ -133,7 +150,7 @@ class ActivityController extends Controller
     {
         $q = Activity::query()
             ->with([
-                'owner:id,first_name,last_name',
+                'owner:id,name',
                 'creator:id,name',
                 'updater:id,name',
             ])
@@ -153,8 +170,7 @@ class ActivityController extends Controller
             ->addColumn('checkbox', fn($row) =>
                 '<input type="checkbox" class="row-checkbox" value="'.$row->id.'">')
 
-            ->addColumn('owner', fn($row) =>
-                trim(($row->owner?->first_name ?? '').' '.($row->owner?->last_name ?? '')) ?: '—')
+            ->addColumn('owner', fn($row) => $row->owner?->name ?? '—')
 
             ->addColumn('due_date', fn($row) =>
                 $row->due_date ? $row->due_date->format('d-m-Y') : '—')
@@ -173,6 +189,7 @@ class ActivityController extends Controller
                     'due_date' => optional($row->due_date)->format('Y-m-d'),
                     'status' => $row->status,
                     'owner_id' => $row->owner_id,
+                    'owner_name' => $row->owner?->name,
                     'related_type' => $row->related_type,
                     'related_id' => $row->related_id,
                     'related_label' => in_array($row->related_type, self::RELATABLE_TYPES, true)
@@ -204,7 +221,7 @@ class ActivityController extends Controller
             'activity_type' => ['required', Rule::in(['call','meeting','email','task'])],
             'due_date'      => ['required','date'],
             'status'        => ['required', Rule::in(['pending','completed','overdue'])],
-            'owner_id'      => ['required', Rule::exists('employees','id')->whereIn('company_id', user_company_ids())],
+            'owner_id'      => ['required', Rule::exists('users','id')->whereIn('company_id', user_company_ids())],
             'related_type'  => ['nullable', 'required_with:related_id', 'string', Rule::in(self::RELATABLE_TYPES)],
             'related_id'    => ['nullable', 'required_with:related_type', 'integer'],
         ]);
@@ -243,7 +260,7 @@ class ActivityController extends Controller
             'activity_type' => ['required', Rule::in(['call','meeting','email','task'])],
             'due_date'      => ['required','date'],
             'status'        => ['required', Rule::in(['pending','completed','overdue'])],
-            'owner_id'      => ['required', Rule::exists('employees','id')->whereIn('company_id', user_company_ids())],
+            'owner_id'      => ['required', Rule::exists('users','id')->whereIn('company_id', user_company_ids())],
             'related_type'  => ['nullable', 'required_with:related_id', 'string', Rule::in(self::RELATABLE_TYPES)],
             'related_id'    => ['nullable', 'required_with:related_type', 'integer'],
         ]);
