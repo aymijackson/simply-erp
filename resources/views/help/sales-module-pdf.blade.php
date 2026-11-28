@@ -82,6 +82,14 @@ Documentation • Roles/Privileges • Controls • Analytics
     <li>Used to reverse posted invoices safely.</li>
 </ul>
 
+<h3>Computation Workbench</h3>
+<ul>
+    <li>Admin-defined cost-build-up templates (percentage-of-unit-price or fixed elements), independently toggleable per line.</li>
+    <li>One grand-total markup is folded directly into every line's own price (not a separate line), so a pushed document's lines always sum to its stated total.</li>
+    <li>Loads an existing BoQ/Quote's lines in for re-computation; pushes either update the source document or create a new draft.</li>
+    <li>Cost breakdown and item segmentation are each optional to show a client (breakdown off, segmentation on, by default).</li>
+</ul>
+
 <h2>3. Status & Posting Rules</h2>
 <table>
     <tr><th>Status</th><th>Meaning</th><th>Editable?</th></tr>

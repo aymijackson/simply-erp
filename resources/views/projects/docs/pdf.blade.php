@@ -254,7 +254,27 @@
     </div>
 
     <div class="section">
-        <h3>8. Future Enhancements</h3>
+        <h3>8. Recent Additions</h3>
+        <div class="box">
+            <h4>8.1 Project Planning (Work Breakdown Structure)</h4>
+            <p>A draft&rarr;approved&rarr;converted WBS built before real Tasks/Milestones exist. Converting generates the actual Task/Milestone/dependency records; a milestone-flagged item cannot be part of a task dependency link.</p>
+        </div>
+        <div class="box">
+            <h4>8.2 Measurement Schedules</h4>
+            <p>Admin-configurable templates (Door, Window, Wall, Flooring, Ceiling, Tile, Wardrobe/Joinery, Lighting, Plumbing, Ironmongery, Curtain/Blind, and more) capture site measurements. An issued schedule can convert directly into a priced BoQ or Sales Quote, auto-adding unmatched items to the shared catalog and carrying photos onto the new document.</p>
+        </div>
+        <div class="box">
+            <h4>8.3 Site Visits</h4>
+            <p>A visit can now have several Measurement Schedules attached to it (e.g. door + window + floor measured on the same trip).</p>
+        </div>
+        <div class="box">
+            <h4>8.4 Related Records</h4>
+            <p>A project links directly to its Company, Client, and Project Manager; those, plus Contractor, Vehicle and Driver records, now have their own detail pages.</p>
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>9. Future Enhancements</h3>
         <ul>
             <li>Project WIP / Unbilled Revenue Dashboard</li>
             <li>Project Payment Tracking</li>

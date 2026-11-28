@@ -442,6 +442,30 @@
                             </div>
                         </div>
 
+                        <div class="help-card module">
+                            <div class="help-card-header">
+                                <div class="title"><i class="fas fa-calculator"></i> Computation Workbench</div>
+                                <span class="pill">Build price → Push</span>
+                            </div>
+                            <div class="help-card-body">
+                                <ul>
+                                    <li>Admin-defined cost-build-up templates (Labour, Transport/Logistics, Diesel, Container &amp; Clearance, or any custom element) - each a percentage of the line's unit price, or a flat amount, independently toggleable per line.</li>
+                                    <li>One grand-total markup (percentage or fixed) is <b>folded directly into every line's own price</b> - not appended as a separate line - so the lines on the pushed document always sum to its stated total on their own.</li>
+                                    <li>"Load from BoQ/Quote" pulls an existing document's lines in as a fresh base for re-computation.</li>
+                                    <li>"Push" either updates the source document's lines in place, or creates a brand-new draft BoQ or Sales Quote.</li>
+                                    <li>Cost breakdown and item segmentation summary are each optional to show a client - both default appropriately (breakdown off, segmentation on) so existing documents' printed output never changes unless you opt in.</li>
+                                    <li>"Preview" opens the PDF inline (no download/save dialog) so a display-setting change can be checked instantly.</li>
+                                </ul>
+                                <div class="mt-2">
+                                    <span class="perm">sales.computation_templates.manage</span>
+                                    <span class="perm">sales.computations.view</span>
+                                    <span class="perm">sales.computations.create</span>
+                                    <span class="perm">sales.computations.edit</span>
+                                    <span class="perm">sales.computations.push</span>
+                                </div>
+                            </div>
+                        </div>
+
                     </div>
                 </div>
             </section>

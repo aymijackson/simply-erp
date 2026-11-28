@@ -102,6 +102,21 @@
                         <td>Commercial billing layer</td>
                         <td>Generates invoices from milestones, timesheets, fixed fee or manual billing and supports billed revenue tracking.</td>
                     </tr>
+                    <tr>
+                        <td><strong>Project Plans (WBS)</strong></td>
+                        <td>Pre-execution planning phase</td>
+                        <td>A draft→approved→converted work breakdown structure, built before real Tasks/Milestones exist - approving and converting a plan generates the actual Task/Milestone/dependency records from it.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Measurement Schedules</strong></td>
+                        <td>Site measurement &amp; costing bridge</td>
+                        <td>Admin-configurable templates (Door, Window, Wall, Flooring, Ceiling, Tile, Wardrobe/Joinery, Lighting, Plumbing, Ironmongery, Curtain/Blind, and more) capture site measurements, which can then convert directly into a priced BoQ or Sales Quote.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Site Visits</strong></td>
+                        <td>Field visit log</td>
+                        <td>Records who visited, transport/logistics cost, and can have several Measurement Schedules attached to the same trip (e.g. door + window + floor measured together).</td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -462,10 +477,59 @@
         </div>
     </div>
 
+    {{-- RECENT ADDITIONS --}}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">10. Recent Additions</h5>
+        </div>
+        <div class="card-body">
+            <div class="row g-4">
+                <div class="col-xl-6">
+                    <div class="sop-block">
+                        <h6>10.1 Project Planning (Work Breakdown Structure)</h6>
+                        <p class="mb-2">A formal planning stage that happens before a project's real Tasks and Milestones exist - sketch out phases and work items, estimate hours/cost per item, get the plan approved, then convert it.</p>
+                        <ol class="mb-0">
+                            <li>Build the plan as a nested outline of items (phases → tasks → subtasks), flagging any item that represents a milestone rather than a task.</li>
+                            <li>Define dependencies between items - a milestone-flagged item cannot be part of a task dependency link.</li>
+                            <li>Approve the plan once it's ready (editable only while in draft).</li>
+                            <li>Convert: generates real Task/Milestone/TaskDependency records, preserving the hierarchy and carrying planned dates onto each new Task as a starting point.</li>
+                        </ol>
+                    </div>
+                </div>
+
+                <div class="col-xl-6">
+                    <div class="sop-block">
+                        <h6>10.2 Measurement Schedules</h6>
+                        <p class="mb-2">Admin-configurable templates capture structured site measurements for an interior-design/fit-out project - Door, Window, Wall, Flooring, Ceiling, Wall Paint/Finish, Wallpaper/Cladding, Tile, Wardrobe/Joinery, Lighting, Plumbing Fixture, Ironmongery, and Curtain/Blind schedules are all available out of the box, and new templates can be added without a code change.</p>
+                        <ol class="mb-0">
+                            <li>Pick a template and record one row per measured item, with photos where the template calls for them.</li>
+                            <li>Issue the schedule once it's final (locks it from further edits; use "New Version" to revise an issued schedule).</li>
+                            <li>Convert an issued schedule into a priced BoQ or Sales Quote - unmatched items can be added to the shared catalog automatically, and photos carry over onto the new document's lines.</li>
+                        </ol>
+                    </div>
+                </div>
+
+                <div class="col-xl-6">
+                    <div class="sop-block">
+                        <h6>10.3 Site Visits can carry several Measurement Schedules</h6>
+                        <p class="mb-0">A Site Visit's "Measurement Schedules" field lets you attach several existing schedules to the same trip - e.g. a single visit that measured doors, windows and flooring all at once. Attaching a schedule elsewhere moves it off any previous visit (a schedule belongs to at most one visit).</p>
+                    </div>
+                </div>
+
+                <div class="col-xl-6">
+                    <div class="sop-block">
+                        <h6>10.4 Related Records</h6>
+                        <p class="mb-0">A project's page now links directly to its Company, Client, and Project Manager's own detail pages - and those pages (along with Contractor, Vehicle, and Driver records) now have real detail views of their own, each surfacing what's linked to them, instead of dead-ending at a list with no drill-down.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- FUTURE ENHANCEMENTS --}}
     <div class="card shadow-sm border-0">
         <div class="card-header bg-white">
-            <h5 class="mb-0">10. Planned Future Enhancements</h5>
+            <h5 class="mb-0">11. Planned Future Enhancements</h5>
         </div>
         <div class="card-body">
             <p class="mb-2">The current Projects module already supports operational and financial project management. The next recommended enhancements include:</p>
