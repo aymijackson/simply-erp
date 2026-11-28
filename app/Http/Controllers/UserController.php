@@ -33,6 +33,25 @@ class UserController extends Controller
         return view('users.index', compact('roles','permissions','modules','companies'));
     }
 
+    /**
+     * User profile page - their home company and what they're currently
+     * assigned to, so clicking a user from anywhere (a task assignee list,
+     * a Company's Users list) lands somewhere real instead of nowhere.
+     */
+    public function show($id)
+    {
+        $user = User::with(['company:id,name', 'roles:id,name'])->findOrFail($id);
+
+        $tasks = \App\Models\Task::query()
+            ->whereHas('assignees', fn ($q) => $q->where('users.id', $user->id))
+            ->with('project:id,project_name')
+            ->latest('id')
+            ->limit(30)
+            ->get();
+
+        return view('users.show', compact('user', 'tasks'));
+    }
+
     public function select2(Request $request)
     {
         $q = trim((string) $request->get('q', ''));
@@ -109,7 +128,7 @@ class UserController extends Controller
         return DataTables::of($query)
             ->addColumn('checkbox', fn($u) => '<input type="checkbox" class="user-check" name="ids[]" value="'.$u->id.'">')
 
-            ->editColumn('name', fn($u) => e($u->name))
+            ->editColumn('name', fn($u) => '<a href="'.route('admin.users.show', $u->id).'">'.e($u->name).'</a>')
             ->editColumn('email', fn($u) => e($u->email))
 
             ->addColumn('roles', function ($u) {
@@ -166,7 +185,7 @@ class UserController extends Controller
                     '<button class="btn btn-danger btn-sm delete-btn" data-id="'.$u->id.'">Delete</button>';
             })
 
-            ->rawColumns(['checkbox','roles','permissions', 'access', 'modules','actions' /*,'status'*/])
+            ->rawColumns(['checkbox','name','roles','permissions', 'access', 'modules','actions' /*,'status'*/])
             ->make(true);
     }
 

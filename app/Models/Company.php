@@ -83,4 +83,13 @@ class Company extends Model
         return $this->belongsToMany(User::class)->withPivot('is_default')->withTimestamps();
     }
 
+    public function projects()
+    {
+        return $this->hasMany(\Modules\Projects\Models\Project::class, 'company_id');
+    }
+
+    public function customers()
+    {
+        return $this->hasMany(\Modules\CRM\Models\Customer::class, 'company_id');
+    }
 }

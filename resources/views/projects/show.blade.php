@@ -27,9 +27,10 @@
                     @php $pb = ['low'=>'light text-dark border','high'=>'warning text-dark','critical'=>'danger'][$project->priority] ?? 'info'; @endphp
                     <span class="badge bg-{{ $pb }}">{{ strtoupper($project->priority) }}</span>
                 </div></div>
-                <div class="col-6 col-md-2"><strong>Client</strong><div>{{ $project->client->name ?? '—' }}</div></div>
+                <div class="col-6 col-md-2"><strong>Client</strong><div><x-entity-link :href="$project->client ? route('admin.customers.show', $project->client->id) : null">{{ $project->client->name ?? '—' }}</x-entity-link></div></div>
+                <div class="col-6 col-md-2"><strong>Company</strong><div><x-entity-link :href="$project->company ? route('admin.companies.show', $project->company->id) : null">{{ $project->company->name ?? '—' }}</x-entity-link></div></div>
                 <div class="col-6 col-md-2"><strong>Location</strong><div>{{ $project->location->name ?? '—' }}</div></div>
-                <div class="col-6 col-md-2"><strong>Manager</strong><div>{{ $project->projectManager->name ?? '—' }}</div></div>
+                <div class="col-6 col-md-2"><strong>Manager</strong><div><x-entity-link :href="$project->projectManager ? route('admin.users.show', $project->projectManager->id) : null">{{ $project->projectManager->name ?? '—' }}</x-entity-link></div></div>
                 <div class="col-6 col-md-2"><strong>Team</strong><div>
                     @forelse($project->members as $member)
                         <span class="badge bg-light text-dark border">{{ $member->name }}</span>

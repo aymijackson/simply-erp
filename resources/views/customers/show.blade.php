@@ -56,7 +56,7 @@
             <div class="card shadow-sm text-center h-100">
                 <div class="card-body py-2">
                     <div class="text-muted small">Company</div>
-                    <div class="fw-bold">{{ $customer->company?->name ?? '-' }}</div>
+                    <div class="fw-bold"><x-entity-link :href="$customer->company ? route('admin.companies.show', $customer->company->id) : null">{{ $customer->company?->name ?? '-' }}</x-entity-link></div>
                 </div>
             </div>
         </div>
@@ -160,7 +160,7 @@
                         </div>
                         <div class="col-md-6">
                             <table class="table table-bordered table-sm">
-                                <tr><th width="180">Company</th><td>{{ $customer->company?->name ?? '-' }}</td></tr>
+                                <tr><th width="180">Company</th><td><x-entity-link :href="$customer->company ? route('admin.companies.show', $customer->company->id) : null">{{ $customer->company?->name ?? '-' }}</x-entity-link></td></tr>
                                 <tr><th>Tax ID / VAT</th><td>{{ $customer->tax_id ?? '-' }}</td></tr>
                                 <tr><th>Currency</th><td>{{ $customer->currency_code ?? '-' }}</td></tr>
                                 <tr><th>Credit Limit</th><td>{{ number_format($customer->credit_limit ?? 0, 2) }}</td></tr>

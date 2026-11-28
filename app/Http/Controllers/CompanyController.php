@@ -15,7 +15,7 @@ class CompanyController extends Controller
     public function __construct()
     {
         $this->middleware('permission:core.master_data.companies.view|core.parameters.companies.view')
-            ->only(['select2', 'index']);
+            ->only(['select2', 'index', 'show']);
         $this->middleware('permission:core.master_data.companies.create')->only(['store']);
         $this->middleware('permission:core.master_data.companies.edit')->only(['edit', 'update']);
         $this->middleware('permission:core.master_data.companies.delete')->only(['destroy', 'bulkDelete']);
@@ -76,15 +76,35 @@ class CompanyController extends Controller
             return Datatables::of($companies)
                 ->addColumn('checkbox', fn($company) =>
                     '<input type="checkbox" name="ids[]" value="' . $company->id . '">')
+                ->editColumn('name', fn($company) =>
+                    '<a href="' . route('admin.companies.show', $company->id) . '">' . e($company->name) . '</a>')
                 ->addColumn('actions', fn($company) => '
                         <button class="btn btn-sm btn-warning edit-company" data-id="' . $company->id . '">Edit</button>
                         <button class="btn btn-sm btn-danger delete-company" data-id="' . $company->id . '">Delete</button>
                     ')
-                ->rawColumns(['checkbox', 'actions'])
+                ->rawColumns(['checkbox', 'name', 'actions'])
                 ->make(true);
         }
 
         return view('companies.index');
+    }
+
+    /**
+     * Company detail page - its Projects/Customers/Users, so navigating
+     * from any of those back to "which company is this" actually goes
+     * somewhere.
+     */
+    public function show($id)
+    {
+        $company = Company::withCount(['projects', 'customers', 'homeUsers'])->findOrFail($id);
+
+        $company->load([
+            'projects' => fn ($q) => $q->latest('id')->limit(20),
+            'customers' => fn ($q) => $q->latest('id')->limit(20),
+            'homeUsers' => fn ($q) => $q->orderBy('name')->limit(20),
+        ]);
+
+        return view('companies.show', compact('company'));
     }
 
     /**

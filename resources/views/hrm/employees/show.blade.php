@@ -202,7 +202,7 @@
                             <table class="table table-bordered">
                                 <tr>
                                     <th style="width:35%;">Company</th>
-                                    <td>{{ optional($employee->company)->name ?: '-' }}</td>
+                                    <td><x-entity-link :href="$employee->company ? route('admin.companies.show', $employee->company->id) : null">{{ optional($employee->company)->name ?: '-' }}</x-entity-link></td>
                                 </tr>
                                 <tr>
                                     <th>Department</th>

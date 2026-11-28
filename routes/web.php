@@ -434,6 +434,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
           Route::get('/', [CompanyController::class, 'index'])->name('index');
           Route::post('/', [CompanyController::class, 'store'])->name('store');
           Route::get('/list', [CompanyController::class, 'list'])->name('users.list');
+          Route::get('/{id}', [CompanyController::class, 'show'])->name('show');
           Route::get('/{id}/edit', [CompanyController::class, 'edit'])->name('edit');
           Route::put('/{id}', [CompanyController::class, 'update'])->name('update');
           Route::delete('/{id}', [CompanyController::class, 'destroy'])->name('destroy');
