@@ -4,7 +4,6 @@ namespace Modules\CRM\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Modules\HRM\Models\Employee;
 use App\Models\Company;
 use Modules\CRM\Traits\HasNotes;
 use App\Models\User;
@@ -42,9 +41,9 @@ class Lead extends Model
         return $this->belongsTo(Company::class, 'company_id');
     }
 
-    public function assignedEmployee()
+    public function assignedUser()
     {
-        return $this->belongsTo(Employee::class, 'assigned_to');
+        return $this->belongsTo(User::class, 'assigned_to');
     }
 
     public function creator()

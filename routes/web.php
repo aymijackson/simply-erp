@@ -2731,7 +2731,15 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                 Route::get('/datatable', [LeadController::class, 'datatable'])
                     ->middleware('permission:crm.leads.view')
                     ->name('datatable');
-            
+
+                Route::get('/lookups/users', [LeadController::class, 'lookupUsers'])
+                    ->middleware('permission:crm.leads.view')
+                    ->name('lookups.users');
+
+                Route::get('/export', [LeadController::class, 'export'])
+                    ->middleware('permission:crm.leads.export')
+                    ->name('export');
+
                 Route::post('/', [LeadController::class, 'store'])
                     ->middleware('permission:crm.leads.create')
                     ->name('store');

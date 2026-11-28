@@ -16,6 +16,15 @@
         </div>
 
         <div class="d-flex gap-2">
+            @can('crm.leads.export')
+                <button class="btn btn-outline-secondary" id="exportPdfBtn">
+                    <i class="fas fa-file-pdf me-1"></i> PDF
+                </button>
+                <button class="btn btn-outline-secondary" id="exportExcelBtn">
+                    <i class="fas fa-file-excel me-1"></i> Excel
+                </button>
+            @endcan
+
             @can('crm.leads.create')
                 <button class="btn btn-primary" id="addLeadBtn">
                     <i class="fas fa-plus me-1"></i> Add Lead
@@ -53,16 +62,7 @@
 
                 <div class="col-md-3">
                     <label class="form-label mb-1">Assigned To</label>
-                    <select id="filter_assigned_to" class="form-control">
-                        <option value="">All</option>
-                        @if(isset($employees))
-                            @foreach($employees as $e)
-                                <option value="{{ $e->id }}">
-                                    {{ trim(($e->first_name ?? '').' '.($e->last_name ?? '')) ?: ($e->name ?? 'Employee #'.$e->id) }}
-                                </option>
-                            @endforeach
-                        @endif
-                    </select>
+                    <select id="filter_assigned_to" class="form-control" style="width:100%"></select>
                 </div>
 
                 <div class="col-md-2 d-flex gap-2">
@@ -103,7 +103,7 @@
             </div>
 
             <small class="text-muted d-block mt-2">
-                Tip: Use filters for scalability. Company uses Select2 search.
+                Tip: Use filters for scalability. Company and Assigned To use Select2 search.
             </small>
         </div>
     </div>
@@ -183,16 +183,7 @@
 
                     <div class="col-md-4">
                         <label class="form-label">Assigned To</label>
-                        <select name="assigned_to" id="assigned_to" class="form-control">
-                            <option value="">—</option>
-                            @if(isset($employees))
-                                @foreach($employees as $e)
-                                    <option value="{{ $e->id }}">
-                                        {{ trim(($e->first_name ?? '').' '.($e->last_name ?? '')) ?: ($e->name ?? 'Employee #'.$e->id) }}
-                                    </option>
-                                @endforeach
-                            @endif
-                        </select>
+                        <select name="assigned_to" id="assigned_to" class="form-control" style="width:100%"></select>
                         <small class="text-danger" data-err="assigned_to"></small>
                     </div>
 
@@ -252,6 +243,8 @@
         destroy:   @json(route('admin.crm.leads.destroy', ['lead' => '__ID__'])),
         bulkDel:   @json(route('admin.crm.leads.bulk_delete')),
         companyS2: @json(route('admin.companies.select2')),
+        usersS2:   @json(route('admin.crm.leads.lookups.users')),
+        export:    @json(route('admin.crm.leads.export')),
     };
 
     // ---- SweetAlert helpers ----
@@ -362,6 +355,60 @@
 
     initCompanyFilterSelect2();
 
+    // ---- Select2: assignee (modal) ----
+    function initAssigneeSelect2($el, dropdownParent, selectedId = null, selectedText = null) {
+        if ($el.hasClass('select2-hidden-accessible')) {
+            $el.select2('destroy');
+        }
+
+        $el.select2({
+            theme: 'bootstrap4',
+            dropdownParent: dropdownParent,
+            placeholder: 'Search user...',
+            allowClear: true,
+            ajax: {
+                url: routes.usersS2,
+                dataType: 'json',
+                delay: 250,
+                data: params => ({ q: params.term || '' }),
+                processResults: data => ({ results: data }),
+                cache: true
+            }
+        });
+
+        if (selectedId && selectedText) {
+            const opt = new Option(selectedText, selectedId, true, true);
+            $el.append(opt).trigger('change');
+        } else {
+            $el.val(null).trigger('change');
+        }
+    }
+
+    // ---- Select2: assignee (filter) ----
+    function initAssigneeFilterSelect2() {
+        const $el = $('#filter_assigned_to');
+
+        if ($el.hasClass('select2-hidden-accessible')) {
+            $el.select2('destroy');
+        }
+
+        $el.select2({
+            theme: 'bootstrap4',
+            placeholder: 'All users',
+            allowClear: true,
+            ajax: {
+                url: routes.usersS2,
+                dataType: 'json',
+                delay: 250,
+                data: params => ({ q: params.term || '' }),
+                processResults: data => ({ results: data }),
+                cache: true
+            }
+        });
+    }
+
+    initAssigneeFilterSelect2();
+
     // ---- DataTable ----
     const table = $('#leadsTable').DataTable({
         processing: true,
@@ -385,7 +432,7 @@
             { data: 'position', name: 'position' },
             { data: 'status', name: 'status' },
             { data: 'follow_up_date', name: 'follow_up_date' },
-            { data: 'assigned_to_name', name: 'assignedEmployee.first_name', defaultContent: '—' },
+            { data: 'assigned_to_name', name: 'assignedUser.name', defaultContent: '—' },
             { data: 'actions', orderable: false, searchable: false }
         ],
         drawCallback: function () {
@@ -398,7 +445,7 @@
 
     $('#resetFiltersBtn').on('click', function () {
         $('#filter_status').val('');
-        $('#filter_assigned_to').val('');
+        $('#filter_assigned_to').val(null).trigger('change');
         $('#filter_company_id').val(null).trigger('change');
         table.ajax.reload();
     });
@@ -434,6 +481,7 @@
         $('#lead_id').val('');
         $('#leadModalTitle').text('Add Lead');
         initCompanySelect2($('#company_id'), $('#leadModal'));
+        initAssigneeSelect2($('#assigned_to'), $('#leadModal'));
         leadModal.show();
     });
 
@@ -463,7 +511,6 @@
 
         $('#status').val(record.status || 'new');
         $('#follow_up_date').val(record.follow_up_date || '');
-        $('#assigned_to').val(record.assigned_to || '');
         $('#notes').val(record.notes || '');
 
         initCompanySelect2(
@@ -471,6 +518,13 @@
             $('#leadModal'),
             record.company_id,
             record.company_name || 'Selected company'
+        );
+
+        initAssigneeSelect2(
+            $('#assigned_to'),
+            $('#leadModal'),
+            record.assigned_to,
+            record.assigned_to_name || 'Selected user'
         );
 
         leadModal.show();
@@ -640,6 +694,25 @@
                 });
             }
         });
+    });
+
+    // ---- Export (PDF / Excel) ----
+    function exportUrl(type) {
+        const params = new URLSearchParams({
+            type,
+            company_id: $('#filter_company_id').val() || '',
+            status: $('#filter_status').val() || '',
+            assigned_to: $('#filter_assigned_to').val() || '',
+        });
+        return routes.export + '?' + params.toString();
+    }
+
+    $('#exportPdfBtn').on('click', function () {
+        window.location.href = exportUrl('pdf');
+    });
+
+    $('#exportExcelBtn').on('click', function () {
+        window.location.href = exportUrl('excel');
     });
 
 })();

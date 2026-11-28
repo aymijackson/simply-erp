@@ -7,25 +7,48 @@ use Illuminate\Routing\Controller;
 use Modules\CRM\Models\Lead;
 use Modules\CRM\Models\LeadSource;
 use App\Models\Company;
-use Modules\HRM\Models\Employee;
+use App\Models\User;
 use Illuminate\Validation\Rule;
 use Yajra\DataTables\Facades\DataTables;
+use Maatwebsite\Excel\Facades\Excel;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Modules\CRM\Exports\LeadExport;
 
 class LeadController extends Controller
 {
     public function index()
     {
         $companies = Company::select('id','name')->whereIn('id', user_company_ids())->orderBy('name')->get();
-        $employees = Employee::select('id','first_name','last_name')->orderBy('first_name')->get();
         $leadSources = LeadSource::active()->whereIn('company_id', current_company_ids())->orderBy('name')->get();
 
-        return view('crm.leads.index', compact('companies','employees','leadSources'));
+        return view('crm.leads.index', compact('companies','leadSources'));
+    }
+
+    /**
+     * Select2 AJAX source for the assignee picker - Users, not Employee
+     * records (this app's Employee/HRM table is sparsely populated; Users
+     * are the real "who can this be assigned to" pool), scoped to the
+     * companies the current user can see.
+     */
+    public function lookupUsers(Request $request)
+    {
+        $q = trim((string) $request->get('q', ''));
+
+        $rows = User::query()
+            ->inCompanies(user_company_ids())
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', "%{$q}%"))
+            ->orderBy('name')
+            ->limit(30)
+            ->get()
+            ->map(fn ($u) => ['id' => $u->id, 'text' => $u->name]);
+
+        return response()->json($rows);
     }
 
     public function datatable(Request $request)
     {
         $query = Lead::query()
-            ->with(['company:id,name', 'assignedEmployee:id,first_name,last_name'])
+            ->with(['company:id,name', 'assignedUser:id,name'])
             ->whereIn('company_id', current_company_ids())
             ->select('leads.*');
 
@@ -44,7 +67,7 @@ class LeadController extends Controller
             ->addColumn('checkbox', fn($l) => '<input type="checkbox" class="row-checkbox" value="'.$l->id.'">')
     
             ->addColumn('company_name', fn($l) => e($l->company?->name ?? '—'))
-            ->addColumn('assigned_to_name', fn($l) => e(trim(($l->assignedEmployee?->first_name ?? '').' '.($l->assignedEmployee?->last_name ?? '')) ?: '—'))
+            ->addColumn('assigned_to_name', fn($l) => e($l->assignedUser?->name ?? '—'))
             ->addColumn('follow_up_date', function ($row) {
                 return $row->follow_up_date
                     ? \Carbon\Carbon::parse($row->follow_up_date)->format('d-m-Y')
@@ -64,6 +87,7 @@ class LeadController extends Controller
                     'notes' => $l->notes,
                     'follow_up_date' => optional($l->follow_up_date)->format('d-m-Y'),
                     'assigned_to' => $l->assigned_to,
+                    'assigned_to_name' => $l->assignedUser?->name,
                 ]), ENT_QUOTES, 'UTF-8');
     
                 $btns = '';
@@ -96,7 +120,7 @@ class LeadController extends Controller
             'source'         => ['nullable', 'string', 'max:100', Rule::in($this->sourceNames())],
             'status'         => ['required', 'string', Rule::in(['new','contacted','qualified','converted','closed'])],
             'follow_up_date' => ['nullable', 'date'],
-            'assigned_to'    => ['nullable', 'exists:employees,id'],
+            'assigned_to'    => ['nullable', 'exists:users,id'],
             'notes'          => ['nullable', 'string'],
         ]);
 
@@ -136,7 +160,7 @@ class LeadController extends Controller
             'status'          => ['required', Rule::in(['new','contacted','qualified','converted','closed'])],
             'notes'           => ['nullable','string'],
             'follow_up_date'  => ['nullable','date'],
-            'assigned_to'     => ['nullable','exists:employees,id'],
+            'assigned_to'     => ['nullable','exists:users,id'],
         ]);
 
         $before = $lead->only([
@@ -194,7 +218,7 @@ class LeadController extends Controller
             meta: ['before_status' => $beforeStatus, 'after_status' => 'converted']
         );
 
-        $this->notifyAssignedEmployee($lead, 'Lead converted', "Lead '{$lead->lead_name}' has been converted.");
+        $this->notifyAssignedUser($lead, 'Lead converted', "Lead '{$lead->lead_name}' has been converted.");
 
         return response()->json(['message' => 'Lead converted successfully.', 'lead' => $lead->fresh()]);
     }
@@ -244,6 +268,51 @@ class LeadController extends Controller
         return response()->json(['message' => 'Selected leads deleted successfully.']);
     }
 
+    /**
+     * Report export (PDF/Excel) of the current Leads list, honouring the
+     * same company/status/assigned_to filters as the datatable.
+     */
+    public function export(Request $request)
+    {
+        $leads = Lead::query()
+            ->with(['company:id,name', 'assignedUser:id,name'])
+            ->whereIn('company_id', current_company_ids())
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+            ->when($request->filled('company_id'), fn ($q) => $q->where('company_id', $request->company_id))
+            ->when($request->filled('assigned_to'), fn ($q) => $q->where('assigned_to', $request->assigned_to))
+            ->orderBy('lead_name')
+            ->get();
+
+        $type = $request->get('type');
+
+        if ($type === 'excel') {
+            $this->audit(
+                action: 'export.excel',
+                description: 'Exported leads to Excel',
+                meta: ['filters' => $request->only(['company_id', 'status', 'assigned_to']), 'count' => $leads->count()]
+            );
+
+            return Excel::download(new LeadExport($leads), 'leads.xlsx');
+        }
+
+        if ($type === 'pdf') {
+            $this->audit(
+                action: 'export.pdf',
+                description: 'Exported leads to PDF',
+                meta: ['filters' => $request->only(['company_id', 'status', 'assigned_to']), 'count' => $leads->count()]
+            );
+
+            $pdf = Pdf::loadView('crm.leads.pdf', [
+                'leads' => $leads,
+                'company' => pdf_company_branding(),
+            ])->setPaper('a4', 'landscape');
+
+            return $pdf->download('leads.pdf');
+        }
+
+        return back()->with('error', 'Unknown export type.');
+    }
+
    protected function authorizeCompany(Lead $lead): void
     {
         abort_unless(in_array((int) $lead->company_id, current_company_ids(), true), 404);
@@ -280,22 +349,16 @@ class LeadController extends Controller
     }
 
     /**
-     * Tells the lead's assigned employee when it's converted - only when
-     * they have a linked login (employees.user_id), skipped when the
-     * actor is that employee's own user account.
+     * Tells the lead's assigned user when it's converted - skipped when
+     * the actor is the assignee themselves.
      */
-    private function notifyAssignedEmployee(Lead $lead, string $title, string $message): void
+    private function notifyAssignedUser(Lead $lead, string $title, string $message): void
     {
-        if (empty($lead->assigned_to)) {
+        if (empty($lead->assigned_to) || (int) $lead->assigned_to === (int) auth()->id()) {
             return;
         }
 
-        $employee = Employee::find($lead->assigned_to);
-        if (!$employee || !$employee->user_id || (int) $employee->user_id === (int) auth()->id()) {
-            return;
-        }
-
-        $user = $employee->user;
+        $user = User::find($lead->assigned_to);
         if (!$user) {
             return;
         }

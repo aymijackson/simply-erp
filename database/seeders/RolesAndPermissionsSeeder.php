@@ -156,6 +156,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'crm.leads.create',
             'crm.leads.delete',
             'crm.leads.edit',
+            'crm.leads.export',
             'crm.leads.view',
             'crm.lead_sources.view',
             'crm.lead_sources.create',
