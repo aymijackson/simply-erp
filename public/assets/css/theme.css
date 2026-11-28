@@ -253,6 +253,15 @@ ul.navbar-nav.sidebar {
 
 .sidebar .nav-item .nav-link span {
   flex: 1 1 auto;
+  /* Flex children don't shrink below their content's intrinsic width by
+     default - a long menu label (e.g. "Computation Templates", "Bills of
+     Quantities") would push past the sidebar's fixed width instead of
+     wrapping, since nothing here told it it was allowed to shrink. Fixes
+     both the "overflow" and "sometimes hidden" reports (text clipped by
+     the sidebar's own overflow handling with nowhere to wrap to). */
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 /* Collapse chevron — SB Admin 2's built-in rule targets data-toggle (BS4);
@@ -308,7 +317,19 @@ ul.navbar-nav.sidebar {
   margin: .05rem 0;
 }
 
+.sidebar .collapse-inner .collapse-item span {
+  /* Same flex-shrink fix as the top-level nav-link spans above - submenu
+     labels (e.g. "Measurement Templates", longer template/document names)
+     have the identical overflow/clipping bug without this. */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
 .sidebar .collapse-inner .collapse-item i {
+  flex: 0 0 18px;
+  text-align: center;
   opacity: .75;
   transition: opacity .12s ease;
 }
@@ -410,6 +431,11 @@ nav.topbar {
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg) !important;
+  /* A right-aligned (dropdown-menu-end) dropdown with a fixed min-width
+     (e.g. the mobile search dropdown's 18rem) can run off the left edge
+     of a narrow phone screen - cap it to the viewport instead of letting
+     it get clipped/hidden. */
+  max-width: calc(100vw - 1.5rem);
 }
 
 .topbar .img-profile,
@@ -668,3 +694,37 @@ nav.topbar {
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--gray-300); border-radius: var(--radius-sm); }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* ============================== RESPONSIVE / MOBILE ============================== */
+
+/* Safety net: any one stray fixed-width element (a wide table not wrapped
+   in .table-responsive, a long unbreakable string, a modal sized off a
+   desktop assumption) can otherwise force a horizontal scrollbar that
+   shifts the whole page and makes content on the right edge impossible to
+   reach without first discovering you can scroll sideways - effectively
+   "hidden" on a phone. This doesn't fix the underlying element, but it
+   stops it from dragging the rest of the page along with it. */
+html, body {
+  overflow-x: hidden;
+}
+
+@media (max-width: 575.98px) {
+  /* Button/action toolbars across this app are almost always built as
+     `d-flex gap-2` with no wrap - fine at desktop widths, but several
+     buttons side by side (e.g. "Load from BoQ/Quote" + "PDF" + "Preview"
+     + "Back") don't fit a phone's width and were previously just
+     overflowing off-screen instead of wrapping to a second line. */
+  .d-flex.gap-2,
+  .d-flex.gap-3 {
+    flex-wrap: wrap;
+  }
+
+  /* Headings/subtitles that pair a title with an action bar
+     (`d-flex justify-content-between`) need to stack on a narrow screen
+     rather than compete for horizontal space with both sides stretched
+     to an unreadable sliver. */
+  .d-flex.justify-content-between.align-items-center {
+    flex-wrap: wrap;
+    row-gap: .5rem;
+  }
+}
