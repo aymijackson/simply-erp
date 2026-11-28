@@ -2933,6 +2933,11 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
 
      /** HRM */
      Route::prefix('hrm')->name('hrm.')->group(function () {
+          Route::prefix('docs')->name('docs.')->group(function () {
+               Route::get('/', [\Modules\HRM\Http\Controllers\HrmDocsController::class, 'index'])->name('index');
+               Route::get('pdf', [\Modules\HRM\Http\Controllers\HrmDocsController::class, 'pdf'])->name('pdf');
+          });
+
           Route::prefix('employees')->name('employees.')->group(function () {
 
                Route::prefix('attendances')->name('attendance.')->group(function () {
@@ -3145,6 +3150,11 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
 
      /** Production */
      Route::prefix('production')->name('production.')->group(function () {
+
+          Route::prefix('docs')->name('docs.')->group(function () {
+               Route::get('/', [\Modules\Production\Http\Controllers\ProductionDocsController::class, 'index'])->name('index');
+               Route::get('pdf', [\Modules\Production\Http\Controllers\ProductionDocsController::class, 'pdf'])->name('pdf');
+          });
 
           Route::prefix('analytics')->name('analytics.')->group(function () {
                Route::get('/', [\Modules\Production\Http\Controllers\ProductionAnalyticsController::class, 'index'])->name('index')->middleware('permission:production.analytics.view');

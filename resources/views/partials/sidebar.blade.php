@@ -809,7 +809,8 @@
       'production.work_orders.view',
       'production.work_order_materials.view',
       'production.work_order_steps.view',
-      'production.analytics.view'
+      'production.analytics.view',
+      'production.docs.view'
     ])
       <li class="nav-item">
         <a class="nav-link collapsed" href="#" data-bs-toggle="collapse" data-bs-target="#collapseManufacturing">
@@ -845,6 +846,11 @@
             @can('production.analytics.view')
               <a class="collapse-item" href="{{ route('admin.production.analytics.index') }}">
                 <i class="fas fa-chart-pie"></i><span>Production Analytics</span>
+              </a>
+            @endcan
+            @can('production.docs.view')
+              <a class="collapse-item" href="{{ route('admin.production.docs.index') }}">
+                <i class="fas fa-book-open"></i><span>Module Guide</span>
               </a>
             @endcan
           </div>
@@ -1257,7 +1263,8 @@
       'hrm.leaves.view',
       'hrm.payroll.view',
       'hrm.training.view',
-      'hrm.performance.view'
+      'hrm.performance.view',
+      'hrm.docs.view'
     ])
       <div class="sidebar-heading">Human Resources</div>
 
@@ -1342,6 +1349,11 @@
             @can('hrm.performance.view')
               <a class="collapse-item" href="{{ route('admin.hrm.employees.performances.index') }}">
                 <i class="fas fa-chart-line"></i><span>Performance</span>
+              </a>
+            @endcan
+            @can('hrm.docs.view')
+              <a class="collapse-item" href="{{ route('admin.hrm.docs.index') }}">
+                <i class="fas fa-book-open"></i><span>Module Guide</span>
               </a>
             @endcan
           </div>
