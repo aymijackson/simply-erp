@@ -465,11 +465,11 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
      Route::prefix('drivers')->name('drivers.')->group(function () {
         Route::get('/', [DriverController::class, 'index'])->name('index');
         Route::get('datatable', [DriverController::class, 'datatable'])->name('datatable');
+        Route::get('select2', [DriverController::class, 'select2'])->name('select2');
+        Route::get('{driver}', [DriverController::class, 'show'])->name('show');
         Route::post('/', [DriverController::class, 'store'])->name('store');
         Route::put('{driver}', [DriverController::class, 'update'])->name('update');
         Route::delete('/{driver}', [DriverController::class, 'destroy'])->name('destroy');
-    
-        Route::get('select2', [DriverController::class, 'select2'])->name('select2');
     });
 
     Route::prefix('locations')->name('locations.')->group(function () {
@@ -669,11 +669,11 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
     Route::prefix('vehicles')->name('vehicles.')->group(function () {
         Route::get('/', [VehicleController::class, 'index'])->name('index');
         Route::get('datatable', [VehicleController::class, 'datatable'])->name('datatable');
+        Route::get('select2', [VehicleController::class, 'select2'])->name('select2');
+        Route::get('{vehicle}', [VehicleController::class, 'show'])->name('show');
         Route::post('/', [VehicleController::class, 'store'])->name('store');
         Route::put('/{vehicle}', [VehicleController::class, 'update'])->name('update');
         Route::delete('/{vehicle}', [VehicleController::class, 'destroy'])->name('vehicl.destroy');
-    
-        Route::get('select2', [VehicleController::class, 'select2'])->name('select2');
     });
 
     Route::resource('roles', RoleController::class);
@@ -4403,6 +4403,7 @@ Route::prefix('products')
             Route::get('select2',   [ContractorController::class, 'select2'])->name('select2');
             Route::get('/',         [ContractorController::class, 'index'])->name('index');
             Route::get('datatable', [ContractorController::class, 'datatable'])->name('datatable');
+            Route::get('{contractor}', [ContractorController::class, 'show'])->name('show');
             Route::post('store',    [ContractorController::class, 'store'])->name('store');
             Route::put('{contractor}', [ContractorController::class, 'update'])->name('update');
             Route::delete('{contractor}', [ContractorController::class, 'destroy'])->name('destroy');

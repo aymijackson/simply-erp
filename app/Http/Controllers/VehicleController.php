@@ -12,7 +12,7 @@ class VehicleController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('permission:core.master_data.vehicles.view')->only(['index', 'datatable', 'select2']);
+        $this->middleware('permission:core.master_data.vehicles.view')->only(['index', 'datatable', 'select2', 'show']);
         $this->middleware('permission:core.master_data.vehicles.create')->only(['store']);
         $this->middleware('permission:core.master_data.vehicles.edit')->only(['update']);
         $this->middleware('permission:core.master_data.vehicles.delete')->only(['destroy']);
@@ -21,6 +21,15 @@ class VehicleController extends Controller
     public function index()
     {
         return view('vehicles.index');
+    }
+
+    public function show(Vehicle $vehicle)
+    {
+        $this->authorizeCompany($vehicle);
+
+        $vehicle->load(['company:id,name', 'drivers' => fn ($q) => $q->orderByDesc('driver_vehicle.assigned_at')]);
+
+        return view('vehicles.show', compact('vehicle'));
     }
 
     public function datatable(Request $request)
@@ -35,11 +44,12 @@ class VehicleController extends Controller
         if ($request->filled('company_id')) $q->where('company_id', (int)$request->company_id);
 
         return DataTables::eloquent($q)
+            ->editColumn('registration_no', fn ($r) => '<a href="'.route('admin.vehicles.show', $r->id).'">'.e($r->registration_no).'</a>')
             ->addColumn('company', fn($r) => $r->company?->name ?? '-')
             ->addColumn('status', fn($r) => $r->is_active ? 'Active' : 'Inactive')
             ->addColumn('created', fn($r) => $r->created_at ? $r->created_at->format('d-m-Y') : '-')
             ->addColumn('actions', fn($r) => view('vehicles.partials.actions', compact('r'))->render())
-            ->rawColumns(['actions'])
+            ->rawColumns(['registration_no', 'actions'])
             ->make(true);
     }
 

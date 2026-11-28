@@ -11,7 +11,7 @@ class ContractorController extends BaseController
 {
     public function __construct()
     {
-        $this->middleware('permission:core.master_data.contractors.view')->only(['index', 'datatable', 'select2']);
+        $this->middleware('permission:core.master_data.contractors.view')->only(['index', 'datatable', 'select2', 'show']);
         $this->middleware('permission:core.master_data.contractors.create')->only(['store']);
         $this->middleware('permission:core.master_data.contractors.edit')->only(['update']);
         $this->middleware('permission:core.master_data.contractors.delete')->only(['destroy']);
@@ -20,6 +20,20 @@ class ContractorController extends BaseController
     public function index()
     {
         return view('contractors.index');
+    }
+
+    public function show(Contractor $contractor)
+    {
+        abort_unless(in_array((int) $contractor->company_id, current_company_ids(), true), 404);
+
+        $contractor->load('company:id,name');
+
+        $employees = $contractor->employees()->limit(20)->get();
+        $tasks = $contractor->tasks()->with('project:id,project_name')->orderByDesc('tasks.id')->limit(20)->get();
+        $costsTotal = $contractor->costs()->sum('amount');
+        $recentCosts = $contractor->costs()->with('project:id,project_name')->latest('cost_date')->limit(20)->get();
+
+        return view('contractors.show', compact('contractor', 'employees', 'tasks', 'costsTotal', 'recentCosts'));
     }
 
     public function datatable(Request $request)
@@ -38,6 +52,7 @@ class ContractorController extends BaseController
             });
 
         return DataTables::of($q)
+            ->editColumn('name', fn ($c) => '<a href="'.route('admin.contractors.show', $c->id).'">'.e($c->name).'</a>')
             ->addColumn('type_label', fn ($c) => ucfirst($c->type))
             ->addColumn('status_badge', fn ($c) => $c->status === 'active'
                 ? '<span class="badge bg-success">Active</span>'
@@ -50,7 +65,7 @@ class ContractorController extends BaseController
                     <button class="btn btn-sm btn-danger delete-contractor" data-id="' . $c->id . '"><i class="fas fa-trash"></i></button>
                 ';
             })
-            ->rawColumns(['status_badge', 'actions'])
+            ->rawColumns(['name', 'status_badge', 'actions'])
             ->make(true);
     }
 

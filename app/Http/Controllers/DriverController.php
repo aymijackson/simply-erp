@@ -13,7 +13,7 @@ class DriverController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('permission:core.master_data.drivers.view')->only(['index', 'datatable', 'select2']);
+        $this->middleware('permission:core.master_data.drivers.view')->only(['index', 'datatable', 'select2', 'show']);
         $this->middleware('permission:core.master_data.drivers.create')->only(['store']);
         $this->middleware('permission:core.master_data.drivers.edit')->only(['update']);
         $this->middleware('permission:core.master_data.drivers.delete')->only(['destroy']);
@@ -22,6 +22,16 @@ class DriverController extends Controller
     public function index()
     {
         return view('drivers.index');
+    }
+
+    public function show(Driver $driver)
+    {
+        $this->authorizeCompany($driver);
+
+        $driver->load(['company:id,name', 'user:id,name,email', 'vehicles']);
+        $deliveries = $driver->deliveries()->latest('id')->limit(20)->get();
+
+        return view('drivers.show', compact('driver', 'deliveries'));
     }
 
     public function datatable(Request $request)
@@ -43,7 +53,7 @@ class DriverController extends Controller
         }
 
         return DataTables::eloquent($q)
-            ->addColumn('full_name', fn($r) => $r->full_name)
+            ->addColumn('full_name', fn($r) => '<a href="'.route('admin.drivers.show', $r->id).'">'.e($r->full_name).'</a>')
             ->addColumn('company', fn($r) => $r->company?->name ?? '-')
             ->addColumn('user', function($r){
                 if (!$r->user) return '-';
@@ -59,7 +69,7 @@ class DriverController extends Controller
             ->addColumn('status', fn($r) => $r->is_active ? 'Active' : 'Inactive')
             ->addColumn('created', fn($r) => $r->created_at ? $r->created_at->format('d-m-Y') : '-')
             ->addColumn('actions', fn($r) => view('drivers.partials.actions', compact('r'))->render())
-            ->rawColumns(['actions'])
+            ->rawColumns(['full_name', 'actions'])
             ->make(true);
     }
 
