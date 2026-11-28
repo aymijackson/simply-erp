@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Modules\CRM\Models\Customer;
+use Modules\Projects\Models\MeasurementSchedule;
 use Modules\Projects\Models\Project;
 use Modules\Projects\Models\ProjectCost;
 use Modules\Projects\Models\ProjectSiteVisit;
@@ -22,7 +23,7 @@ class ProjectSiteVisitController extends BaseController
 
     public function __construct()
     {
-        $this->middleware('permission:projects.projects.site_visits.view')->only(['datatable']);
+        $this->middleware('permission:projects.projects.site_visits.view')->only(['datatable', 'schedulesLookup']);
         $this->middleware('permission:projects.projects.site_visits.create')->only(['store']);
         $this->middleware('permission:projects.projects.site_visits.edit')->only(['update']);
         $this->middleware('permission:projects.projects.site_visits.delete')->only(['destroy']);
@@ -68,6 +69,7 @@ class ProjectSiteVisitController extends BaseController
             $tasks = $row->relatedTasks()->with('assignees:id,name')->oldest('id')->get();
             $taskCount = $tasks->count();
             $assignees = $tasks->first()?->assignees ?? collect();
+            $schedules = $row->measurementSchedules()->with('templateType:id,name')->get();
 
             $json = [
                 'id'                    => $row->id,
@@ -82,6 +84,7 @@ class ProjectSiteVisitController extends BaseController
                 'cost_notes'            => $row->cost_notes,
                 'status'                => $row->status,
                 'assignees'             => $assignees->map(fn ($u) => ['id' => $u->id, 'text' => $u->name])->values(),
+                'measurement_schedules' => $schedules->map(fn ($s) => ['id' => $s->id, 'text' => $s->title.' ('.($s->templateType->name ?? '—').')'])->values(),
             ];
 
             return [
@@ -92,6 +95,7 @@ class ProjectSiteVisitController extends BaseController
                 'transport'    => e(str_replace('_', ' ', ucfirst($row->transport_mode))),
                 'cost_amount'  => number_format((float) $row->cost_amount, 2),
                 'tasks'        => $taskCount,
+                'schedules'    => $schedules->count(),
                 'status'       => $statusBadge,
                 'actions'      => view('projects.site_visits.partials.actions', [
                     'row'   => $row,
@@ -115,8 +119,9 @@ class ProjectSiteVisitController extends BaseController
         [$project, $customer] = $this->resolveSubject($data);
         $companyId = $project->company_id ?? $customer->company_id;
         $assigneeIds = array_values(array_unique(array_filter(array_map('intval', $data['assignee_ids'] ?? []))));
+        $scheduleIds = array_values(array_unique(array_filter(array_map('intval', $data['measurement_schedule_ids'] ?? []))));
 
-        $visit = DB::transaction(function () use ($data, $project, $customer, $companyId, $assigneeIds) {
+        $visit = DB::transaction(function () use ($data, $project, $customer, $companyId, $assigneeIds, $scheduleIds) {
             $visit = ProjectSiteVisit::create([
                 'company_id'            => $companyId,
                 'project_id'            => $project?->id,
@@ -154,6 +159,8 @@ class ProjectSiteVisitController extends BaseController
             $newAssignees = $this->syncAssignees($task, $assigneeIds);
             $this->notifyTaskAssigned($task, $newAssignees, []);
 
+            $this->syncMeasurementSchedules($visit, $scheduleIds, $project, $customer);
+
             return $visit;
         });
 
@@ -168,8 +175,9 @@ class ProjectSiteVisitController extends BaseController
         abort_unless($visit->status === 'draft', 422, 'Only draft site visits can be edited.');
         $data = $this->validateVisit($request, $visit->id);
         $assigneeIds = array_values(array_unique(array_filter(array_map('intval', $data['assignee_ids'] ?? []))));
+        $scheduleIds = array_values(array_unique(array_filter(array_map('intval', $data['measurement_schedule_ids'] ?? []))));
 
-        DB::transaction(function () use ($data, $visit, $assigneeIds) {
+        DB::transaction(function () use ($data, $visit, $assigneeIds, $scheduleIds) {
             $componentId = $visit->project_id ? ($data['project_component_id'] ?? null) : null;
 
             $visit->update([
@@ -198,6 +206,8 @@ class ProjectSiteVisitController extends BaseController
                 $newAssignees = $this->syncAssignees($task, $assigneeIds);
                 $this->notifyTaskAssigned($task, $newAssignees, []);
             }
+
+            $this->syncMeasurementSchedules($visit, $scheduleIds, $visit->project, $visit->customer);
         });
 
         $this->audit('projects.site_visits', 'updated', "Site visit on {$visit->visit_date->format('d-m-Y')} updated.", $visit);
@@ -291,6 +301,50 @@ class ProjectSiteVisitController extends BaseController
         return response()->json(['message' => 'Site visit cancelled.']);
     }
 
+    /**
+     * Attaches exactly the given schedules to this visit, detaching any
+     * currently-attached one not in the new list - a schedule belongs to
+     * at most one visit (plain FK, not a pivot), but a visit can have
+     * several. Scoped to the visit's own project/customer so a stray id
+     * from elsewhere can never get silently re-pointed at this visit.
+     */
+    private function syncMeasurementSchedules(ProjectSiteVisit $visit, array $scheduleIds, ?Project $project, ?Customer $customer): void
+    {
+        MeasurementSchedule::where('project_site_visit_id', $visit->id)
+            ->whereNotIn('id', $scheduleIds)
+            ->update(['project_site_visit_id' => null]);
+
+        if (empty($scheduleIds)) {
+            return;
+        }
+
+        MeasurementSchedule::whereIn('id', $scheduleIds)
+            ->when($project, fn ($q) => $q->where('project_id', $project->id))
+            ->when(!$project && $customer, fn ($q) => $q->where('customer_id', $customer->id))
+            ->update(['project_site_visit_id' => $visit->id]);
+    }
+
+    /** Search existing measurement schedules scoped to this visit's project/customer, for the "attach schedules" multi-select. */
+    public function schedulesLookup(Request $request)
+    {
+        $q = trim((string) $request->get('q', ''));
+        $projectId = $request->get('project_id');
+        $customerId = $request->get('customer_id');
+
+        $rows = MeasurementSchedule::query()
+            ->where('is_latest', true)
+            ->when($projectId, fn ($query) => $query->where('project_id', $projectId))
+            ->when(!$projectId && $customerId, fn ($query) => $query->where('customer_id', $customerId))
+            ->when($q !== '', fn ($query) => $query->where('title', 'like', "%{$q}%"))
+            ->with('templateType:id,name')
+            ->orderByDesc('id')
+            ->limit(30)
+            ->get()
+            ->map(fn ($s) => ['id' => $s->id, 'text' => $s->title.' ('.($s->templateType->name ?? '—').')']);
+
+        return response()->json(['results' => $rows]);
+    }
+
     private function authorizedProject(int $projectId): Project
     {
         $visibleIds = visible_project_ids();
@@ -356,6 +410,8 @@ class ProjectSiteVisitController extends BaseController
             'cost_notes'            => ['nullable', 'string'],
             'assignee_ids'          => ['required', 'array', 'min:1'],
             'assignee_ids.*'        => ['integer', 'exists:users,id'],
+            'measurement_schedule_ids'   => ['nullable', 'array'],
+            'measurement_schedule_ids.*' => ['integer', 'exists:measurement_schedules,id'],
         ])->validate();
     }
 

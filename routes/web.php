@@ -3534,6 +3534,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
 
     Route::prefix('project-site-visits')->middleware(['auth'])->group(function () {
         Route::get('/datatable', [ProjectSiteVisitController::class, 'datatable'])->name('project_site_visits.datatable');
+        Route::get('/lookups/schedules', [ProjectSiteVisitController::class, 'schedulesLookup'])->name('project_site_visits.lookups.schedules');
 
         Route::post('/', [ProjectSiteVisitController::class, 'store'])->name('project_site_visits.store');
         Route::put('/{visit}', [ProjectSiteVisitController::class, 'update'])->name('project_site_visits.update');

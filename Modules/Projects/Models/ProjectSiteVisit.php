@@ -88,4 +88,10 @@ class ProjectSiteVisit extends Model
     {
         return $this->morphMany(Task::class, 'taskable');
     }
+
+    /** Measurement schedules attached to this visit - a visit can have several (door + window + floor measured on the same trip). */
+    public function measurementSchedules()
+    {
+        return $this->hasMany(MeasurementSchedule::class, 'project_site_visit_id');
+    }
 }

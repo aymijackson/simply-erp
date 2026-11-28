@@ -20,6 +20,7 @@ class MeasurementSchedule extends Model
         'project_id',
         'project_component_id',
         'customer_id',
+        'project_site_visit_id',
         'template_type_id',
         'parent_schedule_id',
         'title',
@@ -57,6 +58,11 @@ class MeasurementSchedule extends Model
     public function component()
     {
         return $this->belongsTo(ProjectComponent::class, 'project_component_id');
+    }
+
+    public function siteVisit()
+    {
+        return $this->belongsTo(ProjectSiteVisit::class, 'project_site_visit_id');
     }
 
     public function templateType()

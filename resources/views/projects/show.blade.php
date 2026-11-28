@@ -407,7 +407,7 @@
                     <div class="table-responsive">
                         <table class="table table-bordered table-hover align-middle" id="siteVisitsTable" style="width:100%">
                             <thead class="bg-light">
-                                <tr><th>Date</th><th>Component</th><th>Purpose</th><th>Transport</th><th class="text-end">Cost</th><th>Tasks</th><th>Status</th><th></th></tr>
+                                <tr><th>Date</th><th>Component</th><th>Purpose</th><th>Transport</th><th class="text-end">Cost</th><th>Tasks</th><th>Schedules</th><th>Status</th><th></th></tr>
                             </thead>
                             <tbody></tbody>
                         </table>
@@ -631,6 +631,7 @@ const requirementsBaseUrl = "{{ url('admin/project-requirements') }}";
 const requirementComponentsUrl = "{{ route('admin.project_requirements.lookups.components') }}";
 const siteVisitsDtUrl = "{{ route('admin.project_site_visits.datatable') }}";
 const siteVisitsBaseUrl = "{{ url('admin/project-site-visits') }}";
+const siteVisitSchedulesUrl = "{{ route('admin.project_site_visits.lookups.schedules') }}";
 const vehiclesSelect2Url = "{{ route('admin.vehicles.select2') }}";
 const driversSelect2Url = "{{ route('admin.drivers.select2') }}";
 const measurementSchedulesDtUrl = "{{ route('admin.measurement_schedules.datatable') }}";
@@ -920,6 +921,7 @@ $(function(){
     s2($('#visit_vehicle_id'), vehiclesSelect2Url, '-- none --');
     s2($('#visit_driver_id'), driversSelect2Url, '-- none --');
     $('#visit_assignee_ids').select2({ theme:'bootstrap-5', width:'100%', placeholder:'Who visited?', ajax: { url: usersUrl, dataType:'json', delay:200, data: p => ({ q: p.term || '' }), processResults: d => d } });
+    $('#visit_schedule_ids').select2({ theme:'bootstrap-5', width:'100%', placeholder:'-- none --', ajax: { url: siteVisitSchedulesUrl, dataType:'json', delay:200, data: p => ({ q: p.term || '', project_id: projectId }), processResults: d => (d && d.results ? d : { results: [] }) } });
 
     loadAnalytics();
     initComponentsDT();
@@ -1071,6 +1073,7 @@ function resetSiteVisitModal(){
     $('#visit_vehicle_id').val(null).trigger('change');
     $('#visit_driver_id').val(null).trigger('change');
     $('#visit_assignee_ids').val(null).trigger('change');
+    $('#visit_schedule_ids').val(null).trigger('change');
     $('#visit_transport_mode').val('other');
     toggleVisitTransportFields();
 }
@@ -1082,7 +1085,8 @@ function initSiteVisitsDT(){
         columns: [
             {data:'visit_date'}, {data:'component'}, {data:'purpose'}, {data:'transport'},
             {data:'cost_amount', className:'text-end'}, {data:'tasks', orderable:false},
-            {data:'status', orderable:false}, {data:'actions', orderable:false, searchable:false},
+            {data:'schedules', orderable:false}, {data:'status', orderable:false},
+            {data:'actions', orderable:false, searchable:false},
         ],
         order: [[0,'desc']]
     });
@@ -1113,6 +1117,11 @@ $(document).on('click', '.btn-edit-visit', function(){
         $('#visit_assignee_ids').append(new Option(a.text, a.id, true, true));
     });
     $('#visit_assignee_ids').trigger('change');
+
+    (v.measurement_schedules || []).forEach(s => {
+        $('#visit_schedule_ids').append(new Option(s.text, s.id, true, true));
+    });
+    $('#visit_schedule_ids').trigger('change');
 
     if (v.project_component_id) {
         $.get(requirementComponentsUrl, { project_id: projectId }).done(res => {

@@ -72,6 +72,12 @@
                             <label class="text-muted small">Cost Notes</label>
                             <input type="text" class="form-control" id="visit_cost_notes" name="cost_notes" placeholder="e.g. Fuel + toll">
                         </div>
+
+                        <div class="col-md-12">
+                            <label class="text-muted small">Measurement Schedules (optional, can pick several)</label>
+                            <select class="form-control" id="visit_schedule_ids" name="measurement_schedule_ids[]" multiple style="width:100%;"></select>
+                            <small class="text-muted">Attach existing schedules already created for this project/customer - e.g. door + window + floor all measured on this visit.</small>
+                        </div>
                     </div>
                 </form>
             </div>
