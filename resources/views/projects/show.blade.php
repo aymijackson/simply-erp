@@ -90,6 +90,9 @@
         @can('projects.projects.measurement_schedules.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabMeasurementSchedules">Measurement Schedules</button></li>
         @endcan
+        @can('projects.cutting_lists.view')
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCuttingLists">Cutting Lists</button></li>
+        @endcan
         @can('projects.projects.invoices.view')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabInvoices">Invoices</button></li>
         @endcan
@@ -441,6 +444,29 @@
         </div>
         @endcan
 
+        @can('projects.cutting_lists.view')
+        {{-- Cutting Lists --}}
+        <div class="tab-pane fade" id="tabCuttingLists">
+            <div class="card shadow-sm">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <strong>Cutting Lists</strong>
+                    @can('projects.cutting_lists.create')
+                    <a href="{{ route('admin.cutting_lists.create') }}?project_id={{ $project->id }}" class="btn btn-sm btn-primary"><i class="fas fa-plus"></i> New Cutting List</a>
+                    @endcan
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small">The board/panel breakdown for a furniture item (e.g. "Living Room &gt; Dining Table") - push one to Production once it's ready to build.</p>
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-sm" id="cuttingListsTable" style="width:100%">
+                            <thead class="bg-light"><tr><th>Title</th><th>Component</th><th>Items</th><th>Status</th><th></th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        @endcan
+
         @can('projects.projects.invoices.view')
         {{-- Invoices --}}
         <div class="tab-pane fade" id="tabInvoices">
@@ -636,6 +662,7 @@ const siteVisitSchedulesUrl = "{{ route('admin.project_site_visits.lookups.sched
 const vehiclesSelect2Url = "{{ route('admin.vehicles.select2') }}";
 const driversSelect2Url = "{{ route('admin.drivers.select2') }}";
 const measurementSchedulesDtUrl = "{{ route('admin.measurement_schedules.datatable') }}";
+const cuttingListsDtUrl = "{{ route('admin.cutting_lists.datatable') }}";
 const projectPlansDtUrl = "{{ route('admin.project_plans.datatable') }}";
 const ganttDataUrl = "{{ route('admin.projects.gantt', $project->id) }}";
 const taskRescheduleBaseUrl = "{{ url('admin/project-tasks') }}";
@@ -929,6 +956,7 @@ $(function(){
     initRequirementsDT();
     initSiteVisitsDT();
     initMeasurementSchedulesDT();
+    initCuttingListsDT();
     initProjectPlansDT();
 });
 
@@ -938,6 +966,18 @@ function initMeasurementSchedulesDT(){
         ajax: { url: measurementSchedulesDtUrl, data: d => { d.project_id = projectId; } },
         columns: [
             {data:'title'}, {data:'component'}, {data:'template'}, {data:'version', className:'text-end'},
+            {data:'status', orderable:false}, {data:'actions', orderable:false, searchable:false},
+        ],
+    });
+}
+
+function initCuttingListsDT(){
+    if (!$('#cuttingListsTable').length) return;
+    $('#cuttingListsTable').DataTable({
+        processing: true, serverSide: true, responsive: true,
+        ajax: { url: cuttingListsDtUrl, data: d => { d.project_id = projectId; } },
+        columns: [
+            {data:'title'}, {data:'component'}, {data:'items', className:'text-end'},
             {data:'status', orderable:false}, {data:'actions', orderable:false, searchable:false},
         ],
     });

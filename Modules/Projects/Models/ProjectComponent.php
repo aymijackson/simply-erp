@@ -77,6 +77,11 @@ class ProjectComponent extends Model
         return $this->hasMany(ProjectBudgetLine::class, 'project_component_id');
     }
 
+    public function cuttingLists()
+    {
+        return $this->hasMany(CuttingList::class, 'project_component_id');
+    }
+
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');

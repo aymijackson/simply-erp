@@ -181,6 +181,7 @@ use Modules\Projects\Http\Controllers\ProjectRequirementController;
 use Modules\Projects\Http\Controllers\ProjectSiteVisitController;
 use Modules\Projects\Http\Controllers\MeasurementTemplateTypeController;
 use Modules\Projects\Http\Controllers\MeasurementScheduleController;
+use Modules\Projects\Http\Controllers\CuttingListController;
 use Modules\Projects\Http\Controllers\MeasurementScheduleConversionController;
 use Modules\Projects\Http\Controllers\ProjectProfitabilityDashboardController;
 use Modules\Projects\Http\Controllers\ProjectTaskController;
@@ -3591,6 +3592,19 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             ->whereIn('target', ['boq', 'quote'])->name('convert.form');
         Route::post('/{schedule}/convert/{target}', [MeasurementScheduleConversionController::class, 'store'])
             ->whereIn('target', ['boq', 'quote'])->name('convert.store');
+    });
+
+    Route::prefix('cutting-lists')->name('cutting_lists.')->middleware(['auth'])->group(function () {
+        Route::get('/', [CuttingListController::class, 'index'])->name('index');
+        Route::get('/datatable', [CuttingListController::class, 'datatable'])->name('datatable');
+        Route::get('/create', [CuttingListController::class, 'create'])->name('create');
+        Route::post('/', [CuttingListController::class, 'store'])->name('store');
+        Route::get('/materials/select2', [CuttingListController::class, 'materialSelect2'])->name('materials.select2');
+        Route::get('/{cuttingList}', [CuttingListController::class, 'show'])->name('show');
+        Route::get('/{cuttingList}/edit', [CuttingListController::class, 'edit'])->name('edit');
+        Route::put('/{cuttingList}', [CuttingListController::class, 'update'])->name('update');
+        Route::delete('/{cuttingList}', [CuttingListController::class, 'destroy'])->name('destroy');
+        Route::post('/{cuttingList}/push', [CuttingListController::class, 'push'])->name('push');
     });
 
 
