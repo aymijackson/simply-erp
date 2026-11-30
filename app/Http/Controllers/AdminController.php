@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Module;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use DataTables;
 
 class AdminController extends Controller
@@ -12,7 +13,77 @@ class AdminController extends Controller
     {
         $user = auth()->user();
 
-        return view('profile.index', compact('user'));
+        $sessions = DB::table('sessions')
+            ->where('user_id', $user->id)
+            ->orderByDesc('last_activity')
+            ->get()
+            ->map(fn ($row) => [
+                'id'            => $row->id,
+                'is_current'    => $row->id === session()->getId(),
+                'ip_address'    => $row->ip_address,
+                'device'        => $this->describeUserAgent($row->user_agent),
+                'last_activity' => \Carbon\Carbon::createFromTimestamp($row->last_activity),
+            ]);
+
+        return view('profile.index', compact('user', 'sessions'));
+    }
+
+    /**
+     * Logs this account out of one other session/device - deleting its
+     * row from the `sessions` table (SESSION_DRIVER=database here) is
+     * enough to force it to re-authenticate on its next request, since
+     * Laravel can no longer find a session matching that id.
+     */
+    public function destroySession(Request $request, string $id)
+    {
+        abort_if($id === session()->getId(), 422, "You can't log out your own current session from here - use Logout instead.");
+
+        $deleted = DB::table('sessions')->where('id', $id)->where('user_id', auth()->id())->delete();
+        abort_unless($deleted, 404);
+
+        auth()->user()->audit('profile.sessions', 'logged_out_device', 'Logged out a device from another session.', null, ['session_id' => $id]);
+
+        return back()->with('success', 'That device has been logged out.');
+    }
+
+    /** Logs this account out everywhere except the browser making this request. */
+    public function destroyOtherSessions(Request $request)
+    {
+        $count = DB::table('sessions')
+            ->where('user_id', auth()->id())
+            ->where('id', '!=', session()->getId())
+            ->delete();
+
+        auth()->user()->audit('profile.sessions', 'logged_out_other_devices', "Logged out {$count} other device(s).", null, ['count' => $count]);
+
+        return back()->with('success', $count ? "Logged out {$count} other device(s)." : 'No other active sessions.');
+    }
+
+    /** Best-effort, dependency-free OS/browser label from a raw user agent string. */
+    private function describeUserAgent(?string $userAgent): string
+    {
+        if (!$userAgent) {
+            return 'Unknown device';
+        }
+
+        $os = match (true) {
+            str_contains($userAgent, 'Windows') => 'Windows',
+            str_contains($userAgent, 'Mac OS X') => 'Mac',
+            str_contains($userAgent, 'Android') => 'Android',
+            str_contains($userAgent, 'iPhone'), str_contains($userAgent, 'iPad') => 'iOS',
+            str_contains($userAgent, 'Linux') => 'Linux',
+            default => 'Unknown OS',
+        };
+
+        $browser = match (true) {
+            str_contains($userAgent, 'Edg/') => 'Edge',
+            str_contains($userAgent, 'Chrome/') => 'Chrome',
+            str_contains($userAgent, 'Firefox/') => 'Firefox',
+            str_contains($userAgent, 'Safari/') && !str_contains($userAgent, 'Chrome/') => 'Safari',
+            default => 'Unknown browser',
+        };
+
+        return "{$os} · {$browser}";
     }
 
     /**
