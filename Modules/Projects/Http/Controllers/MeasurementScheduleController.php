@@ -180,18 +180,11 @@ class MeasurementScheduleController extends BaseController
         $templateType = $this->authorizedTemplateType($schedule->template_type_id);
         $data = $this->validateSchedule($request, $templateType);
 
-        // an unassigned schedule (no project, no customer yet) can be
-        // assigned to one later from here - one-directional, since an
-        // already-assigned schedule's subject is otherwise left alone
-        $wasUnassigned = !$schedule->project_id && !$schedule->customer_id;
-        $project = $schedule->project;
-        $customer = $schedule->customer;
-        $companyId = $schedule->company_id;
-
-        if ($wasUnassigned && ($request->filled('project_id') || $request->filled('customer_id'))) {
-            [$project, $customer] = $this->resolveSubject($request->only(['project_id', 'customer_id']));
-            $companyId = $project?->company_id ?? $customer?->company_id ?? $companyId;
-        }
+        // the subject (project or customer) can be reassigned from here,
+        // not just set once while unassigned - the edit form always
+        // submits project_id/customer_id now, so whatever's submitted wins
+        [$project, $customer] = $this->resolveSubject($request->only(['project_id', 'customer_id']));
+        $companyId = $project?->company_id ?? $customer?->company_id ?? $schedule->company_id;
 
         $componentId = $project ? ($data['project_component_id'] ?? null) : null;
 

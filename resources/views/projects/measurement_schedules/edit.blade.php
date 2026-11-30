@@ -57,14 +57,12 @@
         <div class="card shadow mb-3">
             <div class="card-header bg-white"><h6 class="mb-0 text-primary">Schedule Details</h6></div>
             <div class="card-body">
-                @if(!$schedule->project_id && !$schedule->customer_id)
                 <div class="row g-3 mb-1">
                     <div class="col-md-12">
-                        <div class="alert alert-warning py-2 mb-2">Not yet assigned to a project or customer. Assign one below, then save.</div>
                         <div class="btn-group btn-group-sm mb-2" role="group">
-                            <input type="radio" class="btn-check" name="subject_mode" id="subject_mode_project" value="project" checked>
+                            <input type="radio" class="btn-check" name="subject_mode" id="subject_mode_project" value="project" {{ !$schedule->customer_id ? 'checked' : '' }}>
                             <label class="btn btn-outline-primary" for="subject_mode_project">Assign to a Project</label>
-                            <input type="radio" class="btn-check" name="subject_mode" id="subject_mode_customer" value="customer">
+                            <input type="radio" class="btn-check" name="subject_mode" id="subject_mode_customer" value="customer" {{ $schedule->customer_id ? 'checked' : '' }}>
                             <label class="btn btn-outline-primary" for="subject_mode_customer">Assign to a Customer</label>
                         </div>
                     </div>
@@ -77,23 +75,14 @@
                         <select class="form-control" id="assign_customer_id" name="customer_id" style="width:100%;"></select>
                     </div>
                 </div>
-                @endif
 
                 <div class="row g-3">
-                    @if($schedule->project_id || $schedule->customer_id)
-                    <div class="col-md-6">
-                        <label class="form-label mb-1">{{ $schedule->project_id ? 'Project' : 'Customer' }}</label>
-                        <input type="text" class="form-control" value="{{ $schedule->project->project_name ?? $schedule->customer->name }}" readonly>
-                    </div>
-                    @endif
-                    @if($schedule->project_id)
-                    <div class="col-md-6">
+                    <div class="col-md-6 subject-project-field">
                         <label class="form-label mb-1">Component (optional)</label>
                         <select class="form-control" id="project_component_id" name="project_component_id" style="width:100%;">
                             <option value="">-- none --</option>
                         </select>
                     </div>
-                    @endif
 
                     <div class="col-md-4">
                         <label class="form-label mb-1">Template</label>
@@ -175,13 +164,12 @@ $.ajaxSetup({ headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('conte
 window.MS_COLUMNS = @json($schedule->templateType->columns ?? []);
 window.MS_ROWS_PREFILL = @json($rowsPrefill);
 
-@if($schedule->project_id)
 $('#project_component_id').select2({
     theme: 'bootstrap-5', placeholder: '-- none --', allowClear: true, width: '100%',
     ajax: {
         url: "{{ route('admin.project_requirements.lookups.components') }}",
         dataType: 'json', delay: 250,
-        data: p => ({ q: p.term || '', project_id: {{ $schedule->project_id }} }),
+        data: p => ({ q: p.term || '', project_id: $('#assign_project_id').val() || '' }),
         processResults: d => (d && d.results ? d : { results: [] })
     }
 });
@@ -192,9 +180,7 @@ $('#project_component_id').select2({
     $('#project_component_id').append(opt).trigger('change');
 })();
 @endif
-@endif
 
-@if(!$schedule->project_id && !$schedule->customer_id)
 $('#assign_project_id').select2({
     theme: 'bootstrap-5', placeholder: 'Search projects...', width: '100%',
     ajax: {
@@ -218,6 +204,28 @@ $('#assign_customer_id').select2({
     }
 });
 
+@if($schedule->project_id)
+(function(){
+    const opt = new Option(@json($schedule->project->project_name), {{ $schedule->project_id }}, true, true);
+    $('#assign_project_id').append(opt).trigger('change');
+})();
+@endif
+
+@if($schedule->customer_id)
+(function(){
+    const opt = new Option(@json($schedule->customer->name), {{ $schedule->customer_id }}, true, true);
+    $('#assign_customer_id').append(opt).trigger('change');
+})();
+@endif
+
+// changing the project invalidates whatever component was picked under
+// the old one, so don't carry a now-meaningless component_id forward -
+// registered only after the initial prefill above has already fired its
+// own synthetic "change" events, so it doesn't wipe the just-loaded value
+$('#assign_project_id').on('change', function(){
+    $('#project_component_id').val(null).trigger('change');
+});
+
 function toggleAssignMode(){
     const isCustomer = $('#subject_mode_customer').is(':checked');
     $('.subject-project-field').toggle(!isCustomer);
@@ -230,7 +238,6 @@ function toggleAssignMode(){
 }
 $('input[name="subject_mode"]').on('change', toggleAssignMode);
 toggleAssignMode();
-@endif
 
 $('#issueBtn').on('click', async function(){
     const r = await (window.Swal ? Swal.fire({icon:'question', title:'Issue this schedule?', text:'It becomes read-only - use "New Version" for further changes.', showCancelButton:true, confirmButtonText:'Yes, issue'}) : Promise.resolve({isConfirmed: confirm('Issue this schedule?')}));
