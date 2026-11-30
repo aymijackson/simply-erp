@@ -3,12 +3,19 @@
 namespace Modules\Projects\Services;
 
 /**
- * Renders a small inline-SVG schematic (door type/mechanism + opening
- * direction) for one Door Schedule row, so a printed PDF shows a quick
- * visual cue (e.g. a double-leaf "V", a sliding arrow, roller-shutter
- * slats) instead of making the reader parse "Double Swing" as text.
+ * Renders a small schematic (door type/mechanism + opening direction)
+ * for one Door Schedule row, so a printed PDF shows a quick visual cue
+ * (e.g. a double-leaf "V", a sliding arrow, roller-shutter slats)
+ * instead of making the reader parse "Double Swing" as text.
  * Deliberately simple geometry (straight lines only, no arcs) to stay
- * safely inside dompdf's SVG support.
+ * safely inside the SVG feature set dompdf actually supports.
+ *
+ * dompdf does NOT render a raw inline <svg> tag dropped into the HTML
+ * flow - it only paints SVG when it's the source of an <img> (a data
+ * URI or file path, resolved through its bundled dompdf/php-svg-lib).
+ * render() therefore returns a base64 data-URI <img>, not a bare
+ * <svg>...</svg> string - the first version of this class returned
+ * raw <svg> and silently rendered nothing on every row in production.
  *
  * Only used by MeasurementScheduleController::pdf() for the "Door
  * Schedule" template - every other template is unaffected.
@@ -42,10 +49,12 @@ class DoorSwingDiagram
             return '';
         }
 
-        return '<svg width="46" height="33" viewBox="0 0 '.self::W.' '.self::H.'" xmlns="http://www.w3.org/2000/svg" style="display:block;margin:0 auto;">'
+        $svg = '<svg width="'.self::W.'" height="'.self::H.'" viewBox="0 0 '.self::W.' '.self::H.'" xmlns="http://www.w3.org/2000/svg">'
             .'<rect x="0.5" y="0.5" width="'.(self::W - 1).'" height="'.(self::H - 1).'" fill="none" stroke="#ccc" stroke-width="0.5"/>'
             .$body
             .'</svg>';
+
+        return '<img src="data:image/svg+xml;base64,'.base64_encode($svg).'" width="46" height="33" style="display:block;margin:0 auto;">';
     }
 
     /**
@@ -70,6 +79,13 @@ class DoorSwingDiagram
         if (str_contains($dt, 'double swing') || str_contains($st, 'double swing')) return 'double_swing';
         if (str_contains($dt, 'one and a half') || str_contains($st, 'one and a half')) return 'one_half_swing';
         if (str_contains($dt, 'single swing') || str_contains($st, 'single swing')) return 'single_swing';
+
+        // real-world shorthand seen in practice: DL/SL ("Double Leaf" /
+        // "Single Leaf") as the whole door_type value - exact match only,
+        // not str_contains, since 2 letters are too short to safely match
+        // as a substring of something else
+        if ($dt === 'dl') return 'double_swing';
+        if ($dt === 'sl') return 'single_swing';
 
         return null;
     }
