@@ -107,44 +107,55 @@ class DoorSwingDiagram
         return sprintf('<circle cx="%.1f" cy="%.1f" r="1.8" fill="#333"/>', $p[0], $p[1]);
     }
 
+    /** Thin-line door-opening outline, matching the reference's frame box. */
+    private static function frame(float $x, float $y, float $w, float $h): string
+    {
+        return sprintf('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="none" stroke="#333" stroke-width="1.2"/>', $x, $y, $w, $h);
+    }
+
+    /**
+     * One solid black door leaf, ajar - matches the reference's bold
+     * filled-panel + hollow handle-dot style rather than a thin swing-
+     * arc line. Hinges at ($hingeX, $bottomY); $hingeOnRight flips which
+     * edge it's pinned to (and therefore which way the rotation leans)
+     * without needing a separate mirrored copy of the shape.
+     */
+    private static function leaf(float $hingeX, float $topY, float $bottomY, float $width, float $angle, bool $hingeOnRight): string
+    {
+        $rotate = $hingeOnRight ? -$angle : $angle;
+        $leafX = $hingeOnRight ? $hingeX - $width : $hingeX;
+        $handleX = $hingeOnRight ? $leafX + 4 : $leafX + $width - 4;
+        $handleY = $topY + ($bottomY - $topY) * 0.45;
+
+        return sprintf(
+            '<g transform="rotate(%.1f, %.1f, %.1f)"><rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#000"/><circle cx="%.1f" cy="%.1f" r="2" fill="#fff" stroke="#000" stroke-width="0.7"/></g>',
+            $rotate, $hingeX, $bottomY,
+            $leafX, $topY + 1, $width - 1, $bottomY - $topY - 1,
+            $handleX, $handleY
+        );
+    }
+
     private static function singleSwing(bool $mirror): string
     {
-        $hinge = self::pt(6, 42, $mirror);
-        $frameEnd = self::pt(64, 42, $mirror);
-        $leafTip = self::pt(40, 8, $mirror);
-
-        return self::ln($hinge, $frameEnd)
-            .self::ln($hinge, $leafTip)
-            .self::ln($leafTip, $frameEnd, true)
-            .self::dot($hinge);
+        return self::frame(20, 3, 30, 44)
+            .self::leaf($mirror ? 50 : 20, 4, 46, 28, 14, $mirror);
     }
 
     private static function doubleSwing(): string
     {
-        $hingeL = [6, 42];
-        $hingeR = [64, 42];
-        $tipL = [25, 8];
-        $tipR = [45, 8];
-
-        return self::ln($hingeL, $hingeR)
-            .self::ln($hingeL, $tipL)
-            .self::ln($hingeR, $tipR)
-            .self::dot($hingeL)
-            .self::dot($hingeR);
+        return self::frame(5, 3, 60, 44)
+            .self::leaf(5, 4, 46, 27, 11, false)
+            .self::leaf(65, 4, 46, 27, 11, true);
     }
 
     private static function oneAndHalfSwing(bool $mirror): string
     {
-        $hingeMain = self::pt(6, 42, $mirror);
-        $hingeMinor = self::pt(64, 42, $mirror);
-        $tipMain = self::pt(40, 8, $mirror);
-        $tipMinor = self::pt(50, 20, $mirror);
+        $mainHingeX = $mirror ? 64 : 6;
+        $minorHingeX = $mirror ? 6 : 64;
 
-        return self::ln($hingeMain, $hingeMinor)
-            .self::ln($hingeMain, $tipMain)
-            .self::ln($hingeMinor, $tipMinor)
-            .self::dot($hingeMain)
-            .self::dot($hingeMinor);
+        return self::frame(5, 3, 60, 44)
+            .self::leaf($minorHingeX, 4, 46, 16, 10, $minorHingeX > 35)
+            .self::leaf($mainHingeX, 4, 46, 38, 12, $mainHingeX > 35);
     }
 
     private static function sliding(bool $mirror): string
