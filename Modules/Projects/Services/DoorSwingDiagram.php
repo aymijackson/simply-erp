@@ -107,55 +107,67 @@ class DoorSwingDiagram
         return sprintf('<circle cx="%.1f" cy="%.1f" r="1.8" fill="#333"/>', $p[0], $p[1]);
     }
 
-    /** Thin-line door-opening outline, matching the reference's frame box. */
-    private static function frame(float $x, float $y, float $w, float $h): string
-    {
-        return sprintf('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="none" stroke="#333" stroke-width="1.2"/>', $x, $y, $w, $h);
-    }
-
     /**
-     * One solid black door leaf, ajar - matches the reference's bold
-     * filled-panel + hollow handle-dot style rather than a thin swing-
-     * arc line. Hinges at ($hingeX, $bottomY); $hingeOnRight flips which
-     * edge it's pinned to (and therefore which way the rotation leans)
-     * without needing a separate mirrored copy of the shape.
+     * A door drawn fully open (standing in its final, stable position -
+     * never mid-rotation), with a thin dashed arc tracing the path it
+     * swung through - the standard architectural door-swing symbol.
+     * Fixes an earlier version that rotated a closed-position leaf by
+     * only a few degrees, which read as the door toppling over rather
+     * than swinging open.
+     *
+     * $hingeX/$hingeY is the pivot. $startDeg is the leaf's open
+     * position (drawn bold/solid); $endDeg is the closed/frame
+     * reference position the arc sweeps back to (drawn thin). Angles
+     * follow the parametric-circle convention x=cx+r*cos(deg),
+     * y=cy+r*sin(deg) - e.g. -90 points straight up, 0 points right,
+     * 180 points left. A short straight-line polyline approximates the
+     * arc (safe, no SVG path arc / sweep-flag math to get wrong) since
+     * it only ever spans 90 degrees.
      */
-    private static function leaf(float $hingeX, float $topY, float $bottomY, float $width, float $angle, bool $hingeOnRight): string
+    private static function openDoorArc(float $hingeX, float $hingeY, float $radius, float $startDeg, float $endDeg, bool $mirror): string
     {
-        $rotate = $hingeOnRight ? -$angle : $angle;
-        $leafX = $hingeOnRight ? $hingeX - $width : $hingeX;
-        $handleX = $hingeOnRight ? $leafX + 4 : $leafX + $width - 4;
-        $handleY = $topY + ($bottomY - $topY) * 0.45;
+        $polar = fn (float $deg) => self::pt($hingeX + $radius * cos(deg2rad($deg)), $hingeY + $radius * sin(deg2rad($deg)), $mirror);
 
-        return sprintf(
-            '<g transform="rotate(%.1f, %.1f, %.1f)"><rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#000"/><circle cx="%.1f" cy="%.1f" r="2" fill="#fff" stroke="#000" stroke-width="0.7"/></g>',
-            $rotate, $hingeX, $bottomY,
-            $leafX, $topY + 1, $width - 1, $bottomY - $topY - 1,
-            $handleX, $handleY
-        );
+        $hinge = self::pt($hingeX, $hingeY, $mirror);
+        $leafTip = $polar($startDeg);
+        $closedTip = $polar($endDeg);
+
+        $out = self::ln($hinge, $closedTip)
+            .sprintf('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#000" stroke-width="3" stroke-linecap="round"/>', $hinge[0], $hinge[1], $leafTip[0], $leafTip[1]);
+
+        $steps = 6;
+        $prev = $leafTip;
+        for ($i = 1; $i <= $steps; $i++) {
+            $p = $polar($startDeg + ($endDeg - $startDeg) * $i / $steps);
+            $out .= sprintf('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#888" stroke-width="0.7" stroke-dasharray="1.5,1.5"/>', $prev[0], $prev[1], $p[0], $p[1]);
+            $prev = $p;
+        }
+
+        return $out.self::dot($leafTip);
     }
 
     private static function singleSwing(bool $mirror): string
     {
-        return self::frame(20, 3, 30, 44)
-            .self::leaf($mirror ? 50 : 20, 4, 46, 28, 14, $mirror);
+        return self::openDoorArc(10, 44, 38, -90, 0, $mirror);
     }
 
     private static function doubleSwing(): string
     {
-        return self::frame(5, 3, 60, 44)
-            .self::leaf(5, 4, 46, 27, 11, false)
-            .self::leaf(65, 4, 46, 27, 11, true);
+        return self::openDoorArc(6, 44, 36, -90, 0, false)
+            .self::openDoorArc(6, 44, 36, -90, 0, true);
     }
 
     private static function oneAndHalfSwing(bool $mirror): string
     {
-        $mainHingeX = $mirror ? 64 : 6;
-        $minorHingeX = $mirror ? 6 : 64;
+        // main (full-size) leaf on the hinge-indicated side, a smaller
+        // half-leaf on the other - both sweeping toward the centre
+        if ($mirror) {
+            return self::openDoorArc(56, 44, 36, -90, -180, false)
+                .self::openDoorArc(14, 44, 16, -90, 0, false);
+        }
 
-        return self::frame(5, 3, 60, 44)
-            .self::leaf($minorHingeX, 4, 46, 16, 10, $minorHingeX > 35)
-            .self::leaf($mainHingeX, 4, 46, 38, 12, $mainHingeX > 35);
+        return self::openDoorArc(14, 44, 36, -90, 0, false)
+            .self::openDoorArc(56, 44, 16, -90, -180, false);
     }
 
     private static function sliding(bool $mirror): string
