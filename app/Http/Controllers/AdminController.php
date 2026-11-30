@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Module;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use DataTables;
 
 class AdminController extends Controller
@@ -84,6 +85,33 @@ class AdminController extends Controller
         };
 
         return "{$os} · {$browser}";
+    }
+
+    /**
+     * Self-service password change - requires the current password,
+     * then logs out every OTHER session (same as destroyOtherSessions())
+     * since a changed password is the standard reason to do that, but
+     * keeps this browser signed in rather than forcing an immediate
+     * re-login.
+     */
+    public function updatePassword(Request $request)
+    {
+        $data = $request->validate([
+            'current_password' => ['required', 'current_password'],
+            'password'          => ['required', 'string', 'min:6', 'confirmed'],
+        ]);
+
+        $user = auth()->user();
+        $user->update(['password' => Hash::make($data['password'])]);
+
+        $count = DB::table('sessions')
+            ->where('user_id', $user->id)
+            ->where('id', '!=', session()->getId())
+            ->delete();
+
+        $user->audit('profile.password', 'changed', "Changed own password (logged out {$count} other device(s)).", null, ['other_sessions_cleared' => $count]);
+
+        return back()->with('success', 'Password updated.'.($count ? " Logged out {$count} other device(s)." : ''));
     }
 
     /**

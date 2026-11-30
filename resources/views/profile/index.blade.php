@@ -10,14 +10,47 @@
         <p class="text-muted mb-0">Account details and appearance preferences</p>
     </div>
 
+    @if(session('success'))
+        <div class="alert alert-success py-2 small">{{ session('success') }}</div>
+    @endif
+
     <div class="row g-3">
         <div class="col-lg-4">
-            <div class="card">
+            <div class="card mb-3">
                 <div class="card-body">
                     <h6 class="fw-semibold mb-3">Account</h6>
                     <div class="d-flex justify-content-between mb-2"><span class="text-muted">Name</span><b>{{ $user->name }}</b></div>
                     <div class="d-flex justify-content-between mb-2"><span class="text-muted">Email</span><b>{{ $user->email }}</b></div>
                     <div class="d-flex justify-content-between"><span class="text-muted">Role(s)</span><b>{{ $user->getRoleNames()->implode(', ') ?: '-' }}</b></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-body">
+                    <h6 class="fw-semibold mb-1">Change Password</h6>
+                    <p class="text-muted small mb-3">Other devices/browsers you're signed into will be logged out.</p>
+
+                    <form method="POST" action="{{ route('admin.profile.password') }}">
+                        @csrf
+                        @method('PATCH')
+
+                        <div class="mb-2">
+                            <label class="form-label small mb-1">Current Password</label>
+                            <input type="password" name="current_password" class="form-control form-control-sm @error('current_password') is-invalid @enderror" required>
+                            @error('current_password') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small mb-1">New Password</label>
+                            <input type="password" name="password" class="form-control form-control-sm @error('password') is-invalid @enderror" required>
+                            @error('password') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small mb-1">Confirm New Password</label>
+                            <input type="password" name="password_confirmation" class="form-control form-control-sm" required>
+                        </div>
+
+                        <button type="submit" class="btn btn-sm btn-primary">Update Password</button>
+                    </form>
                 </div>
             </div>
         </div>
