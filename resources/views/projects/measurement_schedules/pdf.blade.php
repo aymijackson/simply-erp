@@ -87,12 +87,14 @@
         @forelse($schedule->rows as $row)
             <tr>
                 @foreach($columns as $col)
-                    <td class="{{ $col['data_type'] === 'image' ? 'center' : '' }}">
+                    <td class="{{ in_array($col['data_type'], ['image', 'diagram']) ? 'center' : '' }}">
                         @if($col['data_type'] === 'image')
                             @php $imgPath = data_get($row->values, $col['key']); @endphp
                             @if($imgPath && \Illuminate\Support\Facades\Storage::disk('uploads')->exists($imgPath))
                                 <img class="row-image" src="data:{{ \Illuminate\Support\Facades\Storage::disk('uploads')->mimeType($imgPath) }};base64,{{ base64_encode(\Illuminate\Support\Facades\Storage::disk('uploads')->get($imgPath)) }}">
                             @endif
+                        @elseif($col['data_type'] === 'diagram')
+                            {!! \Modules\Projects\Services\DoorSwingDiagram::render($row->values) !!}
                         @else
                             {{ data_get($row->values, $col['key'], '') }}
                         @endif

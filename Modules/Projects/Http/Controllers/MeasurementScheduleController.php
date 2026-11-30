@@ -12,6 +12,7 @@ use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\CRM\Models\Customer;
 use Modules\Projects\Exports\MeasurementScheduleExport;
+use Modules\Projects\Services\DoorSwingDiagram;
 use Modules\Projects\Models\MeasurementSchedule;
 use Modules\Projects\Models\MeasurementTemplateType;
 use Modules\Projects\Models\Project;
@@ -292,11 +293,28 @@ class MeasurementScheduleController extends BaseController
     {
         $this->authorize($schedule);
 
+        $viewModel = $this->buildViewModel($schedule);
+
+        // Door Schedule only, PDF only - a pictorial swing/mechanism
+        // diagram per row so a printed copy reads at a glance instead of
+        // needing "Double Swing" parsed as text. Appended here (not in
+        // buildViewModel()) so the Excel export - which shares that same
+        // view-model - is unaffected.
+        if (($schedule->templateType->name ?? null) === 'Door Schedule') {
+            $viewModel['columns'][] = [
+                'key' => '__door_diagram__',
+                'label' => 'Swing Diagram',
+                'data_type' => 'diagram',
+                'unit' => null,
+            ];
+            $viewModel['columnWidths'] = $this->columnWidths($viewModel['columns'], $schedule->rows);
+        }
+
         // landscape, not portrait - a template can have 20+ admin-defined
         // columns, and dompdf badly inflates row height when a table is
         // forced into a page narrower than its content (see table-layout:
         // fixed + word-wrap in pdf.blade.php for the other half of this fix)
-        $pdf = Pdf::loadView('projects.measurement_schedules.pdf', $this->buildViewModel($schedule))->setPaper('a4', 'landscape');
+        $pdf = Pdf::loadView('projects.measurement_schedules.pdf', $viewModel)->setPaper('a4', 'landscape');
 
         $this->audit('projects.measurement_schedules', 'download_pdf', "Schedule '{$schedule->title}' PDF downloaded.", $schedule);
 

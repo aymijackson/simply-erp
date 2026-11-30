@@ -1,0 +1,196 @@
+<?php
+
+namespace Modules\Projects\Services;
+
+/**
+ * Renders a small inline-SVG schematic (door type/mechanism + opening
+ * direction) for one Door Schedule row, so a printed PDF shows a quick
+ * visual cue (e.g. a double-leaf "V", a sliding arrow, roller-shutter
+ * slats) instead of making the reader parse "Double Swing" as text.
+ * Deliberately simple geometry (straight lines only, no arcs) to stay
+ * safely inside dompdf's SVG support.
+ *
+ * Only used by MeasurementScheduleController::pdf() for the "Door
+ * Schedule" template - every other template is unaffected.
+ */
+class DoorSwingDiagram
+{
+    private const W = 70;
+    private const H = 50;
+
+    public static function render(array $values): string
+    {
+        $doorType = trim((string) ($values['door_type'] ?? ''));
+        $swingType = trim((string) ($values['swing_type'] ?? ''));
+        $direction = trim((string) ($values['opening_direction'] ?? ''));
+        $mirror = strtolower($direction) === 'left';
+
+        $body = match (self::family($doorType, $swingType)) {
+            'double_swing'   => self::doubleSwing(),
+            'one_half_swing' => self::oneAndHalfSwing($mirror),
+            'sliding'        => self::sliding($mirror),
+            'pocket_sliding' => self::pocketSliding($mirror),
+            'bifold'         => self::bifold(),
+            'pivot'          => self::pivot(),
+            'roller_shutter' => self::rollerShutter(),
+            'revolving'      => self::revolving(),
+            'single_swing'   => self::singleSwing($mirror),
+            default          => null,
+        };
+
+        if ($body === null) {
+            return '';
+        }
+
+        return '<svg width="46" height="33" viewBox="0 0 '.self::W.' '.self::H.'" xmlns="http://www.w3.org/2000/svg" style="display:block;margin:0 auto;">'
+            .'<rect x="0.5" y="0.5" width="'.(self::W - 1).'" height="'.(self::H - 1).'" fill="none" stroke="#ccc" stroke-width="0.5"/>'
+            .$body
+            .'</svg>';
+    }
+
+    /**
+     * door_type carries the more specific mechanism (Sliding, Pivot,
+     * Roller Shutter...) but also duplicates the plain swing labels
+     * (Single/Double/One and a Half Swing) for doors where that's all
+     * that was recorded; swing_type is the fallback when door_type is
+     * something material-based (French, Flush, Panel...) that doesn't
+     * say how it actually opens.
+     */
+    private static function family(string $doorType, string $swingType): ?string
+    {
+        $dt = strtolower($doorType);
+        $st = strtolower($swingType);
+
+        if (str_contains($dt, 'pocket')) return 'pocket_sliding';
+        if (str_contains($dt, 'sliding')) return 'sliding';
+        if (str_contains($dt, 'bi-fold') || str_contains($dt, 'fold')) return 'bifold';
+        if (str_contains($dt, 'pivot')) return 'pivot';
+        if (str_contains($dt, 'roller')) return 'roller_shutter';
+        if (str_contains($dt, 'revolving')) return 'revolving';
+        if (str_contains($dt, 'double swing') || str_contains($st, 'double swing')) return 'double_swing';
+        if (str_contains($dt, 'one and a half') || str_contains($st, 'one and a half')) return 'one_half_swing';
+        if (str_contains($dt, 'single swing') || str_contains($st, 'single swing')) return 'single_swing';
+
+        return null;
+    }
+
+    private static function pt(float $x, float $y, bool $mirror): array
+    {
+        return [$mirror ? self::W - $x : $x, $y];
+    }
+
+    private static function ln(array $p1, array $p2, bool $dash = false): string
+    {
+        $dashAttr = $dash ? ' stroke-dasharray="2,2"' : '';
+
+        return sprintf('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#333" stroke-width="1.6"%s/>', $p1[0], $p1[1], $p2[0], $p2[1], $dashAttr);
+    }
+
+    private static function dot(array $p): string
+    {
+        return sprintf('<circle cx="%.1f" cy="%.1f" r="1.8" fill="#333"/>', $p[0], $p[1]);
+    }
+
+    private static function singleSwing(bool $mirror): string
+    {
+        $hinge = self::pt(6, 42, $mirror);
+        $frameEnd = self::pt(64, 42, $mirror);
+        $leafTip = self::pt(40, 8, $mirror);
+
+        return self::ln($hinge, $frameEnd)
+            .self::ln($hinge, $leafTip)
+            .self::ln($leafTip, $frameEnd, true)
+            .self::dot($hinge);
+    }
+
+    private static function doubleSwing(): string
+    {
+        $hingeL = [6, 42];
+        $hingeR = [64, 42];
+        $tipL = [25, 8];
+        $tipR = [45, 8];
+
+        return self::ln($hingeL, $hingeR)
+            .self::ln($hingeL, $tipL)
+            .self::ln($hingeR, $tipR)
+            .self::dot($hingeL)
+            .self::dot($hingeR);
+    }
+
+    private static function oneAndHalfSwing(bool $mirror): string
+    {
+        $hingeMain = self::pt(6, 42, $mirror);
+        $hingeMinor = self::pt(64, 42, $mirror);
+        $tipMain = self::pt(40, 8, $mirror);
+        $tipMinor = self::pt(50, 20, $mirror);
+
+        return self::ln($hingeMain, $hingeMinor)
+            .self::ln($hingeMain, $tipMain)
+            .self::ln($hingeMinor, $tipMinor)
+            .self::dot($hingeMain)
+            .self::dot($hingeMinor);
+    }
+
+    private static function sliding(bool $mirror): string
+    {
+        $frameStart = self::pt(6, 42, false);
+        $frameEnd = self::pt(64, 42, false);
+        $panelStart = self::pt(14, 32, $mirror);
+        $panelEnd = self::pt(50, 32, $mirror);
+        $arrowTip = self::pt(58, 32, $mirror);
+        $arrowA = self::pt(52, 28, $mirror);
+        $arrowB = self::pt(52, 36, $mirror);
+
+        return self::ln($frameStart, $frameEnd)
+            .self::ln($panelStart, $panelEnd)
+            .self::ln($arrowTip, $arrowA)
+            .self::ln($arrowTip, $arrowB);
+    }
+
+    private static function pocketSliding(bool $mirror): string
+    {
+        $rectX = $mirror ? 6 : 50;
+
+        return self::sliding($mirror)
+            .sprintf('<rect x="%d" y="26" width="10" height="14" fill="none" stroke="#333" stroke-width="1" stroke-dasharray="2,2"/>', $rectX);
+    }
+
+    private static function bifold(): string
+    {
+        $points = [[6, 42], [20, 14], [35, 42], [50, 14], [64, 42]];
+        $out = '';
+        for ($i = 0; $i < count($points) - 1; $i++) {
+            $out .= self::ln($points[$i], $points[$i + 1]);
+        }
+
+        return $out;
+    }
+
+    private static function pivot(): string
+    {
+        return self::ln([35, 10], [35, 42])
+            .self::ln([35, 26], [15, 15], true)
+            .self::ln([35, 26], [55, 15], true)
+            .self::dot([35, 42]);
+    }
+
+    private static function rollerShutter(): string
+    {
+        $out = self::ln([6, 42], [64, 42]);
+        for ($y = 10; $y <= 36; $y += 6) {
+            $out .= self::ln([10, $y], [60, $y]);
+        }
+
+        return $out
+            .self::ln([35, 8], [35, 2])
+            .self::ln([35, 2], [31, 7])
+            .self::ln([35, 2], [39, 7]);
+    }
+
+    private static function revolving(): string
+    {
+        return '<circle cx="35" cy="25" r="18" fill="none" stroke="#333" stroke-width="1.6"/>'
+            .self::ln([17, 25], [53, 25])
+            .self::ln([35, 7], [35, 43]);
+    }
+}
