@@ -96,6 +96,11 @@ class SalesQuote extends Model
         return $this->hasMany(SalesQuoteSection::class, 'sales_quote_id')->orderBy('sort_order');
     }
 
+    public function costLines()
+    {
+        return $this->hasMany(SalesQuoteCostLine::class, 'sales_quote_id')->orderBy('sort_order');
+    }
+
     /**
      * The project this quote auto-created (reverse link via Project.sales_quote_id) -
      * NOT the project this quote was raised against (see linkedProject() for that).

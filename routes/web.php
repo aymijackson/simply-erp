@@ -1746,6 +1746,21 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             Route::get('lookups/projects', [SalesQuoteController::class, 'projectSelect2'])
                 ->name('lookups.projects')->middleware('permission:sales.quotes.view');
 
+            // Registered before the {quote} wildcard below so "cost-types"
+            // is never swallowed as a quote id.
+            Route::prefix('cost-types')->name('cost_types.')->group(function () {
+                Route::get('/', [\Modules\Sales\Http\Controllers\SalesQuoteCostTypeController::class, 'index'])
+                    ->name('index')->middleware('permission:sales.quotes.cost_types.manage');
+                Route::get('datatable', [\Modules\Sales\Http\Controllers\SalesQuoteCostTypeController::class, 'datatable'])
+                    ->name('datatable')->middleware('permission:sales.quotes.cost_types.manage');
+                Route::post('/', [\Modules\Sales\Http\Controllers\SalesQuoteCostTypeController::class, 'store'])
+                    ->name('store')->middleware('permission:sales.quotes.cost_types.manage');
+                Route::put('{type}', [\Modules\Sales\Http\Controllers\SalesQuoteCostTypeController::class, 'update'])
+                    ->name('update')->middleware('permission:sales.quotes.cost_types.manage');
+                Route::delete('{type}', [\Modules\Sales\Http\Controllers\SalesQuoteCostTypeController::class, 'destroy'])
+                    ->name('destroy')->middleware('permission:sales.quotes.cost_types.manage');
+            });
+
             Route::get('{quote}', [SalesQuoteController::class, 'show'])
                 ->name('show')->middleware('permission:sales.quotes.view');
 

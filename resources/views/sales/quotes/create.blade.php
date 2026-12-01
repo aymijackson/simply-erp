@@ -116,13 +116,47 @@
                     </div>
 
                     <div class="col-md-3">
-                        <label class="form-label mb-1">Delivery / Installation</label>
-                        <input type="number" step="0.01" min="0" name="delivery_installation_amount" class="form-control" value="{{ old('delivery_installation_amount', 0) }}">
-                    </div>
-
-                    <div class="col-md-3">
                         <label class="form-label mb-1">Upfront Payment %</label>
                         <input type="number" step="0.01" min="0" max="100" name="upfront_percent" class="form-control" value="{{ old('upfront_percent', 80) }}">
+                    </div>
+
+                    <div class="col-md-12">
+                        <label class="form-label mb-1">
+                            Additional Charges (optional)
+                            @can('sales.quotes.cost_types.manage')
+                                <a href="{{ route('admin.sales.quotes.cost_types.index') }}" class="small ms-1" target="_blank">manage</a>
+                            @endcan
+                        </label>
+                        <div class="row g-2">
+                            @forelse($costTypes as $costType)
+                                @php $checked = old("cost_elements.{$costType->id}.included", $costType->is_default_included); @endphp
+                                <div class="col-md-4">
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text">
+                                            <input type="checkbox" class="form-check-input mt-0 cost-element-toggle"
+                                                   data-target="#cost_amount_{{ $costType->id }}"
+                                                   name="cost_elements[{{ $costType->id }}][included]" value="1"
+                                                   {{ $checked ? 'checked' : '' }}>
+                                        </span>
+                                        <span class="input-group-text">{{ $costType->name }}</span>
+                                        <input type="number" step="0.01" min="0" class="form-control"
+                                               id="cost_amount_{{ $costType->id }}"
+                                               name="cost_elements[{{ $costType->id }}][amount]"
+                                               value="{{ old("cost_elements.{$costType->id}.amount", 0) }}"
+                                               {{ $checked ? '' : 'disabled' }}>
+                                    </div>
+                                </div>
+                            @empty
+                                <div class="col-12">
+                                    <small class="text-muted">
+                                        No charge types configured yet.
+                                        @can('sales.quotes.cost_types.manage')
+                                            <a href="{{ route('admin.sales.quotes.cost_types.index') }}" target="_blank">Add one</a>.
+                                        @endcan
+                                    </small>
+                                </div>
+                            @endforelse
+                        </div>
                     </div>
 
                     <div class="col-md-12">
@@ -220,6 +254,10 @@
 @push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script>
+$(document).on('change', '.cost-element-toggle', function () {
+    $($(this).data('target')).prop('disabled', !this.checked);
+});
+
 {{--
     If this page reloaded after a failed submit (e.g. one line missing a
     qty/unit price), old(...) holds exactly what was POSTed - restore it

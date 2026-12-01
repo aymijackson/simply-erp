@@ -337,6 +337,7 @@
       'sales.settings.view',
       'sales.pricing_rules.view',
       'sales.quotes.view',
+      'sales.quotes.cost_types.manage',
       'sales.orders.view',
       'sales.delivery.view',
       'sales.deliveries.create',
@@ -397,6 +398,11 @@
             @can('sales.quotes.view')
               <a class="collapse-item" href="{{ route('admin.sales.quotes.index') }}">
                 <i class="fas fa-file-invoice"></i><span>Sales Quotes</span>
+              </a>
+            @endcan
+            @can('sales.quotes.cost_types.manage')
+              <a class="collapse-item" href="{{ route('admin.sales.quotes.cost_types.index') }}">
+                <i class="fas fa-receipt me-1"></i><span>Quote Charge Types</span>
               </a>
             @endcan
             @can('sales.orders.view')

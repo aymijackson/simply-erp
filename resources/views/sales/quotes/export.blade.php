@@ -56,7 +56,9 @@
 
 <tr><td colspan="5" align="right" style="font-weight:bold; background-color:#f2f2f2;">TOTAL</td><td align="right">{{ number_format($goodsSubtotal, 2) }}</td><td></td></tr>
 <tr><td colspan="5" align="right" style="font-weight:bold; background-color:#f2f2f2;">VAT {{ number_format($vatRate, 2) }}%</td><td align="right">{{ number_format($vatAmount, 2) }}</td><td></td></tr>
-<tr><td colspan="5" align="right" style="font-weight:bold; background-color:#f2f2f2;">DELIVERY / INSTALLATION</td><td align="right">{{ number_format($deliveryInstall, 2) }}</td><td></td></tr>
+@foreach($costLines as $costLine)
+<tr><td colspan="5" align="right" style="font-weight:bold; background-color:#f2f2f2;">{{ strtoupper($costLine->label) }}</td><td align="right">{{ number_format((float) $costLine->amount, 2) }}</td><td></td></tr>
+@endforeach
 <tr><td colspan="5" align="right" style="font-weight:bold; background-color:#d9ead3;">GRAND TOTAL</td><td align="right" style="font-weight:bold; background-color:#d9ead3;">{{ number_format($grandTotal, 2) }}</td><td></td></tr>
 <tr><td colspan="5" align="right" style="font-weight:bold; background-color:#f2f2f2;">{{ number_format($upfrontPercent, 0) }}% upfront payment</td><td align="right">{{ number_format($upfrontAmount, 2) }}</td><td></td></tr>
 <tr><td colspan="5" align="right" style="font-weight:bold; background-color:#f2f2f2;">{{ number_format(100 - $upfrontPercent, 0) }}% Balance upon job completion before delivery</td><td align="right">{{ number_format($balanceAmount, 2) }}</td><td></td></tr>

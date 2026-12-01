@@ -93,6 +93,13 @@
           <div class="d-flex justify-content-between"><span>Tax</span><b>{{ number_format((float)$quote->tax_total, 2) }}</b></div>
           <hr>
           <div class="d-flex justify-content-between"><span>Total</span><b>{{ number_format((float)$quote->total_amount, 2) }}</b></div>
+          @if($quote->costLines->isNotEmpty())
+            <hr>
+            <div class="text-muted small mb-1">Additional Charges</div>
+            @foreach($quote->costLines as $costLine)
+              <div class="d-flex justify-content-between"><span>{{ $costLine->label }}</span><b>{{ number_format((float) $costLine->amount, 2) }}</b></div>
+            @endforeach
+          @endif
         </div>
       </div>
 

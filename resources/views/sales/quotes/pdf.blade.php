@@ -140,7 +140,9 @@
 <table class="totals-table" style="width:55%; margin-left:auto; margin-bottom:10px;">
     <tr><td class="totals-label">TOTAL</td><td class="right">{{ number_format($goodsSubtotal, 2) }}</td></tr>
     <tr><td class="totals-label">VAT {{ number_format($vatRate, 2) }}%</td><td class="right">{{ number_format($vatAmount, 2) }}</td></tr>
-    <tr><td class="totals-label">DELIVERY / INSTALLATION</td><td class="right">{{ number_format($deliveryInstall, 2) }}</td></tr>
+    @foreach($costLines as $costLine)
+    <tr><td class="totals-label">{{ strtoupper($costLine->label) }}</td><td class="right">{{ number_format((float) $costLine->amount, 2) }}</td></tr>
+    @endforeach
     <tr><td class="totals-label band">GRAND TOTAL</td><td class="right band">{{ number_format($grandTotal, 2) }}</td></tr>
     <tr><td class="totals-label">{{ number_format($upfrontPercent, 0) }}% upfront payment</td><td class="right">{{ number_format($upfrontAmount, 2) }}</td></tr>
     <tr><td class="totals-label">{{ number_format(100 - $upfrontPercent, 0) }}% Balance upon job completion before delivery</td><td class="right">{{ number_format($balanceAmount, 2) }}</td></tr>

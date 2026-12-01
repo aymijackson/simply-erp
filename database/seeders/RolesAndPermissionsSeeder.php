@@ -728,6 +728,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'sales.quote_templates.manage',
             'sales.quote_templates.view',
             'sales.quotes.convert',
+            'sales.quotes.cost_types.manage',
             'sales.quotes.create',
             'sales.quotes.delete',
             'sales.quotes.edit',

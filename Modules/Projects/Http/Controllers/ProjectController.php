@@ -516,8 +516,8 @@ class ProjectController extends BaseController
         $goodsSubtotal = (float) $quote->subtotal - (float) $quote->discount_total;
         $vatRate = (float) ($quote->vat_rate ?? 7.5);
         $vatAmount = round($goodsSubtotal * $vatRate / 100, 2);
-        $deliveryInstall = (float) $quote->delivery_installation_amount;
+        $costLinesTotal = (float) $quote->costLines()->sum('amount');
 
-        return round($goodsSubtotal + $vatAmount + $deliveryInstall, 2);
+        return round($goodsSubtotal + $vatAmount + $costLinesTotal, 2);
     }
 }

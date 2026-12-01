@@ -18,6 +18,8 @@ use Modules\Sales\Exports\SalesQuoteExport;
 use Modules\Sales\Models\SalesOrder;
 use Modules\Sales\Models\SalesQuote;
 use Modules\Sales\Models\SalesQuoteCatalogItem;
+use Modules\Sales\Models\SalesQuoteCostLine;
+use Modules\Sales\Models\SalesQuoteCostType;
 use Modules\Sales\Models\SalesQuoteSection;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -82,11 +84,14 @@ class SalesQuoteController extends Controller
             $oldProject = Project::visibleToCompanies(current_company_ids())->find(old('project_id'));
         }
 
+        $costTypes = SalesQuoteCostType::active()->whereIn('company_id', current_company_ids())->orderBy('sort_order')->get();
+
         return view('sales.quotes.create', [
             'company' => pdf_company_branding(),
             'presetProject' => $presetProject,
             'oldCustomer' => $oldCustomer,
             'oldProject' => $oldProject,
+            'costTypes' => $costTypes,
         ]);
     }
 
@@ -166,6 +171,7 @@ class SalesQuoteController extends Controller
             ]));
 
             $this->saveSectionsAndLines($hdr, $data);
+            $this->saveCostLines($hdr, $data['costElements'] ?? []);
             $hdr->update($this->computeTotals($hdr->fresh('lines')));
 
             return $hdr->fresh('lines');
@@ -184,7 +190,7 @@ class SalesQuoteController extends Controller
     public function show(SalesQuote $quote)
     {
         $this->authorizeCompany($quote);
-        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.variant.primaryImage', 'lines.variant.activeImages', 'lines.taxCode', 'lines.catalogItem', 'salesOrder', 'reviewer', 'project', 'linkedProject']);
+        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.variant.primaryImage', 'lines.variant.activeImages', 'lines.taxCode', 'lines.catalogItem', 'salesOrder', 'reviewer', 'project', 'linkedProject', 'costLines']);
 
         return view('sales.quotes.show', ['quote' => $quote, 'company' => pdf_company_branding()]);
     }
@@ -198,7 +204,10 @@ class SalesQuoteController extends Controller
                 ->with('error', 'Only draft or won quotes can be edited.');
         }
 
-        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.taxCode', 'lines.catalogItem', 'linkedProject']);
+        $quote->load(['customer', 'sections', 'lines.variant.product', 'lines.taxCode', 'lines.catalogItem', 'linkedProject', 'costLines']);
+
+        $costTypes = SalesQuoteCostType::active()->whereIn('company_id', current_company_ids())->orderBy('sort_order')->get();
+        $includedByCostTypeId = $quote->costLines->pluck('amount', 'sales_quote_cost_type_id');
 
         $sectionIndexById = [];
         $sections = $quote->sections->sortBy('sort_order')->values()->map(function ($s, $i) use (&$sectionIndexById) {
@@ -242,6 +251,8 @@ class SalesQuoteController extends Controller
             'quote' => $quote,
             'quotePrefill' => $quotePrefill,
             'company' => pdf_company_branding(),
+            'costTypes' => $costTypes,
+            'includedByCostTypeId' => $includedByCostTypeId,
         ]);
     }
 
@@ -274,6 +285,7 @@ class SalesQuoteController extends Controller
             $quote->sections()->delete();
 
             $this->saveSectionsAndLines($quote, $data);
+            $this->saveCostLines($quote, $data['costElements'] ?? []);
             $quote->update($this->computeTotals($quote->fresh('lines')));
 
             $keptImagePaths = $quote->lines()->pluck('image_path')->filter()->all();
@@ -701,11 +713,13 @@ class SalesQuoteController extends Controller
             'lines' => $renderable($quote->lines->where('section_id', $section->id)->sortBy('id')->values()),
         ])->values();
 
+        $costLines = $quote->costLines()->orderBy('sort_order')->get();
+        $costLinesTotal = (float) $costLines->sum('amount');
+
         $goodsSubtotal = (float) $quote->subtotal - (float) $quote->discount_total;
         $vatRate = (float) ($quote->vat_rate ?? 7.5);
         $vatAmount = round($goodsSubtotal * $vatRate / 100, 2);
-        $deliveryInstall = (float) $quote->delivery_installation_amount;
-        $grandTotal = round($goodsSubtotal + $vatAmount + $deliveryInstall, 2);
+        $grandTotal = round($goodsSubtotal + $vatAmount + $costLinesTotal, 2);
         $upfrontPercent = (float) ($quote->upfront_percent ?? 80);
         $upfrontAmount = round($grandTotal * $upfrontPercent / 100, 2);
         $balanceAmount = round($grandTotal - $upfrontAmount, 2);
@@ -718,7 +732,8 @@ class SalesQuoteController extends Controller
             'goodsSubtotal' => $goodsSubtotal,
             'vatRate' => $vatRate,
             'vatAmount' => $vatAmount,
-            'deliveryInstall' => $deliveryInstall,
+            'costLines' => $costLines,
+            'costLinesTotal' => $costLinesTotal,
             'grandTotal' => $grandTotal,
             'upfrontPercent' => $upfrontPercent,
             'upfrontAmount' => $upfrontAmount,
@@ -899,6 +914,10 @@ class SalesQuoteController extends Controller
             'lead_time'                    => ['nullable', 'string', 'max:255'],
             'other_comments'               => ['nullable', 'string'],
 
+            'cost_elements'                   => ['nullable', 'array'],
+            'cost_elements.*.included'        => ['nullable', 'boolean'],
+            'cost_elements.*.amount'          => ['nullable', 'numeric', 'min:0'],
+
             'sections'              => ['nullable', 'array'],
             'sections.*.code'       => ['nullable', 'string', 'max:40'],
             'sections.*.title'      => ['required_with:sections', 'string', 'max:255'],
@@ -1013,7 +1032,49 @@ class SalesQuoteController extends Controller
             ];
         }
 
-        return compact('header', 'sections', 'lines');
+        $costElements = $v['cost_elements'] ?? [];
+
+        return compact('header', 'sections', 'lines', 'costElements');
+    }
+
+    /**
+     * A checked cost-element checkbox persists one SalesQuoteCostLine,
+     * labelled from the type's CURRENT name (snapshot) - an unchecked
+     * type simply gets no row, same "a line is added or it isn't"
+     * convention work_order_cost_lines already uses. Delete-and-recreate
+     * on every save, same as saveSectionsAndLines() does for quote lines.
+     */
+    protected function saveCostLines(SalesQuote $quote, array $costElements): void
+    {
+        $quote->costLines()->delete();
+
+        if (empty($costElements)) {
+            return;
+        }
+
+        $types = SalesQuoteCostType::whereIn('id', array_keys($costElements))
+            ->whereIn('company_id', current_company_ids())
+            ->get()
+            ->keyBy('id');
+
+        foreach ($costElements as $typeId => $el) {
+            if (empty($el['included'])) {
+                continue;
+            }
+
+            $type = $types->get((int) $typeId);
+            if (!$type) {
+                continue;
+            }
+
+            SalesQuoteCostLine::create([
+                'sales_quote_id' => $quote->id,
+                'sales_quote_cost_type_id' => $type->id,
+                'label' => $type->name,
+                'amount' => (float) ($el['amount'] ?? 0),
+                'sort_order' => $type->sort_order,
+            ]);
+        }
     }
 
     protected function nextQuoteNo(int $companyId): string
