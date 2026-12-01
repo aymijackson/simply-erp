@@ -107,73 +107,64 @@ class DoorSwingDiagram
         return sprintf('<circle cx="%.1f" cy="%.1f" r="1.8" fill="#333"/>', $p[0], $p[1]);
     }
 
-    /**
-     * A bold solid-black door leaf swung open, almost all the way, like
-     * a flap standing out from its frame - the simple "anyone can read
-     * it" pictogram the user asked for (matching a reference door
-     * schedule's own icon style), not the thin technical arc-diagram
-     * convention only architects read at a glance. A frame outline
-     * marks the closed/at-rest footprint; the leaf itself is that same
-     * (narrow, door-thickness-wide) rectangle rotated open about the
-     * hinge corner, with a hollow handle dot carried along in the same
-     * rotation group. $hingeOnRight flips which corner it pivots from
-     * (and which way it swings) without needing a separate mirrored
-     * copy of the shape.
-     *
-     * The rotation angle is large on purpose - two earlier attempts
-     * (10-14 degrees, then 35-45) both still read as the leaf toppling
-     * over rather than swinging open: ANY mid-rotation tilt of a tall
-     * panel pivoting on a bottom corner looks like it's falling, not
-     * just a shallow one. Only once the leaf is swung almost all the
-     * way out (65-80 degrees - closer to lying flat out from the hinge
-     * than standing up) does it stop reading as "leaning" and start
-     * reading as "open," matching how door/flap pictograms are
-     * universally drawn. Corner positions for every call below were
-     * checked numerically (rotating each corner through the same
-     * matrix dompdf's SVG library will apply) to confirm nothing lands
-     * outside the 70x60 canvas and gets silently clipped.
-     */
-    private static function doorSlot(float $hingeX, float $hingeY, float $topY, float $width, float $height, float $angle, bool $hingeOnRight): string
+    /** Thin square door-casing outline, matching the reference icons' frame. */
+    private static function frame(float $x, float $y, float $w, float $h): string
     {
-        $x = $hingeOnRight ? $hingeX - $width : $hingeX;
-        $rotate = $hingeOnRight ? -$angle : $angle;
-        $handleX = $hingeOnRight ? $x + 3 : $x + $width - 3;
-        $handleY = $topY + $height * 0.5;
+        return sprintf('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="none" stroke="#333" stroke-width="1.4"/>', $x, $y, $w, $h);
+    }
 
-        $frame = sprintf('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="none" stroke="#333" stroke-width="1.2"/>', $x, $topY, $width, $height);
+    /**
+     * A door leaf as a trapezoid - tall at the hinge edge, short and
+     * inset at the far/open edge - the actual convention real "open
+     * door" icons use (every common icon set draws it this way), not a
+     * rotated rectangle. No rotation transform at all here: it's four
+     * fixed points, so there's no rotation-angle guesswork to re-tune
+     * and no way for it to read as "falling" - that ambiguity only ever
+     * came from mid-rotation poses, which this shape doesn't have.
+     * $hingeTop/$hingeBottom are the tall edge; $farTop/$farBottom are
+     * the short edge the leaf "recedes" to.
+     */
+    private static function trapezoidLeaf(array $hingeTop, array $hingeBottom, array $farTop, array $farBottom): string
+    {
+        $handleX = $farTop[0] + ($hingeTop[0] < $farTop[0] ? -4 : 4);
+        $handleY = ($farTop[1] + $farBottom[1]) / 2;
 
-        $leaf = sprintf(
-            '<g transform="rotate(%.1f, %.1f, %.1f)"><rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#000"/><circle cx="%.1f" cy="%.1f" r="2.2" fill="#fff" stroke="#000" stroke-width="0.7"/></g>',
-            $rotate, $hingeX, $hingeY,
-            $x, $topY, $width, $height,
+        return sprintf(
+            '<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="#000"/><circle cx="%.1f" cy="%.1f" r="2.2" fill="#fff" stroke="#000" stroke-width="0.7"/>',
+            $hingeTop[0], $hingeTop[1], $hingeBottom[0], $hingeBottom[1], $farBottom[0], $farBottom[1], $farTop[0], $farTop[1],
             $handleX, $handleY
         );
-
-        return $frame.$leaf;
     }
 
     private static function singleSwing(bool $mirror): string
     {
-        return self::doorSlot($mirror ? 54 : 16, 44, 10, 12, 34, 75, $mirror);
+        return self::frame(6, 4, 58, 52)
+            .self::trapezoidLeaf(
+                self::pt(12, 8, $mirror), self::pt(12, 52, $mirror),
+                self::pt(46, 20, $mirror), self::pt(46, 38, $mirror)
+            );
     }
 
     private static function doubleSwing(): string
     {
-        return self::doorSlot(6, 44, 12, 10, 30, 68, false)
-            .self::doorSlot(64, 44, 12, 10, 30, 68, true);
+        return self::frame(4, 4, 62, 52)
+            .self::trapezoidLeaf([8, 8], [8, 52], [32, 20], [32, 38])
+            .self::trapezoidLeaf(self::pt(8, 8, true), self::pt(8, 52, true), self::pt(32, 20, true), self::pt(32, 38, true));
     }
 
     private static function oneAndHalfSwing(bool $mirror): string
     {
-        // a full-size leaf on the hinge-indicated side, a narrower half-
-        // leaf on the other - both swinging toward the centre
-        if ($mirror) {
-            return self::doorSlot(60, 44, 8, 12, 36, 72, true)
-                .self::doorSlot(10, 44, 16, 8, 28, 72, false);
-        }
-
-        return self::doorSlot(10, 44, 8, 12, 36, 72, false)
-            .self::doorSlot(60, 44, 16, 8, 28, 72, true);
+        // a full-size trapezoid on the hinge-indicated side, a shorter
+        // one on the other
+        return self::frame(4, 4, 62, 52)
+            .self::trapezoidLeaf(
+                self::pt(8, 8, $mirror), self::pt(8, 52, $mirror),
+                self::pt(38, 20, $mirror), self::pt(38, 38, $mirror)
+            )
+            .self::trapezoidLeaf(
+                self::pt(62, 18, $mirror), self::pt(62, 46, $mirror),
+                self::pt(44, 26, $mirror), self::pt(44, 38, $mirror)
+            );
     }
 
     private static function sliding(bool $mirror): string
