@@ -28,12 +28,22 @@
       <button id="btnPause"    class="btn btn-outline-warning   {{ $status!=='in_progress'?'d-none':'' }}">Pause</button>
       <button id="btnComplete" class="btn btn-outline-success   {{ $status!=='in_progress'?'d-none':'' }}">Complete</button>
       <button id="btnClose"    class="btn btn-outline-dark      {{ $status!=='completed'?'d-none':'' }}">Close</button>
+      <button id="btnUncomplete" class="btn btn-outline-warning {{ $status!=='completed'?'d-none':'' }}">Undo Completion</button>
       <button id="btnCancel"   class="btn btn-outline-danger    {{ !in_array($status,['draft','released','paused','in_progress'])?'d-none':'' }}">Cancel</button>
       <a href="{{ route('admin.production.work-orders.index') }}" class="btn btn-secondary">
         <i class="fas fa-arrow-left me-1"></i> Back
       </a>
     </div>
   </div>
+
+  @if($wo->completion_reversed_at)
+    <div class="alert alert-warning">
+      <i class="fas fa-undo me-1"></i>
+      Completion reversed on {{ \Carbon\Carbon::parse($wo->completion_reversed_at)->format('d-m-Y H:i') }}
+      by {{ optional(\App\Models\User::find($wo->completion_reversed_by))->name ?? '—' }}:
+      {{ $wo->completion_reversal_reason }}
+    </div>
+  @endif
 
   {{-- Overview card --------------------------------------------------------- --}}
   <div class="card shadow-sm mb-3">
@@ -547,6 +557,7 @@ const URLS = {
   pause:       @json(route('admin.production.work-orders.pause', $wo->id)),
   complete:    @json(route('admin.production.work-orders.complete', $wo->id)),
   close:       @json(route('admin.production.work-orders.close', $wo->id)),
+  uncomplete:  @json(route('admin.production.work-orders.uncomplete', $wo->id)),
   cancel:      @json(route('admin.production.work-orders.cancel', $wo->id)),
 
   // --- NEW: Tasks (adjust to your routes) ---
@@ -1020,6 +1031,7 @@ function updateStatusBadge(newStatus){
   $('#btnPause').toggleClass('d-none', newStatus!=='in_progress');
   $('#btnComplete').toggleClass('d-none', newStatus!=='in_progress');
   $('#btnClose').toggleClass('d-none', newStatus!=='completed');
+  $('#btnUncomplete').toggleClass('d-none', newStatus!=='completed');
   $('#btnCancel').toggleClass('d-none', !['draft','released','paused','in_progress'].includes(newStatus));
 }
 
@@ -1096,6 +1108,27 @@ $('#btnComplete').on('click', async ()=>{
 $('#btnClose').on('click', ()=>{
   $.post(URLS.close, {_token:CSRF})
     .done(()=>{ updateStatusBadge('closed'); })
+    .fail(x=> Swal.fire('Error', x.responseJSON?.message || 'Failed', 'error'));
+});
+$('#btnUncomplete').on('click', async ()=>{
+  const { value: reason, isConfirmed } = await Swal.fire({
+    title: 'Undo Completion',
+    text: 'This reverses the finished-goods stock receipt, the GL posting, and any project cost entries, and puts the Work Order back to In Progress. Why?',
+    input: 'text',
+    inputLabel: 'Reason (required)',
+    inputValidator: v => !v ? 'A reason is required.' : undefined,
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Undo Completion',
+    confirmButtonColor: '#dc3545',
+  });
+  if (!isConfirmed) return;
+
+  $.post(URLS.uncomplete, {_token:CSRF, reason})
+    .done(res=>{
+      updateStatusBadge('in_progress');
+      Swal.fire('Done', res.message, 'success').then(() => location.reload());
+    })
     .fail(x=> Swal.fire('Error', x.responseJSON?.message || 'Failed', 'error'));
 });
 

@@ -115,6 +115,68 @@ class WorkOrderPostingService
         });
     }
 
+    /**
+     * Mirrors JournalEntriesController::reverse()'s exact pattern: create a
+     * new entry with every line's debit/credit swapped, stamp the
+     * *original* entry reversed_at/reversed_by, leave it posted (both net
+     * to zero). Never delete a posted entry.
+     */
+    public static function reverseCompletion(int $companyId, int $workOrderId, int $originalJournalEntryId, string $reference): int
+    {
+        return DB::transaction(function () use ($companyId, $workOrderId, $originalJournalEntryId, $reference) {
+            $original = DB::table('finance_journal_entries')->where('id', $originalJournalEntryId)->first();
+
+            if (!$original || $original->status !== 'posted' || $original->reversed_at) {
+                throw new \RuntimeException('The completion journal entry cannot be reversed (not posted, or already reversed).');
+            }
+
+            $revId = DB::table('finance_journal_entries')->insertGetId([
+                'company_id'  => $companyId,
+                'entry_date'  => now()->toDateString(),
+                'reference'   => $reference,
+                'memo'        => 'Reversal of '.($original->reference ?: 'WO#'.$workOrderId.' completion'),
+                'status'      => 'posted',
+                'source_type' => 'work_order_completion_reversal',
+                'source_id'   => $workOrderId,
+                'posted_at'   => now(),
+                'posted_by'   => Auth::id(),
+                'reversal_of_id' => $original->id,
+                'created_at'  => now(),
+                'updated_at'  => now(),
+            ]);
+
+            $lines = DB::table('finance_journal_entry_lines')->where('journal_entry_id', $original->id)->get();
+
+            $swapped = $lines->map(fn ($l) => [
+                'journal_entry_id' => $revId,
+                'account_id'       => $l->account_id,
+                'description'      => $l->description,
+                'debit'            => $l->credit,
+                'credit'           => $l->debit,
+                'created_at'       => now(),
+                'updated_at'       => now(),
+            ])->toArray();
+
+            DB::table('finance_journal_entry_lines')->insert($swapped);
+
+            // finance_journal_entries has a unique (company_id, source_type,
+            // source_id, status) index - the original stays 'posted' forever
+            // (by design, same as JournalEntriesController::reverse()), so
+            // a future completion of the SAME Work Order would otherwise
+            // collide trying to insert another 'work_order_completion' row
+            // for this source_id. Relabelling the now-reversed original
+            // frees that slot without touching its data, lines, or
+            // reversed_at/reversed_by - it's still fully intact history.
+            DB::table('finance_journal_entries')->where('id', $original->id)->update([
+                'source_type' => 'work_order_completion_reversed',
+                'reversed_at' => now(),
+                'reversed_by' => Auth::id(),
+            ]);
+
+            return $revId;
+        });
+    }
+
     private static function postTwoLineEntry(
         int $companyId,
         int $workOrderId,

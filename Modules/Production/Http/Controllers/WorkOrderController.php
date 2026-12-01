@@ -362,6 +362,17 @@ class WorkOrderController extends Controller
         return response()->json(['message'=>'Work Order closed.']);
     }
 
+    public function uncomplete(Request $r, int $wo)
+    {
+        $data = $r->validate(['reason' => ['required', 'string', 'max:500']]);
+
+        $row = DB::table('work_orders')->where('id', $wo)->whereIn('company_id', current_company_ids())->firstOrFail();
+        $res = $this->svc->uncomplete($row, $data['reason']);
+        $this->audit('uncompleted', "Work order {$row->work_order_number} completion reversed.", $row, ['reason' => $data['reason'], 'summary' => $res]);
+        $this->notifyWorkOrderEvent($row, 'reopened for correction', "Work Order {$row->work_order_number}'s completion was reversed: {$data['reason']}");
+        return response()->json(['message'=>'Work Order completion reversed.', 'summary'=>$res]);
+    }
+
     /**
      * Only a project-tagged Work Order has a resolvable recipient (the
      * project's manager) - a standalone WO has no owner/requester column to

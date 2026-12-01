@@ -5,6 +5,7 @@ namespace Modules\Production\Services;
 use Illuminate\Support\Facades\DB;
 use Modules\Production\Services\WorkOrderPostingService;
 use Modules\Inventory\Models\StockTransaction;
+use Modules\Inventory\Models\Product\ProductVariant;
 use Modules\Inventory\Services\StockService;
 use Modules\Projects\Models\ProjectCost;
 use Modules\Projects\Services\ProjectCostRollupService;
@@ -355,6 +356,102 @@ class WorkOrderService
                 'good_qty'      => round($qtyOutput, 4),
                 'scrap_qty'     => round($scrapOut, 4),
                 'yield_percent' => $yieldPercent,
+            ];
+        });
+    }
+
+    /**
+     * Mirror image of complete(): puts the Work Order back to in_progress
+     * and unwinds exactly what complete() wrote - the finished-goods stock
+     * receipt, the GL posting, and any ProjectCost rows - nothing else
+     * (complete() never touches work_order_materials or Task rows, so
+     * neither does this). Re-completing afterward runs complete() fresh,
+     * producing brand-new GL/stock/ProjectCost entries.
+     */
+    public function uncomplete(object $wo, string $reason): array
+    {
+        return DB::transaction(function () use ($wo, $reason) {
+            $current = DB::table('work_orders')->where('id', $wo->id)->lockForUpdate()->first();
+
+            if (!$current || $current->status !== 'completed') {
+                abort(422, 'Only a completed Work Order can be reversed.');
+            }
+
+            $goodQty = (float) ($current->good_qty ?? 0);
+
+            // Stock has no "reserved" concept and nothing stops on_hand
+            // going negative - if some of what this WO produced has
+            // already been consumed/sold/transferred elsewhere, refuse
+            // rather than silently going negative.
+            if ($goodQty > 0) {
+                $variant = ProductVariant::find($current->product_variant_id);
+                $onHand = (float) ($variant->stock_quantity ?? 0);
+
+                if ($onHand < $goodQty) {
+                    abort(422, "Cannot reverse: only {$onHand} of the {$goodQty} units this Work Order produced remain in stock - some has already moved elsewhere.");
+                }
+
+                StockTransaction::create([
+                    'product_variant_id' => $current->product_variant_id,
+                    'location_store_id'  => $current->store_id,
+                    'tx_type'            => 'ADJUST',
+                    'qty'                => -$goodQty,
+                    'unit_cost'          => $goodQty > 0 ? round((float) $current->total_cost / $goodQty, 4) : 0,
+                    'txable_type'        => \Modules\Production\Models\WorkOrder::class,
+                    'txable_id'          => $current->id,
+                    'tx_date'            => now(),
+                ]);
+
+                StockService::recalculateVariantOnHand($current->product_variant_id);
+            }
+
+            $reversalJournalEntryId = null;
+            if ($current->completion_journal_entry_id) {
+                $reversalJournalEntryId = WorkOrderPostingService::reverseCompletion(
+                    (int) $current->company_id,
+                    $current->id,
+                    (int) $current->completion_journal_entry_id,
+                    'WO#'.$current->id.' completion reversal'
+                );
+            }
+
+            $projectCostVoided = false;
+            if ($current->project_id) {
+                $projectCostVoided = ProjectCost::where('source_type', 'work_order')
+                    ->where('source_id', $current->id)
+                    ->where('status', 'posted')
+                    ->update(['status' => 'cancelled', 'updated_by' => auth()->id()]) > 0;
+
+                if ($projectCostVoided) {
+                    $this->rollup->syncProjectActualCost($current->project_id);
+                    if ($current->project_component_id) {
+                        $this->rollup->syncComponentActualCost($current->project_component_id);
+                    }
+                }
+            }
+
+            DB::table('work_orders')->where('id', $current->id)->update([
+                'status'          => 'in_progress',
+                'end_date'        => null,
+                'good_qty'        => null,
+                'scrap_qty'       => null,
+                'yield_percent'   => null,
+                'material_cost'   => null,
+                'total_cost'      => null,
+                'costs_materials' => 0,
+                'costs_total'     => 0,
+                'completion_journal_entry_id' => null,
+                'completion_reversed_at'      => now(),
+                'completion_reversed_by'      => auth()->id(),
+                'completion_reversal_reason'  => $reason,
+                'completion_reversal_journal_entry_id' => $reversalJournalEntryId,
+                'updated_at'      => now(),
+            ]);
+
+            return [
+                'reversed_good_qty' => $goodQty,
+                'reversal_journal_entry_id' => $reversalJournalEntryId,
+                'project_cost_voided' => $projectCostVoided,
             ];
         });
     }

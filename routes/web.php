@@ -3414,6 +3414,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
                Route::post('/{wo}/cancel',   [\Modules\Production\Http\Controllers\WorkOrderController::class, 'cancel'])->name('cancel')->middleware('permission:production.work_orders.cancel');
                Route::post('/{wo}/complete', [\Modules\Production\Http\Controllers\WorkOrderController::class, 'complete'])->name('complete')->middleware('permission:production.work_orders.complete');
                Route::post('/{wo}/close',    [\Modules\Production\Http\Controllers\WorkOrderController::class, 'close'])->name('close')->middleware('permission:production.work_orders.close');
+               Route::post('/{wo}/uncomplete', [\Modules\Production\Http\Controllers\WorkOrderController::class, 'uncomplete'])->name('uncomplete')->middleware('permission:production.work_orders.undo_complete');
 
                // Steps
                Route::get('/{wo}/routings/steps/datatable', [\Modules\Production\Http\Controllers\WorkOrderStepController::class, 'datatable'])

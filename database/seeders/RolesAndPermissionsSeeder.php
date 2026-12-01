@@ -566,6 +566,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'production.work_orders.execute',
             'production.work_orders.export',
             'production.work_orders.release',
+            'production.work_orders.undo_complete',
             'production.work_orders.view',
             'production.analytics.view',
             'projects.assets.view',
