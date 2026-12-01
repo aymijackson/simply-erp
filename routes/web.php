@@ -1888,6 +1888,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
             Route::post('{boq}/issue', [\Modules\Sales\Http\Controllers\BoqController::class, 'issue'])
                 ->name('issue')->middleware('permission:sales.boqs.edit');
 
+            Route::post('{boq}/reverse', [\Modules\Sales\Http\Controllers\BoqController::class, 'reverse'])
+                ->name('reverse')->middleware('permission:sales.boqs.reverse');
+
             Route::get('{boq}/pdf', [\Modules\Sales\Http\Controllers\BoqController::class, 'pdf'])
                 ->name('pdf')->middleware('permission:sales.boqs.export');
 

@@ -659,6 +659,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'sales.boqs.delete',
             'sales.boqs.edit',
             'sales.boqs.export',
+            'sales.boqs.reverse',
             'sales.boqs.view',
             'sales.computation_templates.manage',
             'sales.computations.create',

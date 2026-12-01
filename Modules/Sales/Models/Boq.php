@@ -3,6 +3,7 @@
 namespace Modules\Sales\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\User;
 use Modules\CRM\Models\Customer;
 use Modules\CRM\Models\CustomerSite;
 
@@ -19,6 +20,9 @@ class Boq extends Model
         'project_name',
         'boq_date',
         'status',
+        'reversed_at',
+        'reversed_by',
+        'reversal_reason',
         'notes',
         'show_cost_breakdown',
         'show_item_segmentation',
@@ -29,10 +33,16 @@ class Boq extends Model
 
     protected $casts = [
         'boq_date' => 'date',
+        'reversed_at' => 'datetime',
         'show_cost_breakdown' => 'boolean',
         'show_item_segmentation' => 'boolean',
         'show_markup_line' => 'boolean',
     ];
+
+    public function reverser()
+    {
+        return $this->belongsTo(User::class, 'reversed_by');
+    }
 
     public function customer()
     {

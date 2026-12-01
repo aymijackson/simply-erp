@@ -23,6 +23,12 @@
         @endif
       @endcan
 
+      @can('sales.boqs.reverse')
+        @if($boq->status === 'issued')
+          <button class="btn btn-outline-warning" id="btnReverse"><i class="fas fa-undo me-1"></i> Reverse to Draft</button>
+        @endif
+      @endcan
+
       <a class="btn btn-outline-dark" href="{{ route('admin.sales.boqs.preview', $boq->id) }}" target="_blank">
         <i class="fas fa-eye me-1"></i> Preview
       </a>
@@ -37,6 +43,14 @@
       </a>
     </div>
   </div>
+
+  @if($boq->reversed_at)
+    <div class="alert alert-warning">
+      <i class="fas fa-undo me-1"></i>
+      Reversed to draft on {{ $boq->reversed_at->format('d-m-Y H:i') }} by {{ $boq->reverser->name ?? '—' }}:
+      {{ $boq->reversal_reason }}
+    </div>
+  @endif
 
   @include('sales.quotes.partials.company-preview')
 
@@ -114,6 +128,24 @@ $('#btnIssue').on('click', function(){
         .done(res => Swal.fire('Done', res.message, 'success').then(() => location.reload()))
         .fail(xhr => Swal.fire('Error', xhr.responseJSON?.message || 'Failed', 'error'));
     });
+});
+
+$('#btnReverse').on('click', function(){
+  Swal.fire({
+    title: 'Reverse this BoQ to draft?',
+    text: 'It will become editable again. Why is it being reversed?',
+    icon: 'warning',
+    input: 'text',
+    inputPlaceholder: 'Reason for reversal',
+    inputValidator: v => !v ? 'A reason is required.' : undefined,
+    showCancelButton: true,
+    confirmButtonText: 'Reverse'
+  }).then(r => {
+    if (!r.isConfirmed) return;
+    $.post(`{{ url('admin/sales/boqs/'.$boq->id.'/reverse') }}`, {reason: r.value})
+      .done(res => Swal.fire('Done', res.message, 'success').then(() => location.reload()))
+      .fail(xhr => Swal.fire('Error', xhr.responseJSON?.message || 'Failed', 'error'));
+  });
 });
 </script>
 @endpush

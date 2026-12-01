@@ -203,6 +203,65 @@ class BoqController extends Controller
         return response()->json(['message' => 'BoQ marked as issued.']);
     }
 
+    /**
+     * Unlocks an issued BoQ back to draft so it can be corrected. Issuing
+     * never writes to ProjectCost/GL (confirmed - nothing downstream to
+     * unwind), so this is a plain status flip with an audit trail, not a
+     * linked-reversal-record pattern like GL journal entries use.
+     * reversed_at/reversed_by/reversal_reason stay on the row as history
+     * even after it's edited and re-issued.
+     */
+    public function reverse(Request $request, Boq $boq)
+    {
+        $this->authorizeCompany($boq);
+
+        if ($boq->status !== 'issued') {
+            return response()->json(['message' => 'Only an issued BoQ can be reversed.'], 422);
+        }
+
+        $data = $request->validate(['reason' => ['required', 'string', 'max:500']]);
+
+        $boq->update([
+            'status' => 'draft',
+            'reversed_at' => now(),
+            'reversed_by' => auth()->id(),
+            'reversal_reason' => $data['reason'],
+            'updated_by' => auth()->id(),
+        ]);
+
+        $this->audit('reverse', 'Bill of Quantities reversed to draft', $boq, ['boq_no' => $boq->boq_no, 'reason' => $data['reason']]);
+        $this->notifyProjectManager($boq, 'BoQ reversed', "BoQ \"{$boq->boq_no}\" was reversed back to draft: {$data['reason']}");
+
+        return response()->json(['message' => 'BoQ reversed to draft.']);
+    }
+
+    /** Only resolvable recipient is the linked Project's manager - skipped entirely when unlinked or the actor is that manager. */
+    private function notifyProjectManager(Boq $boq, string $title, string $message): void
+    {
+        $boq->loadMissing('project.projectManager');
+        $manager = $boq->project?->projectManager;
+
+        if (!$manager || (int) $manager->id === (int) auth()->id()) {
+            return;
+        }
+
+        \App\Services\EventNotifier::notify([[
+            'email' => $manager->email,
+            'name' => $manager->name,
+            'user_id' => $manager->id,
+        ]], [
+            'subject' => $title,
+            'heading' => $title,
+            'title' => $title,
+            'message' => $message,
+            'lines' => ['BoQ' => $boq->boq_no, 'Project' => $boq->project_name],
+            'type' => 'sales',
+            'reference_type' => 'boq',
+            'reference_id' => $boq->id,
+            'view_url' => route('admin.sales.boqs.show', $boq->id),
+        ]);
+    }
+
     public function pdf(Boq $boq)
     {
         $this->authorizeCompany($boq);
