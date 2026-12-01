@@ -36,6 +36,9 @@
                         <div class="col-md-4"><div class="text-muted small">Inspected</div><div>{{ $inspection->inspected_at->format('d M Y, H:i') }}</div></div>
                         <div class="col-md-4"><div class="text-muted small">Inspector</div><div>{{ $inspection->inspector->name ?? '—' }}</div></div>
                         <div class="col-md-4"><div class="text-muted small">Project</div><div><x-entity-link :href="$inspection->project ? route('admin.projects.show', $inspection->project->id) : null">{{ $inspection->project->project_name ?? '—' }}</x-entity-link></div></div>
+                        @if($inspection->work_order_id)
+                        <div class="col-md-4"><div class="text-muted small">Work Order</div><div><x-entity-link :href="route('admin.production.work-orders.show', $inspection->work_order_id)">{{ $inspection->workOrder->work_order_number ?? '—' }}</x-entity-link></div></div>
+                        @endif
                         @if($inspection->notes)
                         <div class="col-12"><div class="text-muted small">Notes</div><div style="white-space:pre-wrap;">{{ $inspection->notes }}</div></div>
                         @endif
@@ -44,12 +47,24 @@
             </div>
 
             <div class="card shadow-sm">
-                <div class="card-header bg-white"><strong>Checklist</strong></div>
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <strong>Checklist</strong>
+                    @if($inspection->checklist_type === 'graded')
+                        <span>
+                            <span class="badge bg-{{ $inspection->is_passed ? 'success' : 'danger' }}">{{ $inspection->is_passed ? 'PASSED' : 'NOT PASSED' }}</span>
+                            <span class="text-muted small ms-2">{{ $inspection->progress_percent }}% (threshold {{ $inspection->pass_threshold_percent ?? 0 }}%)</span>
+                        </span>
+                    @endif
+                </div>
                 <ul class="list-group list-group-flush">
                     @forelse($inspection->items as $item)
                         <li class="list-group-item d-flex justify-content-between align-items-start">
                             <div>
-                                <i class="fas {{ $item->is_checked ? 'fa-check-square text-success' : 'fa-square text-muted' }} me-2"></i>
+                                @if($inspection->checklist_type === 'graded')
+                                    <span class="badge bg-secondary me-2">{{ $item->achieved_score ?? '—' }} / {{ $item->max_score }} (w{{ $item->weight }})</span>
+                                @else
+                                    <i class="fas {{ $item->is_checked ? 'fa-check-square text-success' : 'fa-square text-muted' }} me-2"></i>
+                                @endif
                                 {{ $item->label }}
                                 @if($item->notes)
                                     <div class="text-muted small">{{ $item->notes }}</div>

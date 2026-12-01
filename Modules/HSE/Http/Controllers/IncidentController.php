@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\HSE\Models\HseIncident;
 use Modules\Projects\Models\Project;
+use Modules\Production\Models\WorkOrder;
 
 class IncidentController extends BaseController
 {
@@ -72,7 +73,7 @@ class IncidentController extends BaseController
         $data = $this->validateIncident($request);
 
         $incident = HseIncident::create($data + [
-            'company_id'  => $this->resolveCompanyId($data['project_id'] ?? null),
+            'company_id'  => $this->resolveCompanyId($data['project_id'] ?? null, $data['work_order_id'] ?? null),
             'status'      => 'reported',
             'reported_by' => auth()->id(),
             'created_by'  => auth()->id(),
@@ -88,7 +89,7 @@ class IncidentController extends BaseController
     public function show(HseIncident $incident)
     {
         $this->authorize($incident);
-        $incident->load(['project:id,project_name', 'reporter:id,name', 'closer:id,name', 'tasks.assignees:id,name']);
+        $incident->load(['project:id,project_name', 'workOrder:id,work_order_number', 'reporter:id,name', 'closer:id,name', 'tasks.assignees:id,name']);
 
         return view('hse.incidents.show', compact('incident'));
     }
@@ -162,6 +163,7 @@ class IncidentController extends BaseController
     {
         return $request->validate([
             'project_id'   => ['nullable', 'integer', Rule::exists('projects', 'id')->whereIn('company_id', user_company_ids())],
+            'work_order_id' => ['nullable', 'integer', Rule::exists('work_orders', 'id')->whereIn('company_id', user_company_ids())],
             'title'        => ['required', 'string', 'max:255'],
             'incident_type' => ['required', Rule::in(['accident', 'near_miss', 'unsafe_condition', 'property_damage', 'environmental'])],
             'severity'     => ['required', Rule::in(['minor', 'moderate', 'major', 'fatal'])],
@@ -172,12 +174,19 @@ class IncidentController extends BaseController
         ]);
     }
 
-    private function resolveCompanyId(?int $projectId): int
+    private function resolveCompanyId(?int $projectId, ?int $workOrderId = null): int
     {
         if ($projectId) {
             $project = Project::find($projectId);
             if ($project) {
                 return $project->company_id;
+            }
+        }
+
+        if ($workOrderId) {
+            $workOrder = WorkOrder::find($workOrderId);
+            if ($workOrder) {
+                return $workOrder->company_id;
             }
         }
 

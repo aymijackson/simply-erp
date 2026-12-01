@@ -1393,7 +1393,7 @@
 
   {{-- ===================== HSE (Health, Safety, Environment) ===================== --}}
   @if(canAccessModule('hse'))
-    @canany(['hse.incidents.view', 'hse.inspections.view'])
+    @canany(['hse.incidents.view', 'hse.inspections.view', 'hse.analytics.view'])
       <div class="sidebar-heading">HSE</div>
 
       <li class="nav-item">
@@ -1410,6 +1410,11 @@
             @can('hse.inspections.view')
               <a class="collapse-item" href="{{ route('admin.hse.inspections.index') }}">
                 <i class="fas fa-clipboard-check"></i><span>Safety Inspections</span>
+              </a>
+            @endcan
+            @can('hse.analytics.view')
+              <a class="collapse-item" href="{{ route('admin.hse.analytics.index') }}">
+                <i class="fas fa-chart-line"></i><span>Analytics</span>
               </a>
             @endcan
           </div>

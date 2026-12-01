@@ -37,6 +37,9 @@
                         <div class="col-md-4"><div class="text-muted small">Occurred</div><div>{{ $incident->occurred_at->format('d M Y, H:i') }}</div></div>
                         <div class="col-md-4"><div class="text-muted small">Location</div><div>{{ $incident->location ?: '—' }}</div></div>
                         <div class="col-md-4"><div class="text-muted small">Project</div><div><x-entity-link :href="$incident->project ? route('admin.projects.show', $incident->project->id) : null">{{ $incident->project->project_name ?? '—' }}</x-entity-link></div></div>
+                        @if($incident->work_order_id)
+                        <div class="col-md-4"><div class="text-muted small">Work Order</div><div><x-entity-link :href="route('admin.production.work-orders.show', $incident->work_order_id)">{{ $incident->workOrder->work_order_number ?? '—' }}</x-entity-link></div></div>
+                        @endif
                         <div class="col-md-4"><div class="text-muted small">Reported By</div><div>{{ $incident->reporter->name ?? '—' }}</div></div>
                         @if($incident->status === 'closed')
                         <div class="col-md-4"><div class="text-muted small">Closed By</div><div>{{ $incident->closer->name ?? '—' }}</div></div>

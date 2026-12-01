@@ -413,6 +413,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'hrm.training.delete',
             'hrm.training.edit',
             'hrm.training.view',
+            'hse.analytics.view',
             'hse.incidents.create',
             'hse.incidents.delete',
             'hse.incidents.edit',

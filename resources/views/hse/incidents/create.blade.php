@@ -24,9 +24,13 @@
                         <label class="form-label">Title <span class="text-danger">*</span></label>
                         <input type="text" name="title" class="form-control" placeholder="Short summary" required>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-3">
                         <label class="form-label">Project (optional)</label>
                         <select name="project_id" id="project_id" class="form-control" style="width:100%"></select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Work Order (optional)</label>
+                        <select name="work_order_id" id="work_order_id" class="form-control" style="width:100%"></select>
                     </div>
 
                     <div class="col-md-4">
@@ -82,6 +86,16 @@ $('#project_id').select2({
     theme: 'bootstrap-5', width: '100%', placeholder: 'Search projects...', allowClear: true,
     ajax: {
         url: "{{ route('admin.project_milestones.lookups.projects') }}",
+        dataType: 'json', delay: 250,
+        data: p => ({ q: p.term || '' }),
+        processResults: d => (d && d.results ? d : { results: [] })
+    }
+});
+
+$('#work_order_id').select2({
+    theme: 'bootstrap-5', width: '100%', placeholder: 'Search work orders...', allowClear: true,
+    ajax: {
+        url: "{{ route('admin.hse.lookups.work_orders') }}",
         dataType: 'json', delay: 250,
         data: p => ({ q: p.term || '' }),
         processResults: d => (d && d.results ? d : { results: [] })

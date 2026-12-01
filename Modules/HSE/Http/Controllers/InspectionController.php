@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Modules\HSE\Models\HseInspection;
 use Modules\Projects\Models\Project;
+use Modules\Production\Models\WorkOrder;
 
 class InspectionController extends BaseController
 {
@@ -76,18 +77,24 @@ class InspectionController extends BaseController
     {
         $data = $this->validateInspection($request);
 
-        $inspection = DB::transaction(function () use ($data) {
+        $checklistType = $data['checklist_type'] ?? 'plain';
+        $passThreshold = $checklistType === 'graded' ? ($data['pass_threshold_percent'] ?? null) : null;
+
+        $inspection = DB::transaction(function () use ($data, $checklistType, $passThreshold) {
             $inspection = HseInspection::create([
-                'company_id'      => $this->resolveCompanyId($data['project_id'] ?? null),
-                'project_id'      => $data['project_id'] ?? null,
-                'title'           => $data['title'],
-                'inspection_type' => $data['inspection_type'],
-                'inspected_at'    => $data['inspected_at'],
-                'inspector_id'    => $data['inspector_id'] ?? auth()->id(),
-                'notes'           => $data['notes'] ?? null,
-                'status'          => 'draft',
-                'created_by'      => auth()->id(),
-                'updated_by'      => auth()->id(),
+                'company_id'              => $this->resolveCompanyId($data['project_id'] ?? null, $data['work_order_id'] ?? null),
+                'project_id'              => $data['project_id'] ?? null,
+                'work_order_id'           => $data['work_order_id'] ?? null,
+                'title'                   => $data['title'],
+                'inspection_type'         => $data['inspection_type'],
+                'inspected_at'            => $data['inspected_at'],
+                'inspector_id'            => $data['inspector_id'] ?? auth()->id(),
+                'notes'                   => $data['notes'] ?? null,
+                'status'                  => 'draft',
+                'checklist_type'          => $checklistType,
+                'pass_threshold_percent'  => $passThreshold,
+                'created_by'              => auth()->id(),
+                'updated_by'              => auth()->id(),
             ]);
 
             $this->saveItems($inspection, $data['items'] ?? []);
@@ -103,7 +110,7 @@ class InspectionController extends BaseController
     public function show(HseInspection $inspection)
     {
         $this->authorize($inspection);
-        $inspection->load(['project:id,project_name', 'inspector:id,name', 'items', 'tasks.assignees:id,name']);
+        $inspection->load(['project:id,project_name', 'workOrder:id,work_order_number', 'inspector:id,name', 'items', 'tasks.assignees:id,name']);
 
         return view('hse.inspections.show', compact('inspection'));
     }
@@ -124,15 +131,21 @@ class InspectionController extends BaseController
 
         $data = $this->validateInspection($request);
 
-        DB::transaction(function () use ($data, $inspection) {
+        $checklistType = $data['checklist_type'] ?? 'plain';
+        $passThreshold = $checklistType === 'graded' ? ($data['pass_threshold_percent'] ?? null) : null;
+
+        DB::transaction(function () use ($data, $inspection, $checklistType, $passThreshold) {
             $inspection->update([
-                'project_id'      => $data['project_id'] ?? null,
-                'title'           => $data['title'],
-                'inspection_type' => $data['inspection_type'],
-                'inspected_at'    => $data['inspected_at'],
-                'inspector_id'    => $data['inspector_id'] ?? $inspection->inspector_id,
-                'notes'           => $data['notes'] ?? null,
-                'updated_by'      => auth()->id(),
+                'project_id'              => $data['project_id'] ?? null,
+                'work_order_id'           => $data['work_order_id'] ?? null,
+                'title'                   => $data['title'],
+                'inspection_type'         => $data['inspection_type'],
+                'inspected_at'            => $data['inspected_at'],
+                'inspector_id'            => $data['inspector_id'] ?? $inspection->inspector_id,
+                'notes'                   => $data['notes'] ?? null,
+                'checklist_type'          => $checklistType,
+                'pass_threshold_percent'  => $passThreshold,
+                'updated_by'              => auth()->id(),
             ]);
 
             $inspection->items()->delete();
@@ -179,15 +192,21 @@ class InspectionController extends BaseController
     {
         return $request->validate([
             'project_id'      => ['nullable', 'integer', Rule::exists('projects', 'id')->whereIn('company_id', user_company_ids())],
+            'work_order_id'   => ['nullable', 'integer', Rule::exists('work_orders', 'id')->whereIn('company_id', user_company_ids())],
             'title'           => ['required', 'string', 'max:255'],
             'inspection_type' => ['required', 'string', 'max:100'],
             'inspected_at'    => ['required', 'date'],
             'inspector_id'    => ['nullable', 'integer', Rule::exists('users', 'id')],
             'notes'           => ['nullable', 'string'],
-            'items'                 => ['nullable', 'array'],
-            'items.*.label'         => ['required_with:items', 'string', 'max:255'],
-            'items.*.is_checked'    => ['nullable', 'boolean'],
-            'items.*.notes'         => ['nullable', 'string'],
+            'checklist_type'            => ['nullable', Rule::in(['plain', 'graded'])],
+            'pass_threshold_percent'    => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'items'                     => ['nullable', 'array'],
+            'items.*.label'             => ['required_with:items', 'string', 'max:255'],
+            'items.*.is_checked'        => ['nullable', 'boolean'],
+            'items.*.weight'            => ['nullable', 'numeric', 'min:0'],
+            'items.*.max_score'         => ['nullable', 'numeric', 'min:0'],
+            'items.*.achieved_score'    => ['nullable', 'numeric', 'min:0'],
+            'items.*.notes'             => ['nullable', 'string'],
         ]);
     }
 
@@ -195,20 +214,30 @@ class InspectionController extends BaseController
     {
         foreach (array_values($items) as $i => $item) {
             $inspection->items()->create([
-                'label'      => $item['label'],
-                'is_checked' => !empty($item['is_checked']),
-                'notes'      => $item['notes'] ?? null,
-                'sort_order' => $i,
+                'label'          => $item['label'],
+                'is_checked'     => !empty($item['is_checked']),
+                'weight'         => $item['weight'] ?? 1,
+                'max_score'      => $item['max_score'] ?? 100,
+                'achieved_score' => $item['achieved_score'] ?? null,
+                'notes'          => $item['notes'] ?? null,
+                'sort_order'     => $i,
             ]);
         }
     }
 
-    private function resolveCompanyId(?int $projectId): int
+    private function resolveCompanyId(?int $projectId, ?int $workOrderId = null): int
     {
         if ($projectId) {
             $project = Project::find($projectId);
             if ($project) {
                 return $project->company_id;
+            }
+        }
+
+        if ($workOrderId) {
+            $workOrder = WorkOrder::find($workOrderId);
+            if ($workOrder) {
+                return $workOrder->company_id;
             }
         }
 

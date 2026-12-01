@@ -4453,6 +4453,16 @@ Route::prefix('products')
          * HSE (Health, Safety, Environment)
          * ======================= */
         Route::prefix('hse')->name('hse.')->group(function () {
+            Route::prefix('lookups')->name('lookups.')->group(function () {
+                Route::get('/work-orders', [\Modules\HSE\Http\Controllers\HseLookupController::class, 'workOrders'])->name('work_orders');
+            });
+
+            Route::prefix('analytics')->name('analytics.')->group(function () {
+                Route::get('/', [\Modules\HSE\Http\Controllers\HseAnalyticsController::class, 'index'])->name('index')->middleware('permission:hse.analytics.view');
+                Route::get('/kpis', [\Modules\HSE\Http\Controllers\HseAnalyticsController::class, 'kpis'])->name('kpis')->middleware('permission:hse.analytics.view');
+                Route::get('/charts', [\Modules\HSE\Http\Controllers\HseAnalyticsController::class, 'charts'])->name('charts')->middleware('permission:hse.analytics.view');
+            });
+
             Route::prefix('incidents')->name('incidents.')->group(function () {
                 Route::get('/', [\Modules\HSE\Http\Controllers\IncidentController::class, 'index'])->name('index');
                 Route::get('/datatable', [\Modules\HSE\Http\Controllers\IncidentController::class, 'datatable'])->name('datatable');
