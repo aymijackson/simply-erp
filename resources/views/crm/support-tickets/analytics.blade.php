@@ -66,10 +66,8 @@
                     <label class="form-label mb-1">Assigned To</label>
                     <select id="filter_assigned_to" class="form-control">
                         <option value="">All</option>
-                        @foreach($employees as $e)
-                            <option value="{{ $e->id }}">
-                                {{ trim(($e->first_name ?? '').' '.($e->last_name ?? '')) ?: ('Employee #'.$e->id) }}
-                            </option>
+                        @foreach($users as $u)
+                            <option value="{{ $u->id }}">{{ $u->name }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -300,7 +298,7 @@
             { data: 'subject', name: 'subject' },
             { data: 'status', name: 'status' },
             { data: 'priority', name: 'priority' },
-            { data: 'assignee_name', name: 'assignee.first_name', defaultContent: '—' },
+            { data: 'assignee_name', name: 'assignee.name', defaultContent: '—' },
             { data: 'created_at_fmt', name: 'created_at' },
             { data: 'actions', orderable: false, searchable: false }
         ],

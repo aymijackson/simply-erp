@@ -3,6 +3,7 @@
 namespace Modules\CRM\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\User;
 use Modules\HRM\Models\Employee;
 use Modules\CRM\Models\SupportTicketAttachment;
 use Modules\CRM\Models\SupportTicketComment;
@@ -18,7 +19,7 @@ class SupportTicket extends Model
         'channel',       // web, email, phone, whatsapp, other
         'category',      // billing, technical, account, other
         'customer_id',
-        'assigned_to',   // employee_id (nullable)
+        'assigned_to',   // user_id (nullable)
         'created_by',    // employee_id
         'resolved_at',
     ];
@@ -45,7 +46,7 @@ class SupportTicket extends Model
 
     public function assignee()
     {
-        return $this->belongsTo(Employee::class, 'assigned_to');
+        return $this->belongsTo(User::class, 'assigned_to');
     }
 
     public function creator()

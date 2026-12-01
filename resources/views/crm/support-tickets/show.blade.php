@@ -36,9 +36,7 @@
                         <div class="text-end small">
                             <div>
                                 Assigned:
-                                <strong>
-                                    {{ trim(($ticket->assignee?->first_name ?? '').' '.($ticket->assignee?->last_name ?? '')) ?: '—' }}
-                                </strong>
+                                <strong>{{ $ticket->assignee?->name ?? '—' }}</strong>
                             </div>
                             <div>
                                 Created by:

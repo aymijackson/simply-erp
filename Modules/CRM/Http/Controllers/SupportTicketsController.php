@@ -11,17 +11,25 @@ use Modules\CRM\Models\SupportTicket;
 use Modules\CRM\Models\SupportTicketComment;
 use Modules\CRM\Models\SupportTicketAttachment;
 use Modules\HRM\Models\Employee;
+use App\Models\User;
 use Yajra\DataTables\Facades\DataTables;
 
 class SupportTicketsController extends BaseController
 {
     public function index()
     {
+        // Comment/attachment author pickers stay Employee-based (separate
+        // from the assignee bug below).
         $employees = Employee::select('id','first_name','last_name')
             ->orderBy('first_name')
             ->get();
 
-        return view('crm.support-tickets.index', compact('employees'));
+        // assigned_to is who this ticket can be worked by - that's Users,
+        // not the sparsely-populated Employee table (see Lead/Activity/
+        // Opportunity's own assignee fix for the same bug).
+        $users = User::query()->inCompanies(user_company_ids())->orderBy('name')->get(['id', 'name']);
+
+        return view('crm.support-tickets.index', compact('employees', 'users'));
     }
 
     protected function authorizeCompany(SupportTicket $ticket): void
@@ -62,12 +70,7 @@ class SupportTicketsController extends BaseController
 
             ->addColumn('customer_name', fn($t) => $t->customer?->name ?? '—')
 
-            ->addColumn('assignee_name', function ($t) {
-                $a = $t->assignee;
-                if (!$a) return '—';
-                $full = trim(($a->first_name ?? '').' '.($a->last_name ?? ''));
-                return $full !== '' ? $full : ('Employee #'.$a->id);
-            })
+            ->addColumn('assignee_name', fn ($t) => $t->assignee?->name ?? '—')
 
             ->addColumn('created_at_fmt', fn($t) => optional($t->created_at)->format('d-m-Y h:i a'))
 
@@ -118,7 +121,7 @@ class SupportTicketsController extends BaseController
             'channel'     => 'nullable|in:web,email,phone,whatsapp,other',
             'category'    => 'nullable|in:billing,technical,account,other',
             'customer_id' => ['required', \Illuminate\Validation\Rule::exists('customers','id')->whereIn('company_id', user_company_ids())],
-            'assigned_to' => 'nullable|exists:employees,id',
+            'assigned_to' => 'nullable|exists:users,id',
         ]);
 
         $data['ticket_no'] = 'TCK-'.now()->format('ymd').'-'.strtoupper(Str::random(6));
@@ -151,7 +154,7 @@ class SupportTicketsController extends BaseController
             'channel'     => 'nullable|in:web,email,phone,whatsapp,other',
             'category'    => 'nullable|in:billing,technical,sales,other',
             'customer_id' => ['required', \Illuminate\Validation\Rule::exists('customers','id')->whereIn('company_id', user_company_ids())],
-            'assigned_to' => 'nullable|exists:employees,id',
+            'assigned_to' => 'nullable|exists:users,id',
         ]);
 
         $before = $ticket->only(array_keys($data));
@@ -204,23 +207,13 @@ class SupportTicketsController extends BaseController
     }
 
     /**
-     * Tells the ticket's assignee (an Employee) when it's resolved - only
-     * when they have a linked login, skipped when the actor is that
-     * employee's own user account.
+     * Tells the ticket's assignee (a User) when it's resolved - skipped
+     * when unassigned or when the actor is the assignee themself.
      */
     private function notifyAssignee(SupportTicket $ticket, string $title, string $message): void
     {
-        if (empty($ticket->assigned_to)) {
-            return;
-        }
-
-        $assignee = Employee::find($ticket->assigned_to);
-        if (!$assignee || !$assignee->user_id || (int) $assignee->user_id === (int) auth()->id()) {
-            return;
-        }
-
-        $user = $assignee->user;
-        if (!$user) {
+        $user = $ticket->assignee;
+        if (!$user || (int) $user->id === (int) auth()->id()) {
             return;
         }
 
@@ -366,11 +359,9 @@ class SupportTicketsController extends BaseController
     // ---------------------------
     public function analytics()
     {
-        $employees = Employee::select('id','first_name','last_name')
-            ->orderBy('first_name')
-            ->get();
+        $users = User::query()->inCompanies(user_company_ids())->orderBy('name')->get(['id', 'name']);
 
-        return view('crm.support-tickets.analytics', compact('employees'));
+        return view('crm.support-tickets.analytics', compact('users'));
     }
 
     // ---------------------------
@@ -509,13 +500,13 @@ class SupportTicketsController extends BaseController
         $this->applyAnalyticsFilters($qWork, $request);
 
         $workload = $qWork
-            ->leftJoin('employees as e', 'e.id', '=', 'support_tickets.assigned_to')
+            ->leftJoin('users as u', 'u.id', '=', 'support_tickets.assigned_to')
             ->selectRaw("
                 support_tickets.assigned_to AS employee_id,
-                TRIM(CONCAT(COALESCE(e.first_name,''),' ',COALESCE(e.last_name,''))) AS employee_name,
+                u.name AS employee_name,
                 COUNT(*) AS c
             ")
-            ->groupBy('employee_id','employee_name')
+            ->groupBy('support_tickets.assigned_to', 'u.name')
             ->orderByDesc('c')
             ->get();
 
@@ -524,13 +515,13 @@ class SupportTicketsController extends BaseController
         $this->applyAnalyticsFilters($qFR, $request);
 
         $firstResponse = $qFR
-            ->leftJoin('employees as e', 'e.id', '=', 'support_tickets.assigned_to')
+            ->leftJoin('users as u', 'u.id', '=', 'support_tickets.assigned_to')
             ->selectRaw("
                 support_tickets.assigned_to AS employee_id,
-                TRIM(CONCAT(COALESCE(e.first_name,''),' ',COALESCE(e.last_name,''))) AS employee_name,
+                u.name AS employee_name,
                 AVG(TIMESTAMPDIFF(MINUTE, support_tickets.created_at, support_tickets.first_response_at)) AS v
             ")
-            ->groupBy('employee_id','employee_name')
+            ->groupBy('support_tickets.assigned_to', 'u.name')
             ->orderBy('v')
             ->get();
 
@@ -539,13 +530,13 @@ class SupportTicketsController extends BaseController
         $this->applyAnalyticsFilters($qRes, $request);
 
         $resolution = $qRes
-            ->leftJoin('employees as e', 'e.id', '=', 'support_tickets.assigned_to')
+            ->leftJoin('users as u', 'u.id', '=', 'support_tickets.assigned_to')
             ->selectRaw("
                 support_tickets.assigned_to AS employee_id,
-                TRIM(CONCAT(COALESCE(e.first_name,''),' ',COALESCE(e.last_name,''))) AS employee_name,
+                u.name AS employee_name,
                 AVG(TIMESTAMPDIFF(MINUTE, support_tickets.created_at, support_tickets.resolved_at)) AS v
             ")
-            ->groupBy('employee_id','employee_name')
+            ->groupBy('support_tickets.assigned_to', 'u.name')
             ->orderBy('v')
             ->get();
 
@@ -595,7 +586,7 @@ class SupportTicketsController extends BaseController
             ]);
     
             foreach ($tickets as $t) {
-                $assigned = $t->assignee ? trim(($t->assignee->first_name ?? '').' '.($t->assignee->last_name ?? '')) : '—';
+                $assigned = $t->assignee->name ?? '—';
     
                 fputcsv($out, [
                     $t->ticket_no,

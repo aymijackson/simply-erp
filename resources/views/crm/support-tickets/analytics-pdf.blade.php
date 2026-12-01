@@ -66,11 +66,7 @@
             <td>{{ $t->channel ?? '—' }}</td>
             <td>{{ $t->category ?? '—' }}</td>
             <td>
-                @if($t->assignee)
-                    {{ trim(($t->assignee->first_name ?? '').' '.($t->assignee->last_name ?? '')) ?: '—' }}
-                @else
-                    —
-                @endif
+                {{ $t->assignee->name ?? '—' }}
             </td>
             <td>{{ optional($t->created_at)->format('d-m-Y h:i a') }}</td>
             <td>{{ optional($t->resolved_at)->format('d-m-Y h:i a') }}</td>
