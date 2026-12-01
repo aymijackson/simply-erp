@@ -4449,4 +4449,34 @@ Route::prefix('products')
             Route::delete('{contractor}', [ContractorController::class, 'destroy'])->name('destroy');
         });
 
+        /* =======================
+         * HSE (Health, Safety, Environment)
+         * ======================= */
+        Route::prefix('hse')->name('hse.')->group(function () {
+            Route::prefix('incidents')->name('incidents.')->group(function () {
+                Route::get('/', [\Modules\HSE\Http\Controllers\IncidentController::class, 'index'])->name('index');
+                Route::get('/datatable', [\Modules\HSE\Http\Controllers\IncidentController::class, 'datatable'])->name('datatable');
+                Route::get('/create', [\Modules\HSE\Http\Controllers\IncidentController::class, 'create'])->name('create');
+                Route::post('/', [\Modules\HSE\Http\Controllers\IncidentController::class, 'store'])->name('store');
+                Route::get('/{incident}', [\Modules\HSE\Http\Controllers\IncidentController::class, 'show'])->name('show');
+                Route::get('/{incident}/edit', [\Modules\HSE\Http\Controllers\IncidentController::class, 'edit'])->name('edit');
+                Route::put('/{incident}', [\Modules\HSE\Http\Controllers\IncidentController::class, 'update'])->name('update');
+                Route::delete('/{incident}', [\Modules\HSE\Http\Controllers\IncidentController::class, 'destroy'])->name('destroy');
+                Route::post('/{incident}/investigate', [\Modules\HSE\Http\Controllers\IncidentController::class, 'investigate'])->name('investigate');
+                Route::post('/{incident}/close', [\Modules\HSE\Http\Controllers\IncidentController::class, 'close'])->name('close');
+            });
+
+            Route::prefix('inspections')->name('inspections.')->group(function () {
+                Route::get('/', [\Modules\HSE\Http\Controllers\InspectionController::class, 'index'])->name('index');
+                Route::get('/datatable', [\Modules\HSE\Http\Controllers\InspectionController::class, 'datatable'])->name('datatable');
+                Route::get('/create', [\Modules\HSE\Http\Controllers\InspectionController::class, 'create'])->name('create');
+                Route::post('/', [\Modules\HSE\Http\Controllers\InspectionController::class, 'store'])->name('store');
+                Route::get('/{inspection}', [\Modules\HSE\Http\Controllers\InspectionController::class, 'show'])->name('show');
+                Route::get('/{inspection}/edit', [\Modules\HSE\Http\Controllers\InspectionController::class, 'edit'])->name('edit');
+                Route::put('/{inspection}', [\Modules\HSE\Http\Controllers\InspectionController::class, 'update'])->name('update');
+                Route::delete('/{inspection}', [\Modules\HSE\Http\Controllers\InspectionController::class, 'destroy'])->name('destroy');
+                Route::post('/{inspection}/complete', [\Modules\HSE\Http\Controllers\InspectionController::class, 'complete'])->name('complete');
+            });
+        });
+
 });

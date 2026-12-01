@@ -7,5 +7,6 @@
     "Procurement": true,
     "Document": true,
     "Projects": true,
-    "Finance": true
+    "Finance": true,
+    "HSE": true
 }

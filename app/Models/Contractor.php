@@ -3,10 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Modules\Document\Traits\HasDocuments;
 use Modules\Projects\Models\ProjectCost;
 
 class Contractor extends Model
 {
+    use HasDocuments;
+
     protected $fillable = [
         'company_id', 'type', 'name', 'contact_name', 'email', 'phone',
         'registration_no', 'trade', 'status', 'notes', 'created_by', 'updated_by',

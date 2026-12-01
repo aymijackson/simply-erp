@@ -65,6 +65,18 @@ trait ManagesTaskLifecycle
                 'search' => ['purpose'],
                 'display' => fn ($m) => 'Site Visit — ' . optional($m->visit_date)->format('d M Y'),
             ],
+            'incident' => [
+                'class' => \Modules\HSE\Models\HseIncident::class,
+                'label' => 'HSE Incident',
+                'search' => ['title'],
+                'display' => fn ($m) => $m->title,
+            ],
+            'inspection' => [
+                'class' => \Modules\HSE\Models\HseInspection::class,
+                'label' => 'HSE Inspection',
+                'search' => ['title'],
+                'display' => fn ($m) => $m->title,
+            ],
         ];
     }
 
@@ -161,6 +173,8 @@ trait ManagesTaskLifecycle
                 $subject instanceof \Modules\CRM\Models\Customer => trim('Customer: ' . ($subject->name ?? '')),
                 $subject instanceof \Modules\Procurement\Models\PurchaseRequisition => trim('Requisition ' . ($subject->requisition_no ?? '')),
                 $subject instanceof \Modules\Procurement\Models\PurchaseOrder => trim('Purchase Order ' . ($subject->po_no ?? '')),
+                $subject instanceof \Modules\HSE\Models\HseIncident => trim('HSE Incident: ' . ($subject->title ?? '')),
+                $subject instanceof \Modules\HSE\Models\HseInspection => trim('HSE Inspection: ' . ($subject->title ?? '')),
                 default => class_basename($task->taskable_type),
             };
         }

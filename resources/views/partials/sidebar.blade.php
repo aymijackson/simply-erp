@@ -1391,6 +1391,33 @@
     @endcanany
   @endif
 
+  {{-- ===================== HSE (Health, Safety, Environment) ===================== --}}
+  @if(canAccessModule('hse'))
+    @canany(['hse.incidents.view', 'hse.inspections.view'])
+      <div class="sidebar-heading">HSE</div>
+
+      <li class="nav-item">
+        <a class="nav-link collapsed" href="#" data-bs-toggle="collapse" data-bs-target="#collapseHSE">
+          <i class="fas fa-hard-hat"></i><span>Health & Safety</span>
+        </a>
+        <div id="collapseHSE" class="collapse" data-bs-parent="#accordionSidebar">
+          <div class="bg-white py-2 collapse-inner rounded">
+            @can('hse.incidents.view')
+              <a class="collapse-item" href="{{ route('admin.hse.incidents.index') }}">
+                <i class="fas fa-exclamation-triangle"></i><span>Incident Reports</span>
+              </a>
+            @endcan
+            @can('hse.inspections.view')
+              <a class="collapse-item" href="{{ route('admin.hse.inspections.index') }}">
+                <i class="fas fa-clipboard-check"></i><span>Safety Inspections</span>
+              </a>
+            @endcan
+          </div>
+        </div>
+      </li>
+    @endcanany
+  @endif
+
   {{-- ===================== Projects & Assets ===================== --}}
   @if(canAccessModule('projects'))
     @canany([

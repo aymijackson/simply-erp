@@ -88,5 +88,12 @@
             </div>
         </div>
     </div>
+
+    <div class="card shadow mt-4">
+        <div class="card-header bg-white"><h6 class="mb-0 text-primary">Documents (Certificates, Permits, Inductions)</h6></div>
+        <div class="card-body">
+            @include('documents.partials.linked-documents-tab', ['model' => $contractor])
+        </div>
+    </div>
 </div>
 @endsection
