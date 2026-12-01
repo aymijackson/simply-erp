@@ -4,6 +4,7 @@ namespace Modules\CRM\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Validation\Rule;
 use Modules\CRM\Models\Opportunity;
 use App\Models\User;
 use App\Http\Controllers\BaseController;
@@ -22,6 +23,17 @@ class OpportunityController extends BaseController
         ];
 
         return view('crm.opportunities.index', compact('stages'));
+    }
+
+    /**
+     * opportunities has no company_id of its own - scoping is via the
+     * customer relation, same as SupportTicketsController::authorizeCompany().
+     * Was missing on update/markStage/destroy, letting any user with the
+     * permission string act on any company's opportunity by guessing the id.
+     */
+    protected function authorizeCompany(Opportunity $opportunity): void
+    {
+        abort_unless(in_array((int) $opportunity->customer?->company_id, current_company_ids(), true), 404);
     }
 
     /**
@@ -119,7 +131,7 @@ class OpportunityController extends BaseController
     {
         $data = $request->validate([
             'title'       => 'required|string|max:255',
-            'customer_id' => 'required|exists:customers,id',
+            'customer_id' => ['required', Rule::exists('customers', 'id')->whereIn('company_id', user_company_ids())],
             'value'       => 'required|numeric',
             'stage'       => 'required|string|max:255',
             'probability' => 'nullable|numeric|min:0|max:100',
@@ -154,6 +166,7 @@ class OpportunityController extends BaseController
     public function update(Request $request, $id)
     {
         $opportunity = Opportunity::findOrFail($id);
+        $this->authorizeCompany($opportunity);
 
         // BEFORE snapshot
         $before = [
@@ -169,7 +182,7 @@ class OpportunityController extends BaseController
 
         $data = $request->validate([
             'title'       => 'required|string|max:255',
-            'customer_id' => 'required|exists:customers,id',
+            'customer_id' => ['required', Rule::exists('customers', 'id')->whereIn('company_id', user_company_ids())],
             'value'       => 'required|numeric',
             'stage'       => 'required|string|max:255',
             'probability' => 'nullable|numeric|min:0|max:100',
@@ -232,6 +245,7 @@ class OpportunityController extends BaseController
     private function markStage($id, string $stage, string $notifyTitle, string $message)
     {
         $opportunity = Opportunity::findOrFail($id);
+        $this->authorizeCompany($opportunity);
 
         if ($opportunity->stage === $stage) {
             return response()->json(['message' => "Opportunity is already {$stage}."], 422);
@@ -287,6 +301,7 @@ class OpportunityController extends BaseController
     public function destroy($id)
     {
         $opportunity = Opportunity::findOrFail($id);
+        $this->authorizeCompany($opportunity);
 
         $before = [
             'id'          => $opportunity->id,
@@ -306,7 +321,7 @@ class OpportunityController extends BaseController
             module: 'crm.opportunities',
             action: 'deleted',
             description: 'Deleted opportunity '.($before['title'] ? "\"{$before['title']}\"" : '#'.$before['id']),
-            subject: Opportunity::class,
+            subject: null,
             meta: [
                 'before' => $before,
             ]
@@ -322,20 +337,22 @@ class OpportunityController extends BaseController
             'ids.*' => 'integer|exists:opportunities,id',
         ]);
 
-        $rows = Opportunity::whereIn('id', $data['ids'])
-            ->get(['id','title','customer_id','value','stage','probability','close_date','owner_id'])
-            ->toArray();
+        $scoped = Opportunity::whereIn('id', $data['ids'])
+            ->whereHas('customer', fn ($c) => $c->whereIn('company_id', current_company_ids()));
 
-        Opportunity::whereIn('id', $data['ids'])->delete();
+        $rows = $scoped->get(['id','title','customer_id','value','stage','probability','close_date','owner_id'])->toArray();
+        $ids = array_column($rows, 'id');
+
+        Opportunity::whereIn('id', $ids)->delete();
 
         // AUDIT: bulk deleted
         $this->audit(
             module: 'crm.opportunities',
             action: 'deleted',
-            description: 'Bulk deleted opportunities ('.count($data['ids']).')',
-            subject: Opportunity::class,
+            description: 'Bulk deleted opportunities ('.count($ids).')',
+            subject: null,
             meta: [
-                'ids'  => $data['ids'],
+                'ids'  => $ids,
                 'rows' => $rows,
             ]
         );
