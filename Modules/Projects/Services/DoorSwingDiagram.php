@@ -108,25 +108,30 @@ class DoorSwingDiagram
     }
 
     /**
-     * A bold solid-black door leaf swung open at a wide, unambiguous
-     * angle - the simple "anyone can read it" pictogram the user asked
-     * for (matching a reference door schedule's own icon style), not
-     * the thin technical arc-diagram convention only architects read
-     * at a glance. A frame outline marks the closed/at-rest footprint;
-     * the leaf itself is that same rectangle rotated open about the
+     * A bold solid-black door leaf swung open, almost all the way, like
+     * a flap standing out from its frame - the simple "anyone can read
+     * it" pictogram the user asked for (matching a reference door
+     * schedule's own icon style), not the thin technical arc-diagram
+     * convention only architects read at a glance. A frame outline
+     * marks the closed/at-rest footprint; the leaf itself is that same
+     * (narrow, door-thickness-wide) rectangle rotated open about the
      * hinge corner, with a hollow handle dot carried along in the same
      * rotation group. $hingeOnRight flips which corner it pivots from
      * (and which way it swings) without needing a separate mirrored
      * copy of the shape.
      *
-     * The rotation angle is large (35-45 degrees) deliberately - an
-     * earlier version used only 10-14 degrees, which read as the leaf
-     * toppling over rather than swinging open, since a shallow tilt of
-     * a tall panel barely changes its silhouette from "upright."
-     * Corner positions for every call below were checked numerically
-     * (rotating each corner through the same matrix dompdf's SVG
-     * library will apply) to confirm nothing lands outside the 70x60
-     * canvas and gets silently clipped.
+     * The rotation angle is large on purpose - two earlier attempts
+     * (10-14 degrees, then 35-45) both still read as the leaf toppling
+     * over rather than swinging open: ANY mid-rotation tilt of a tall
+     * panel pivoting on a bottom corner looks like it's falling, not
+     * just a shallow one. Only once the leaf is swung almost all the
+     * way out (65-80 degrees - closer to lying flat out from the hinge
+     * than standing up) does it stop reading as "leaning" and start
+     * reading as "open," matching how door/flap pictograms are
+     * universally drawn. Corner positions for every call below were
+     * checked numerically (rotating each corner through the same
+     * matrix dompdf's SVG library will apply) to confirm nothing lands
+     * outside the 70x60 canvas and gets silently clipped.
      */
     private static function doorSlot(float $hingeX, float $hingeY, float $topY, float $width, float $height, float $angle, bool $hingeOnRight): string
     {
@@ -149,13 +154,13 @@ class DoorSwingDiagram
 
     private static function singleSwing(bool $mirror): string
     {
-        return self::doorSlot($mirror ? 52 : 18, 40, 6, 22, 32, 42, $mirror);
+        return self::doorSlot($mirror ? 54 : 16, 44, 10, 12, 34, 75, $mirror);
     }
 
     private static function doubleSwing(): string
     {
-        return self::doorSlot(6, 40, 6, 18, 32, 38, false)
-            .self::doorSlot(64, 40, 6, 18, 32, 38, true);
+        return self::doorSlot(6, 44, 12, 10, 30, 68, false)
+            .self::doorSlot(64, 44, 12, 10, 30, 68, true);
     }
 
     private static function oneAndHalfSwing(bool $mirror): string
@@ -163,12 +168,12 @@ class DoorSwingDiagram
         // a full-size leaf on the hinge-indicated side, a narrower half-
         // leaf on the other - both swinging toward the centre
         if ($mirror) {
-            return self::doorSlot(60, 40, 6, 26, 32, 40, true)
-                .self::doorSlot(10, 40, 14, 12, 24, 40, false);
+            return self::doorSlot(60, 44, 8, 12, 36, 72, true)
+                .self::doorSlot(10, 44, 16, 8, 28, 72, false);
         }
 
-        return self::doorSlot(10, 40, 6, 26, 32, 40, false)
-            .self::doorSlot(60, 40, 14, 12, 24, 40, true);
+        return self::doorSlot(10, 44, 8, 12, 36, 72, false)
+            .self::doorSlot(60, 44, 16, 8, 28, 72, true);
     }
 
     private static function sliding(bool $mirror): string
