@@ -200,7 +200,7 @@ class MeasurementScheduleController extends BaseController
 
         $this->audit('projects.measurement_schedules', 'autosaved', "Measurement schedule '{$schedule->title}' autosaved (draft created).", $schedule);
 
-        return response()->json(['id' => $schedule->id]);
+        return response()->json(['id' => $schedule->id, 'updated_at' => $schedule->updated_at->toIso8601String()]);
     }
 
     public function edit(MeasurementSchedule $schedule)
@@ -301,8 +301,34 @@ class MeasurementScheduleController extends BaseController
         $companyId = $project?->company_id ?? $customer?->company_id ?? $schedule->company_id;
         $data = $this->sanitizeAutosaveInput($request);
         $componentId = $project ? $data['project_component_id'] : null;
+        $knownUpdatedAt = $request->input('known_updated_at');
 
-        DB::transaction(function () use ($data, $schedule, $componentId, $project, $customer, $companyId) {
+        // Autosave is a best-effort background save and must never win a
+        // race against something newer - a real manual Save, or a later
+        // autosave tick that already landed - since the browser gives no
+        // guarantee requests are applied in the order they were sent. A
+        // slow autosave request that started BEFORE a Save but finishes
+        // AFTER it commits would otherwise silently overwrite the user's
+        // just-saved data with its own older/incomplete snapshot, with no
+        // error ever shown (this is the exact bug reported: Door/Window
+        // schedules have the most rows, so the real Save's request takes
+        // longest, widening this window). lockForUpdate + a fresh re-read
+        // inside the transaction (same TOCTOU-safe pattern as
+        // WorkOrderService's transitions) closes the gap: if what's
+        // actually in the DB right now doesn't match what the client last
+        // saw, something newer already won, so this write is skipped
+        // rather than applied.
+        $result = DB::transaction(function () use ($data, $schedule, $componentId, $project, $customer, $companyId, $knownUpdatedAt) {
+            $locked = DB::table('measurement_schedules')->where('id', $schedule->id)->lockForUpdate()->first();
+
+            if (!$locked || $locked->status !== 'draft') {
+                return ['skipped' => true, 'reason' => 'not_draft'];
+            }
+
+            if ($knownUpdatedAt && $locked->updated_at && !\Carbon\Carbon::parse($locked->updated_at)->equalTo(\Carbon\Carbon::parse($knownUpdatedAt))) {
+                return ['skipped' => true, 'reason' => 'stale', 'updated_at' => (string) $locked->updated_at];
+            }
+
             $schedule->update([
                 'company_id'            => $companyId,
                 'project_id'            => $project?->id,
@@ -322,11 +348,17 @@ class MeasurementScheduleController extends BaseController
 
             $schedule->rows()->delete();
             $this->saveRowsLenient($schedule, $data['rows']);
+
+            return ['skipped' => false];
         });
+
+        if ($result['skipped']) {
+            return response()->json($result);
+        }
 
         $this->audit('projects.measurement_schedules', 'autosaved', "Measurement schedule '{$schedule->title}' autosaved.", $schedule);
 
-        return response()->json(['saved_at' => now()->toIso8601String()]);
+        return response()->json(['saved_at' => now()->toIso8601String(), 'updated_at' => $schedule->fresh()->updated_at->toIso8601String()]);
     }
 
     /**

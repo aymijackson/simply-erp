@@ -171,6 +171,7 @@ window.MS_ROWS_PREFILL = @json($rowsPrefill);
 window.MS_AUTOSAVE_MODE = 'edit';
 window.MS_IS_DRAFT = {{ $schedule->status === 'draft' ? 'true' : 'false' }};
 window.MS_AUTOSAVE_SCHEDULE_ID = {{ $schedule->id }};
+window.MS_KNOWN_UPDATED_AT = @json(optional($schedule->updated_at)->toIso8601String());
 window.MS_AUTOSAVE_UPDATE_URL_TEMPLATE = @json(route('admin.measurement_schedules.autosave', ['schedule' => '__ID__']));
 
 $('#project_component_id').select2({
