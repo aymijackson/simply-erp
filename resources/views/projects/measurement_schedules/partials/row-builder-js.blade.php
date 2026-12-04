@@ -89,7 +89,7 @@ $(document).on('change', '.dyn-field-image', function(){
     reader.readAsDataURL(file);
 });
 
-$('#addRowBtn').on('click', () => addRow());
+$(document).on('click', '.addRowBtn', () => addRow());
 
 function clearRows(){
     $('#rowsBody').empty();

@@ -22,8 +22,8 @@ class MeasurementScheduleController extends BaseController
     public function __construct()
     {
         $this->middleware('permission:projects.projects.measurement_schedules.view')->only(['index', 'datatable', 'pdf', 'excel']);
-        $this->middleware('permission:projects.projects.measurement_schedules.create')->only(['create', 'store']);
-        $this->middleware('permission:projects.projects.measurement_schedules.edit')->only(['edit', 'update', 'newVersion']);
+        $this->middleware('permission:projects.projects.measurement_schedules.create')->only(['create', 'store', 'autosaveCreate']);
+        $this->middleware('permission:projects.projects.measurement_schedules.edit')->only(['edit', 'update', 'autosave', 'newVersion']);
         $this->middleware('permission:projects.projects.measurement_schedules.issue')->only(['issue']);
         $this->middleware('permission:projects.projects.measurement_schedules.delete')->only(['destroy']);
     }
@@ -148,6 +148,61 @@ class MeasurementScheduleController extends BaseController
         return redirect()->route('admin.measurement_schedules.edit', $schedule->id)->with('success', 'Measurement schedule created.');
     }
 
+    /**
+     * Lenient first-save for the create page: fires from the browser's
+     * autosave timer before the user has ever clicked "Save Draft", so it
+     * cannot require the things a real submit requires (rows present, a
+     * required column filled in) - it just needs to not lose typed-in
+     * work. Only template_type_id is irreducible (nothing can be saved
+     * against no schema), matching the UI, which hides the rows card
+     * until a template is picked. Once this creates the draft, the
+     * create page's own submit handler points subsequent requests -
+     * further autosaves and the eventual real "Save Draft" click alike -
+     * at this same record instead of creating a second one.
+     */
+    public function autosaveCreate(Request $request)
+    {
+        $templateTypeId = (int) $request->input('template_type_id');
+        abort_if($templateTypeId === 0, 422, 'Pick a template before autosave can start.');
+        $templateType = $this->authorizedTemplateType($templateTypeId);
+
+        [$project, $customer] = $this->resolveSubject($request->only(['project_id', 'customer_id']));
+        $companyId = $project?->company_id ?? $customer?->company_id ?? current_company_id();
+        $data = $this->sanitizeAutosaveInput($request);
+
+        $schedule = DB::transaction(function () use ($data, $project, $customer, $companyId, $templateType) {
+            $schedule = MeasurementSchedule::create([
+                'company_id'            => $companyId,
+                'project_id'            => $project?->id,
+                'customer_id'           => $customer?->id,
+                'project_component_id'  => $project ? $data['project_component_id'] : null,
+                'template_type_id'      => $templateType->id,
+                'title'                 => $data['title'] !== '' ? $data['title'] : 'Untitled schedule',
+                'drawing_no'            => $data['drawing_no'],
+                'client_name'           => $data['client_name'] ?? ($project?->client->name ?? $customer?->name),
+                'location'              => $data['location'] ?? ($project?->location->name ?? null),
+                'version'               => 1,
+                'is_latest'             => true,
+                'status'                => 'draft',
+                'visit_date'            => $data['visit_date'],
+                'prepared_by_name'      => $data['prepared_by_name'],
+                'checked_by_name'       => $data['checked_by_name'],
+                'approved_by_name'      => $data['approved_by_name'],
+                'notes'                 => $data['notes'] ?? $this->defaultNotes(),
+                'created_by'            => auth()->id(),
+                'updated_by'            => auth()->id(),
+            ]);
+
+            $this->saveRowsLenient($schedule, $data['rows']);
+
+            return $schedule;
+        });
+
+        $this->audit('projects.measurement_schedules', 'autosaved', "Measurement schedule '{$schedule->title}' autosaved (draft created).", $schedule);
+
+        return response()->json(['id' => $schedule->id]);
+    }
+
     public function edit(MeasurementSchedule $schedule)
     {
         $this->authorize($schedule);
@@ -224,6 +279,54 @@ class MeasurementScheduleController extends BaseController
         $this->audit('projects.measurement_schedules', 'updated', "Measurement schedule '{$schedule->title}' updated.", $schedule);
 
         return redirect()->route('admin.measurement_schedules.edit', $schedule->id)->with('success', 'Measurement schedule updated.');
+    }
+
+    /**
+     * Lenient periodic save for an existing draft - same reasoning as
+     * autosaveCreate() but against a record that already exists, so the
+     * template type is already fixed and never re-read from the request
+     * (mirrors update()). Never touches uploaded files: the row-builder's
+     * image columns always carry their existing stored path forward as a
+     * plain hidden value regardless, so skipping file handling here
+     * doesn't lose anything already saved - new uploads only commit on a
+     * real "Save", which is also the only place orphaned image files get
+     * cleaned up from disk.
+     */
+    public function autosave(Request $request, MeasurementSchedule $schedule)
+    {
+        $this->authorize($schedule);
+        abort_unless($schedule->status === 'draft', 422, 'Only a draft schedule can be autosaved.');
+
+        [$project, $customer] = $this->resolveSubject($request->only(['project_id', 'customer_id']));
+        $companyId = $project?->company_id ?? $customer?->company_id ?? $schedule->company_id;
+        $data = $this->sanitizeAutosaveInput($request);
+        $componentId = $project ? $data['project_component_id'] : null;
+
+        DB::transaction(function () use ($data, $schedule, $componentId, $project, $customer, $companyId) {
+            $schedule->update([
+                'company_id'            => $companyId,
+                'project_id'            => $project?->id,
+                'customer_id'           => $customer?->id,
+                'project_component_id'  => $componentId,
+                'title'                 => $data['title'] !== '' ? $data['title'] : $schedule->title,
+                'drawing_no'            => $data['drawing_no'],
+                'client_name'           => $data['client_name'],
+                'location'              => $data['location'],
+                'visit_date'            => $data['visit_date'],
+                'prepared_by_name'      => $data['prepared_by_name'],
+                'checked_by_name'       => $data['checked_by_name'],
+                'approved_by_name'      => $data['approved_by_name'],
+                'notes'                 => $data['notes'],
+                'updated_by'            => auth()->id(),
+            ]);
+
+            $schedule->rows()->delete();
+            $this->saveRowsLenient($schedule, $data['rows']);
+        });
+
+        $this->audit('projects.measurement_schedules', 'autosaved', "Measurement schedule '{$schedule->title}' autosaved.", $schedule);
+
+        return response()->json(['saved_at' => now()->toIso8601String()]);
     }
 
     /**
@@ -510,6 +613,41 @@ class MeasurementScheduleController extends BaseController
             }
 
             $schedule->rows()->create(['values' => $values, 'sort_order' => $row['sort_order']]);
+        }
+    }
+
+    /**
+     * No validation beyond basic shaping - deliberately looser than
+     * validateSchedule(), since autosave must succeed on whatever
+     * incomplete state the user happens to be mid-typing.
+     */
+    private function sanitizeAutosaveInput(Request $request): array
+    {
+        $rows = [];
+        foreach ((array) $request->input('rows', []) as $i => $row) {
+            $rows[] = ['values' => (array) ($row['values'] ?? []), 'sort_order' => (int) $i];
+        }
+
+        return [
+            'title'                 => trim((string) $request->input('title', '')),
+            'drawing_no'            => $request->input('drawing_no') ?: null,
+            'client_name'           => $request->input('client_name') ?: null,
+            'location'              => $request->input('location') ?: null,
+            'visit_date'            => $request->input('visit_date') ?: null,
+            'prepared_by_name'      => $request->input('prepared_by_name') ?: null,
+            'checked_by_name'       => $request->input('checked_by_name') ?: null,
+            'approved_by_name'      => $request->input('approved_by_name') ?: null,
+            'notes'                 => $request->input('notes') ?: null,
+            'project_component_id'  => $request->input('project_component_id') ?: null,
+            'rows'                  => $rows,
+        ];
+    }
+
+    /** Row persistence for autosave: no image file handling, no required-column enforcement. */
+    private function saveRowsLenient(MeasurementSchedule $schedule, array $rows): void
+    {
+        foreach ($rows as $row) {
+            $schedule->rows()->create(['values' => $row['values'], 'sort_order' => $row['sort_order']]);
         }
     }
 

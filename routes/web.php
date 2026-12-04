@@ -3603,8 +3603,10 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function() {
         Route::get('/datatable', [MeasurementScheduleController::class, 'datatable'])->name('datatable');
         Route::get('/create', [MeasurementScheduleController::class, 'create'])->name('create');
         Route::post('/', [MeasurementScheduleController::class, 'store'])->name('store');
+        Route::post('/autosave', [MeasurementScheduleController::class, 'autosaveCreate'])->name('autosave_create');
         Route::get('/{schedule}/edit', [MeasurementScheduleController::class, 'edit'])->name('edit');
         Route::put('/{schedule}', [MeasurementScheduleController::class, 'update'])->name('update');
+        Route::post('/{schedule}/autosave', [MeasurementScheduleController::class, 'autosave'])->name('autosave');
         Route::post('/{schedule}/new-version', [MeasurementScheduleController::class, 'newVersion'])->name('new_version');
         Route::post('/{schedule}/issue', [MeasurementScheduleController::class, 'issue'])->name('issue');
         Route::delete('/{schedule}', [MeasurementScheduleController::class, 'destroy'])->name('destroy');

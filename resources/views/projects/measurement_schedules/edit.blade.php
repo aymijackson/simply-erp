@@ -134,7 +134,7 @@
         <div class="card shadow">
             <div class="card-header bg-white d-flex justify-content-between align-items-center">
                 <h6 class="mb-0 text-primary">Measurements</h6>
-                <button type="button" class="btn btn-sm btn-outline-primary" id="addRowBtn"><i class="fas fa-plus mr-1"></i> Add Row</button>
+                <button type="button" class="btn btn-sm btn-outline-primary addRowBtn" id="addRowBtn"><i class="fas fa-plus mr-1"></i> Add Row</button>
             </div>
             <div class="card-body">
                 <div class="table-responsive">
@@ -146,8 +146,12 @@
                 @error('rows') <small class="text-danger d-block">{{ $message }}</small> @enderror
             </div>
             @if($schedule->status === 'draft')
-            <div class="card-footer bg-white d-flex justify-content-end">
-                <button class="btn btn-primary" type="submit"><i class="fas fa-save mr-1"></i> Save</button>
+            <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+                <button type="button" class="btn btn-sm btn-outline-primary addRowBtn"><i class="fas fa-plus mr-1"></i> Add Row</button>
+                <div class="d-flex align-items-center">
+                    <span id="autosaveStatus" class="small text-muted"></span>
+                    <button class="btn btn-primary ms-3" type="submit"><i class="fas fa-save mr-1"></i> Save</button>
+                </div>
             </div>
             @endif
         </div>
@@ -163,6 +167,11 @@ $.ajaxSetup({ headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('conte
 
 window.MS_COLUMNS = @json($schedule->templateType->columns ?? []);
 window.MS_ROWS_PREFILL = @json($rowsPrefill);
+
+window.MS_AUTOSAVE_MODE = 'edit';
+window.MS_IS_DRAFT = {{ $schedule->status === 'draft' ? 'true' : 'false' }};
+window.MS_AUTOSAVE_SCHEDULE_ID = {{ $schedule->id }};
+window.MS_AUTOSAVE_UPDATE_URL_TEMPLATE = @json(route('admin.measurement_schedules.autosave', ['schedule' => '__ID__']));
 
 $('#project_component_id').select2({
     theme: 'bootstrap-5', placeholder: '-- none --', allowClear: true, width: '100%',
@@ -256,4 +265,5 @@ $('#newVersionBtn').on('click', async function(){
 });
 </script>
 @include('projects.measurement_schedules.partials.row-builder-js')
+@include('projects.measurement_schedules.partials.autosave-js')
 @endpush
